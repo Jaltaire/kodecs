@@ -12,8 +12,7 @@ before-and-after durations reported and any job that hits a container
 restriction kept hosted with the reason documented.
 
 Non-goals: moving `nightly.yml`'s `v4l2` (requires `sudo modprobe vivid` and
-`/dev/video*`), `bench` (timing measurement job), `windows`, or `kani` (deleted
-by [drop-kani](/quest/m0/drop-kani.md)); moving `fuzz.yml`'s ten ARM targets;
+`/dev/video*`), `bench` (timing measurement job), or `windows`; moving `fuzz.yml`'s ten ARM targets;
 or moving `release.yml` or future Nix cache publishing jobs
 ([nix-cache-publish](/quest/m0/nix-cache-publish.md)).
 
@@ -64,8 +63,6 @@ and `moq-dev/kodecs/.github/workflows/fuzz.yml@refs/heads/main`.
     and writes `/dev/video*`, which the `mq-async` container does not grant.
   - `nightly.yml` `bench`: timing/benchmark measurement job.
   - `nightly.yml` `windows`: Windows leg.
-  - `nightly.yml` `kani`: untouched because [drop-kani](/quest/m0/drop-kani.md)
-    deletes it.
   - `fuzz.yml` non-`kernels` targets: ARM (`ubuntu-24.04-arm`).
 - **Verification**:
   - Run `actionlint` and `nix develop --command just ci`, and test the hosted
@@ -98,5 +95,4 @@ and `moq-dev/kodecs/.github/workflows/fuzz.yml@refs/heads/main`.
 
 ## Related
 
-- [Remove Kani proofs and Nightly Kani job](/quest/m0/drop-kani.md) - deletes Nightly's `kani` job, so this quest leaves `kani` untouched
 - [Adopt kixel-ai/quest's shared setup-mbx action on Nightly](/quest/m1/ci-setup-mbx.md) - adds OIDC `setup-mbx` to hosted Nightly jobs; `reference` uses runner-exported remote mbx on `self-hosted` and OIDC only on hosted fallback

@@ -46,8 +46,8 @@ allow_attributes = "warn"
 allow_attributes_without_reason = "warn"
 
 [workspace.lints.rust]
-# cargo-fuzz builds with `--cfg fuzzing`, and Kani with `--cfg kani`.
-unexpected_cfgs = { level = "warn", check-cfg = ["cfg(fuzzing)", "cfg(kani)", "cfg(verus_keep_ghost)"] }
+# cargo-fuzz builds with `--cfg fuzzing`.
+unexpected_cfgs = { level = "warn", check-cfg = ["cfg(fuzzing)", "cfg(verus_keep_ghost)"] }
 
 # kodecs-h264-harness inflates over a gigabyte of conformance streams in every `just test`, and
 # kodecs-h264-reference checks every picture OpenH264 and FFmpeg decode from them.

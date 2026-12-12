@@ -202,8 +202,7 @@ pub mod intrinsics {
 /// # Safety
 /// Each needs AVX2, the module's memory contract, and `h > 0`: a loop runs its first row before
 /// testing the count.
-// Kani cannot compile `global_asm!`, and proves only the scalar twins.
-#[cfg(all(target_arch = "x86_64", target_os = "linux", not(kani)))]
+#[cfg(all(target_arch = "x86_64", target_os = "linux"))]
 pub mod asm {
 	unsafe extern "sysv64" {
 		#[link_name = "kodecs_h264_h16_avx2"]

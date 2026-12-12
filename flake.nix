@@ -182,25 +182,6 @@
               '';
             };
 
-        # `just kani`'s Kani and its pinned nightly (nix/kani.nix), apart from the default
-        # shell as Verus is. Kani's bundle ships for x86_64 Linux here; elsewhere the shell
-        # refuses to start.
-        devShells.kani =
-          if system == "x86_64-linux" then
-            let
-              kani = pkgs.callPackage ./nix/kani.nix { inherit (pkgs) rust-bin; };
-            in
-            pkgs.mkShell {
-              packages = [ kani ];
-            }
-          else
-            pkgs.mkShell {
-              shellHook = ''
-                echo "the .#kani shell needs x86_64 Linux, which nix/kani.nix packages" >&2
-                exit 1
-              '';
-            };
-
         # `just vaapi`'s libva, VA-API drivers, and FFmpeg, from nixpkgs because a
         # distro's may leave H.264 and H.265 out (Fedora's Mesa and FFmpeg do), and
         # the shell's loader cannot dlopen a non-NixOS host's libva anyway.

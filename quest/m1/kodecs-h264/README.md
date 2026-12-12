@@ -25,7 +25,7 @@ SVC, and MVC fail with an error. The decoder's scope is progressive 8-bit 4:2:0
 up to High profile within its level; it fails every other stream with an error,
 never a guess. Its Constrained Baseline software encoder is
 [its own epic](/quest/m1/kodecs-h264/encoder/README.md). Out of scope:
-hardware encoders and decoders, Kani proofs (removed in [drop-kani](/quest/m0/drop-kani.md)), and a
+hardware encoders and decoders, Kani proofs, and a
 proof that the output matches the H.264 spec (conformance streams test it far
 more cheaply).
 
@@ -153,10 +153,9 @@ Decided 2026-11-28 (maintainer, the second `/quest-plan`), replacing the rest of
   2026-12-07 for [#214](https://github.com/moq-dev/kodecs/issues/214)) moves
   new and existing assembly kernels to `#[unsafe(naked)]` with `naked_asm!` so
   Rust mangles symbols per crate version and two major versions link together.
-- Verification: ✅ Verus and Kani where untrusted input has leverage: NAL,
+- Verification: ✅ Verus where untrusted input has leverage: NAL,
   parameter-set, and slice-header parsing, reference picture management, and
-  the memory contract at every kernel call site. Kani also proves the scalar
-  transforms, deblocking, and interpolation equal the spec's equations. The hot
+  the memory contract at every kernel call site. The hot
   paths (CABAC, SIMD, motion search, mode decision) are checked by bit-exact
   conformance, differential fuzzing, and sanitizers instead (rejected: Verus
   over the whole decoder, as #1 planned, a proof cost that fights every
@@ -189,7 +188,7 @@ benchmark decisions above and the earlier 2026-12-10 `#231` benchmark line:
   drop the software encoder (rejected: syntax-only; freezing the decoder
   without speed work; keeping the real-time or offline encoder). The
   encoder half is reversed below.
-- ✅ Verification: drop Kani ([drop-kani](/quest/m0/drop-kani.md)) and keep
+- ✅ Verification: drop Kani and keep
   Verus frozen on the existing verified surface (parsers, reference picture
   management, and kernel call contracts) (rejected: keeping Kani; dropping
   Verus).
@@ -205,7 +204,6 @@ tools, and offline compression stay dropped.
 
 The spike proved the approach. The harness (`kodecs-h264-harness`, with
 OpenH264 and FFmpeg in `kodecs-h264-reference`) built the tests, and the clean parsers and writer are kodecs-h264's API.
-What remains is [the decoder](/quest/m1/kodecs-h264/decoder/README.md) (m1),
+What remains is [the decoder](/quest/m1/kodecs-h264/decoder/README.md) (m1) and
 [the encoder's](/quest/m1/kodecs-h264/encoder/README.md) P frames and rate
-control (m1), and [drop-kani](/quest/m0/drop-kani.md) removes Kani proofs (keeping
-Verus frozen on the existing verified surface).
+control (m1). Verus stays frozen on the existing verified surface.

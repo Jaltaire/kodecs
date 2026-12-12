@@ -642,7 +642,7 @@ impl Kernels {
 				avg16: Some(kernels::intrinsics::avg16),
 				..scalar
 			}),
-			#[cfg(all(target_arch = "x86_64", target_os = "linux", not(kani)))]
+			#[cfg(all(target_arch = "x86_64", target_os = "linux"))]
 			Set::Asm if std::is_x86_feature_detected!("avx2") => Some(Self {
 				h16: Some(kernels::asm::h16),
 				v16: Some(kernels::asm::v16),

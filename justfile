@@ -249,24 +249,6 @@ verify:
 	nix develop .#verus --command cargo verus verify --locked --manifest-path kodecs-h264/verify/Cargo.toml \
 		--target-dir "${CARGO_TARGET_DIR:-target}/verus"
 
-# Prove kodecs-h264's scalar transforms, deblocking filter, and interpolation match the spec's
-# equations with Kani, in the flake's .#kani shell, `jobs` harnesses at once. Over two hours of
-# CPU, so the Nightly runs it rather than the merge queue. Kani's bundle is packaged for x86_64
-# Linux only, so elsewhere this skips, saying so.
-kani jobs="4":
-	#!/usr/bin/env bash
-	set -euo pipefail
-	if [ "$(uname -sm)" != "Linux x86_64" ]; then
-		echo "just kani: skipped, as nix/kani.nix packages Kani for x86_64 Linux only; the Nightly runs it" >&2
-		exit 0
-	fi
-	target=$(realpath -m -- "${CARGO_TARGET_DIR:-target}")
-	# cargo-kani, not `cargo kani`: the .#kani shell has no Cargo of its own for a shim to find.
-	cd kodecs-h264
-	# Each harness in flight takes up to about 5 GiB, CBMC's and Kani's driver's together, so the
-	# default of four at once stays near 20 GiB; a host's every core can exhaust its memory.
-	nix develop ..#kani --command cargo-kani --jobs {{ jobs }} --output-format terse --target-dir "$target/kani"
-
 # The gate the merge queue runs (queue-build.yml); run it before pushing.
 ci: check test verify
 

@@ -4,9 +4,8 @@
 
 Check every available `kodecs-h264` kernel set across conformance, fix
 guard-page syscall overhead in `kernels` fuzzing, and add per-kernel `swole`
-decoder microbenchmarks. Non-goals: expanding Verus or Kani proofs (Kani is
-removed in [drop-kani](/quest/m0/drop-kani.md); Verus stays frozen on the
-current surface) or encoder microbenchmarks (the [encoder](/quest/m1/kodecs-h264/encoder/README.md)
+decoder microbenchmarks. Non-goals: expanding Verus proofs (Verus stays frozen on
+the current surface) or encoder microbenchmarks (the [encoder](/quest/m1/kodecs-h264/encoder/README.md)
 is measured on demand by `just compression` and `benches/encode.rs`).
 
 ## Plan

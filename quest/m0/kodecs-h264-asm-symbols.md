@@ -32,9 +32,7 @@ Implementation:
   bodies in one object, so share them as Rust `macro_rules!` string fragments
   (or `.purgem` them at the end of each body). Rust mangles naked functions per crate version, so
   no global symbol remains. Naked functions are stable since Rust 1.88, below
-  the libraries' 1.91 MSRV. Leave `cfg(kani)` guards to
-  [drop-kani](/quest/m0/drop-kani.md); if `drop-kani` has landed, the new
-  naked functions need no guard.
+  the libraries' 1.91 MSRV.
 - Only one side has to change: 0.4.2's mangled names no longer clash with
   0.3.x's unmangled ones, so no 0.3 patch release is needed.
 - Verify a second way: build a scratch binary that depends on crates.io
