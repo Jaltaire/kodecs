@@ -18,9 +18,8 @@ Confirmed (2026-12-10, `/quest-plan` scope audit):
 
 - ✅ Keep paired Nightly regression sharding for the full active 187-case
   decoder, Opus, and RTMP suite (rejected: making benchmarks on-demand only
-  and closing `#177`). Nightly already omits `encode-bench`, so
-  [drop-h264-encoder](/quest/m1/drop-h264-encoder.md) leaves the Nightly case
-  count unchanged and shards must still accommodate all 187 cases.
+  and closing `#177`). Nightly omits `encode-bench`, so shards must accommodate all
+  187 cases.
 
 [kixel-ai/swole#159](https://github.com/kixel-ai/swole/pull/159) (paired timing
 noise) and [kixel-ai/swole#263](https://github.com/kixel-ai/swole/pull/263)

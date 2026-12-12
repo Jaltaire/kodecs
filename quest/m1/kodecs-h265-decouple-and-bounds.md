@@ -2,7 +2,8 @@
 
 ## Goal
 
-Gate `kodecs-h264`'s `decode` module behind a default Cargo feature so
+Gate `kodecs-h264`'s `decode` and `encode` modules behind default Cargo
+features so
 `kodecs-h265` pulls only the syntax/bitstream primitives, and bound
 `kodecs-h265`'s parsing with explicit `max_bytes` budgets, level-limit checks,
 and an O(1)-per-byte trailing-bit scan.
@@ -23,14 +24,14 @@ Settled (2026-12-07, `/quest-plan`):
 
 Settled (2026-12-10, `/quest-plan` scope audit):
 
-- ✅ With `kodecs-h264`'s encoder being removed in
-  [drop-h264-encoder](/quest/m1/drop-h264-encoder.md), gate only `decode` behind
-  `default = ["decode"]` (or gate `encode` too only if this lands before
-  `drop-h264-encoder`).
+- The 2026-12-10 scope audit narrowed this to `decode` alone because the
+  encoder was being removed; the maintainer kept the encoder on 2026-12-12, so
+  the 2026-12-07 `default = ["decode", "encode"]` decision above stands.
 
 Implementation:
 
-- Add a `decode` feature (`default = ["decode"]`) to
+- Add `decode` and `encode` features (`default = ["decode", "encode"]`, with
+  `encode` enabling `decode`, whose kernels and picture types it uses) to
   `kodecs-h264/Cargo.toml`, keeping `syntax` (including `BitReader`,
   `escape`/`unescape`/`unescape_prefix`, `split_annex_b`) always enabled. Gate
   `kodecs-h264/src/fuzz.rs`'s `crate::decode` re-export behind
@@ -61,5 +62,4 @@ Implementation:
 ## Related
 
 - [H.264 asm symbols](/quest/m0/kodecs-h264-asm-symbols.md) - duplicate-symbol issue that `kodecs-h265`'s dependency exposed
-- [Drop H.264 encoder](/quest/m1/drop-h264-encoder.md) - removes `kodecs-h264`'s `encode` module
 - [Extract kodecs-mpegts](/quest/m1/kodecs-mpegts/extract.md) - depends on workspace `kodecs-h265` and publishes `0.1.0` against published `kodecs-h265`

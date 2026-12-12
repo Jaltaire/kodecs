@@ -37,8 +37,8 @@ crate, and the nightly runs it.
   intra on one thread, recording each frame's latency to its first and last encoded byte:
   `just bench -- -p kodecs-h264-reference --features encode-bench --bench encode`, after one
   `just fetch` (or `just reference`) for the raw sources, which `just bench` leaves out. Its
-  `encode-bench` feature keeps it out of `--benches`, and so out of Nightly, until its rows are
-  bounded to fit Nightly's budget ([#150](https://github.com/moq-dev/kodecs/issues/150)).
+  `encode-bench` feature keeps it out of `--benches`, and so out of Nightly, which tracks decoder
+  speed and latency only.
 - `examples/compression.rs` prints each one's BD-rate against x264 `medium`, by PSNR, SSIM, and
   VMAF, on every source, live and intra: `just compression`. It is deterministic per build, and
   swole would redo its encodes in every pass, so it stays out of the benches.

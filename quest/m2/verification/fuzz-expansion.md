@@ -13,9 +13,10 @@ Settled (2026-12-07, `/quest-plan`; updated 2026-12-10, `/quest-plan` scope audi
 - ✅ Run all new fuzz targets in Nightly (`fuzz.yml`), replaying default-shell
   regressions in `just test` and FFmpeg-backed regressions in `just reference`
   (keeping `just ci` fast and free of reference dependencies).
-- ✅ Drop the `h264_encode` fuzz target because `kodecs-h264`'s encoder is
-  being removed ([drop-h264-encoder](/quest/m1/drop-h264-encoder.md))
-  (rejected: keeping encoder fuzzing).
+- ✅ Add no `h264_encode` fuzz target (rejected: encoder fuzzing). The
+  encoder, kept on 2026-12-12, takes caller frames rather than untrusted
+  bytes, and [P frames](/quest/m1/kodecs-h264/encoder/p-frames.md) adds a
+  randomized encode-decode round trip in `just ci`.
 
 Implementation:
 
