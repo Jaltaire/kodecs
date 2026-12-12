@@ -154,7 +154,7 @@ fn part8(blk: usize) -> usize {
 
 /// Filters one edge, `len` samples long, starting at (`x`, `y`): a vertical edge left of that
 /// column, or with `horizontal` a horizontal edge above that row (8.7.2).
-#[allow(clippy::too_many_arguments, reason = "an edge's geometry and its filter's inputs")]
+#[expect(clippy::too_many_arguments, reason = "an edge's geometry and its filter's inputs")]
 fn filter_edge(
 	plane: &mut Plane,
 	x: usize,

@@ -108,7 +108,7 @@ impl Listener for MetadataListener {}
 
 #[derive(Default)]
 struct ListenerLocalCallbacks {
-	#[allow(clippy::type_complexity, reason = "boxed callback signatures")]
+	#[expect(clippy::type_complexity, reason = "boxed callback signatures")]
 	property: Option<Box<dyn Fn(u32, Option<&str>, Option<&str>, Option<&str>) -> i32>>,
 }
 

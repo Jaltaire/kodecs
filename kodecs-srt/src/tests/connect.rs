@@ -20,14 +20,14 @@ use super::simulator::*;
 
 const CONN_TICK_TIME: Duration = Duration::from_millis(100);
 
-#[allow(clippy::large_enum_variant, reason = "a test")]
+#[expect(clippy::large_enum_variant, reason = "a test")]
 enum CallerPhase {
 	Configured(Connect<Configured>),
 	Induction(Connect<InductionWait>),
 	Conclusion(Connect<ConclusionWait>),
 }
 
-#[allow(clippy::large_enum_variant, reason = "a test")]
+#[expect(clippy::large_enum_variant, reason = "a test")]
 enum ConnectEntity {
 	/// A listener, and the passphrase it accepts each caller with.
 	PendingL(MultiplexListener, Option<KeySettings>),

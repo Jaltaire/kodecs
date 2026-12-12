@@ -72,7 +72,7 @@ pub(super) fn normalise_bands(
 
 /// Restore each band of the normalized spectrum `x` to the energy `log_e` codes, into
 /// `freq`, zeroing bins past the band limit and the downsampled bandwidth.
-#[allow(
+#[expect(
 	clippy::too_many_arguments,
 	reason = "mirrors libopus's denormalise_bands, called for each synthesis layout"
 )]
@@ -121,7 +121,7 @@ pub(super) struct Spreading {
 
 /// Choose how much to spread the pulses of the normalized spectrum `x`, from how peaky its
 /// bands are, weighted by `spread_weight`. With `update_hf`, also update the tapset.
-#[allow(
+#[expect(
 	clippy::too_many_arguments,
 	reason = "mirrors libopus's spreading_decision, which the encoder calls once"
 )]
@@ -216,7 +216,7 @@ pub(super) struct Channels<'a> {
 
 /// Fill short blocks that received no pulses with noise at the energy they had, so a
 /// transient never collapses to silence.
-#[allow(
+#[expect(
 	clippy::too_many_arguments,
 	reason = "mirrors libopus's anti_collapse, which the decoder calls once"
 )]
@@ -358,7 +358,7 @@ impl Ctx<'_, '_> {
 	/// Code the angle splitting `n` bins between `x` and `y` (mid and side, or two halves),
 	/// spending from `b`. Encoding measures it from `x` and `y`, and for stereo leaves them as
 	/// mid and side.
-	#[allow(
+	#[expect(
 		clippy::too_many_arguments,
 		reason = "mirrors libopus's compute_theta, shared by mono splits and stereo"
 	)]
@@ -571,7 +571,7 @@ impl Ctx<'_, '_> {
 
 	/// Code a mono partition, splitting it in two and recursing while its bits exceed what
 	/// one codebook codes.
-	#[allow(
+	#[expect(
 		clippy::too_many_arguments,
 		reason = "mirrors libopus's quant_partition, which recurses on each half"
 	)]
@@ -710,7 +710,7 @@ impl Ctx<'_, '_> {
 	}
 
 	/// Code a mono band, changing its time-frequency resolution around the partition.
-	#[allow(
+	#[expect(
 		clippy::too_many_arguments,
 		reason = "mirrors libopus's quant_band, shared by mono, mid, and side"
 	)]
@@ -819,7 +819,7 @@ impl Ctx<'_, '_> {
 	}
 
 	/// Code a stereo band as mid and side.
-	#[allow(clippy::too_many_arguments, reason = "mirrors libopus's quant_band_stereo")]
+	#[expect(clippy::too_many_arguments, reason = "mirrors libopus's quant_band_stereo")]
 	fn quant_band_stereo(
 		&mut self,
 		x: &mut [f32],

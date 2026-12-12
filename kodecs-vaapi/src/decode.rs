@@ -907,7 +907,7 @@ impl H264 {
 	}
 
 	/// 8.2.4.3.1: modification for short-term reference pictures.
-	#[allow(
+	#[expect(
 		clippy::too_many_arguments,
 		reason = "the list being modified and the spec's predictor state"
 	)]

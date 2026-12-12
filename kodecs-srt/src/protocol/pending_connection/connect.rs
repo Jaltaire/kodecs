@@ -17,7 +17,7 @@ use super::{
 };
 
 mod sealed {
-	#[allow(
+	#[expect(
 		unnameable_types,
 		reason = "sealed typestate trait prevents downstream implementations"
 	)]
@@ -63,7 +63,7 @@ impl ConnectState for ConclusionWait {}
 
 /// Outcome of feeding a received packet into [`Connect<InductionWait>::handle_packet`].
 #[derive(Debug)]
-#[allow(
+#[expect(
 	clippy::large_enum_variant,
 	reason = "short-lived and one per connection, so boxing buys nothing"
 )]
@@ -80,10 +80,6 @@ pub enum InductionStep {
 
 /// Outcome of feeding a received packet into [`Connect<ConclusionWait>::handle_packet`].
 #[derive(Debug)]
-#[allow(
-	clippy::large_enum_variant,
-	reason = "short-lived and one per connection, so boxing buys nothing"
-)]
 pub enum ConclusionStep {
 	/// Handshake succeeded and produced an open [`Connection`].
 	Connected(Connection),

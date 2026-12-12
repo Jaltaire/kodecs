@@ -9,7 +9,7 @@ use std::ops::Range;
 #[derive(Debug, PartialEq, Eq, Clone, Copy)]
 pub struct MediaType(pub crate::spa::sys::spa_media_type);
 
-#[allow(non_upper_case_globals, reason = "pipewire-rs API names")]
+#[expect(non_upper_case_globals, reason = "pipewire-rs API names")]
 impl MediaType {
 	pub const Unknown: Self = Self(crate::spa::sys::SPA_MEDIA_TYPE_unknown);
 	pub const Audio: Self = Self(crate::spa::sys::SPA_MEDIA_TYPE_audio);
@@ -34,7 +34,7 @@ impl MediaType {
 #[derive(Debug, PartialEq, PartialOrd, Eq, Clone, Copy)]
 pub struct MediaSubtype(pub crate::spa::sys::spa_media_subtype);
 
-#[allow(non_upper_case_globals, reason = "pipewire-rs API names")]
+#[expect(non_upper_case_globals, reason = "pipewire-rs API names")]
 impl MediaSubtype {
 	pub const Unknown: Self = Self(crate::spa::sys::SPA_MEDIA_SUBTYPE_unknown);
 	pub const Raw: Self = Self(crate::spa::sys::SPA_MEDIA_SUBTYPE_raw);
@@ -131,7 +131,7 @@ impl MediaSubtype {
 #[derive(Debug, PartialEq, PartialOrd, Eq, Clone, Copy)]
 pub struct FormatProperties(pub crate::spa::sys::spa_format);
 
-#[allow(non_upper_case_globals, reason = "pipewire-rs API names")]
+#[expect(non_upper_case_globals, reason = "pipewire-rs API names")]
 impl FormatProperties {
 	/// media type (Id enum spa_media_type)
 	pub const MediaType: Self = Self(crate::spa::sys::SPA_FORMAT_mediaType);

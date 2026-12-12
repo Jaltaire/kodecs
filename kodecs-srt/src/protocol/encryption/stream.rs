@@ -151,7 +151,6 @@ impl StreamEncryptionKeys {
 		Ok((salt, key_size))
 	}
 
-	#[allow(clippy::type_complexity, reason = "the even and odd keys")]
 	fn unwrap_keys(
 		kek: &KeyEncryptionKey,
 		key_material: &KeyingMaterialMessage,

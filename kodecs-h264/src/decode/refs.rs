@@ -129,7 +129,7 @@ pub open spec fn within(list: Seq<usize>, n: nat) -> bool {
 /// otherwise `MaxDpbFrames` (C.4.5.1, A.3.1), and never fewer than the references.
 #[cfg_attr(verus_keep_ghost, verus_verify)]
 #[cfg_attr(verus_keep_ghost, verus_spec(r => ensures r matches Ok(n) ==> 1 <= n <= MAX_FRAMES,))]
-#[allow(clippy::collapsible_if, reason = "Verus parses no let chains")]
+#[expect(clippy::collapsible_if, reason = "Verus parses no let chains")]
 pub fn size(sps: &Sps) -> Result<usize, Error> {
 	let mut size = sps.max_dpb_frames;
 	if let Some(vui) = &sps.vui {
@@ -405,7 +405,7 @@ impl Dpb {
 			r matches Ok((l0, l1)) ==> l0.len() == active0 && names(l0@, self.count())
 				&& l1.len() == active1 && names(l1@, self.count()),
 	))]
-	#[allow(clippy::too_many_arguments, reason = "one list's size and modifications each")]
+	#[expect(clippy::too_many_arguments, reason = "one list's size and modifications each")]
 	pub fn lists_b(
 		&self,
 		cur: &Current,
@@ -701,7 +701,7 @@ impl Dpb {
 	/// The picture of entry `i` of a list [`list0`](Self::list0) built, unless a gap in
 	/// `frame_num` implied it.
 	#[cfg_attr(verus_keep_ghost, verus_spec(requires i < self.count(),))]
-	#[allow(clippy::manual_map, reason = "Verus takes no closure here")]
+	#[expect(clippy::manual_map, reason = "Verus takes no closure here")]
 	pub fn get(&self, i: usize) -> Option<Ref> {
 		let frame = &self.frames[i];
 		match &frame.pic {

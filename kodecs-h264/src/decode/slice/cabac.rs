@@ -202,7 +202,7 @@ impl Slice<'_> {
 
 	/// `ref_idx_lX` of the partition whose top-left 4x4 block is (`x`, `y`), given the current
 	/// macroblock's indices so far (9.3.3.1.1.6). A list of one entry codes none.
-	#[allow(clippy::too_many_arguments, reason = "a partition's list, position, and context")]
+	#[expect(clippy::too_many_arguments, reason = "a partition's list, position, and context")]
 	fn ref_idx_cabac(
 		&self,
 		e: &mut Engine,

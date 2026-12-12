@@ -27,7 +27,7 @@ pub(super) fn float2int(x: f32) -> i32 {
 }
 
 /// `silk_log2`: `3.32192809488736 * log10(x)`, in double precision, as a float.
-#[allow(
+#[expect(
 	clippy::approx_constant,
 	reason = "C's literal, which is not the closest double to log2(10)"
 )]
@@ -373,7 +373,7 @@ pub(super) fn burg_modified(a: &mut [f32], x: &[f32], min_inv_gain: f32, subfr_l
 /// `silk_LTP_analysis_filter_FLP`, with C's input pointer at `x[start]`: the long-term
 /// prediction residual of each subframe, with `pre_length` preceding samples, scaled by its
 /// inverse gain.
-#[allow(clippy::too_many_arguments, reason = "mirrors the C function")]
+#[expect(clippy::too_many_arguments, reason = "mirrors the C function")]
 pub(super) fn ltp_analysis_filter(
 	ltp_res: &mut [f32],
 	x: &[f32],

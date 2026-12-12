@@ -82,6 +82,7 @@ pub(crate) use loader::loaded;
 pub use loader::{LoadError, load};
 
 /// C ABI declarations generated from the PipeWire client headers.
+#[expect(clippy::allow_attributes, reason = "bindgen output")]
 #[allow(
 	non_upper_case_globals,
 	non_camel_case_types,

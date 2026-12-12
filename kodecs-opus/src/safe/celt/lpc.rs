@@ -4,7 +4,7 @@
 use super::pitch::{pitch_xcorr, xcorr_kernel};
 
 /// Levinson-Durbin recursion from autocorrelation `ac` (one longer than `lpc`).
-#[allow(
+#[expect(
 	clippy::neg_cmp_op_on_partial_ord,
 	reason = "a negated comparison also catches NaN, as libopus's does"
 )]

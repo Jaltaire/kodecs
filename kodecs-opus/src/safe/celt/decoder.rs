@@ -442,7 +442,7 @@ impl Decoder {
 
 	/// Inverse-transform the spectrum of `c` coded channels into the history's last `n`
 	/// samples of every output channel.
-	#[allow(
+	#[expect(
 		clippy::too_many_arguments,
 		reason = "mirrors libopus's celt_synthesis, shared by decoding and concealment"
 	)]
@@ -622,7 +622,7 @@ impl Decoder {
 
 	/// Extend the excitation of the last pitch period, decaying, through each channel's LPC
 	/// synthesis filter.
-	#[allow(
+	#[expect(
 		clippy::neg_cmp_op_on_partial_ord,
 		reason = "a negated comparison also catches NaN, as libopus's does"
 	)]

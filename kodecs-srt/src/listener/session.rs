@@ -13,7 +13,7 @@ use crate::{
 use super::*;
 
 #[derive(Debug)]
-#[allow(
+#[expect(
 	clippy::large_enum_variant,
 	reason = "short-lived and one per connection, so boxing buys nothing"
 )]

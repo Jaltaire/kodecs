@@ -1,6 +1,7 @@
 //! Linux ALSA PCM streams and device enumeration.
 #![cfg(target_os = "linux")]
 
+#[expect(clippy::allow_attributes, reason = "bindgen output")]
 #[allow(
 	non_camel_case_types,
 	non_snake_case,
@@ -37,6 +38,7 @@ impl $name {
     /// Returns a slice of all possible values; useful for iteration
     pub fn all() -> &'static [$name] { &$static_name[..] }
 
+    #[expect(clippy::allow_attributes, reason = "some enum expansions use this conversion")]
     #[allow(dead_code, reason = "only enums read back from ALSA need conversion")]
     fn from_c_int(c: ::libc::c_int, s: &'static str) -> Result<$name> {
         Self::all().iter().copied().find(|&x| c == x as ::libc::c_int)

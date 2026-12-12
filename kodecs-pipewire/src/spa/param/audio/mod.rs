@@ -12,7 +12,7 @@ pub const MAX_CHANNELS: usize = crate::spa::sys::SPA_AUDIO_MAX_CHANNELS as usize
 #[derive(Debug, PartialEq, PartialOrd, Eq, Clone, Copy)]
 pub struct AudioFormat(pub crate::spa::sys::spa_audio_format);
 
-#[allow(non_upper_case_globals, reason = "pipewire-rs API names")]
+#[expect(non_upper_case_globals, reason = "pipewire-rs API names")]
 impl AudioFormat {
 	pub const Unknown: Self = Self(crate::spa::sys::SPA_AUDIO_FORMAT_UNKNOWN);
 	pub const Encoded: Self = Self(crate::spa::sys::SPA_AUDIO_FORMAT_ENCODED);

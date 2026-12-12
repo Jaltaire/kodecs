@@ -111,9 +111,9 @@ crate::proxy::impl_proxy_wrapper!(Node, ObjectType::Node);
 
 #[derive(Default)]
 struct ListenerLocalCallbacks {
-	#[allow(clippy::type_complexity, reason = "boxed callback signatures")]
+	#[expect(clippy::type_complexity, reason = "boxed callback signatures")]
 	info: Option<Box<dyn Fn(&NodeInfoRef)>>,
-	#[allow(clippy::type_complexity, reason = "boxed callback signatures")]
+	#[expect(clippy::type_complexity, reason = "boxed callback signatures")]
 	param: Option<Box<dyn Fn(i32, crate::spa::param::ParamType, u32, u32, Option<&Pod>)>>,
 }
 

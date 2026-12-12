@@ -227,7 +227,7 @@ pub(super) fn unquant_fine(
 }
 
 /// Spend the bits left after the spectrum on one more fine energy bit per band, by priority.
-#[allow(
+#[expect(
 	clippy::too_many_arguments,
 	reason = "mirrors libopus's unquant_energy_finalise, which the decoder calls once"
 )]
@@ -480,7 +480,7 @@ pub(super) fn quant_fine(
 }
 
 /// Spend the bits left after the spectrum on one more fine energy bit per band, by priority.
-#[allow(
+#[expect(
 	clippy::too_many_arguments,
 	reason = "mirrors libopus's quant_energy_finalise, which the encoder calls once"
 )]

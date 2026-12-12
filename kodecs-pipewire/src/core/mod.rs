@@ -69,10 +69,10 @@ impl Core {
 
 #[derive(Default)]
 struct ListenerLocalCallbacks {
-	#[allow(clippy::type_complexity, reason = "boxed callback signatures")]
+	#[expect(clippy::type_complexity, reason = "boxed callback signatures")]
 	info: Option<Box<dyn Fn(&Info)>>,
 	done: Option<Box<dyn Fn(u32, AsyncSeq)>>,
-	#[allow(clippy::type_complexity, reason = "boxed callback signatures")]
+	#[expect(clippy::type_complexity, reason = "boxed callback signatures")]
 	error: Option<Box<dyn Fn(u32, i32, i32, &str)>>, // TODO: return a proper Error enum?
 	                                                 // TODO: ping, remove_id, bound_id, add_mem, remove_mem
 }

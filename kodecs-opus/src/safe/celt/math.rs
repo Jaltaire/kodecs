@@ -51,7 +51,7 @@ pub(in crate::safe) fn exp2(x: f32) -> f32 {
 
 /// libopus's `FLOAT_APPROX` base-2 logarithm: the exponent plus a degree-4 polynomial on the
 /// mantissa, normalized into one of eight subranges.
-#[allow(clippy::excessive_precision, reason = "libopus's coefficients, verbatim")]
+#[expect(clippy::excessive_precision, reason = "libopus's coefficients, verbatim")]
 pub(super) fn log2(x: f32) -> f32 {
 	const X_NORM: [f32; 8] = [
 		1.000000000000000000000000000,
@@ -88,7 +88,7 @@ pub(super) fn log2(x: f32) -> f32 {
 }
 
 /// `atan(x) * 2/pi` for `x` in [0, 1], a degree-15 odd polynomial.
-#[allow(clippy::excessive_precision, reason = "libopus's coefficients, verbatim")]
+#[expect(clippy::excessive_precision, reason = "libopus's coefficients, verbatim")]
 fn atan_norm(x: f32) -> f32 {
 	const TWO_OVER_PI: f32 = std::f32::consts::FRAC_2_PI;
 	const A03: f32 = -3.3331659436225891113281250000e-01;

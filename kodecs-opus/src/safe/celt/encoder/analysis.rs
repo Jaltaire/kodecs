@@ -291,7 +291,7 @@ fn l1_metric(tmp: &[f32], lm: i32, bias: f32) -> f32 {
 /// Choose each band's time-frequency resolution change by comparing the L1 norms of its Haar
 /// transforms, smoothed by a Viterbi search costing each change `lambda`, into `tf_res`.
 /// Returns the table selector.
-#[allow(
+#[expect(
 	clippy::too_many_arguments,
 	reason = "mirrors libopus's tf_analysis, which the encoder calls once"
 )]
@@ -406,7 +406,7 @@ pub(super) fn tf_analysis(
 
 /// Choose the allocation trim, tilting bits towards low or high bands, from the inter-channel
 /// correlation and spectral tilt. Updates the stereo saving estimate.
-#[allow(
+#[expect(
 	clippy::too_many_arguments,
 	reason = "mirrors libopus's alloc_trim_analysis, which the encoder calls once"
 )]
@@ -486,7 +486,7 @@ pub(super) fn stereo_analysis(x: &[f32], lm: usize, n0: usize) -> bool {
 		sum_lr += l.abs() + r.abs();
 		sum_ms += m.abs() + s.abs();
 	}
-	#[allow(clippy::approx_constant, reason = "libopus's literal, which rounds differently")]
+	#[expect(clippy::approx_constant, reason = "libopus's literal, which rounds differently")]
 	let half_sqrt_2 = 0.707107f32;
 	sum_ms *= half_sqrt_2;
 	// Bands below 8 need no angles at LM 1 and below.

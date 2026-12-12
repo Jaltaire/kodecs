@@ -98,7 +98,7 @@ fn stage3_range(nb_subfr: usize, complexity: usize, k: usize) -> ([i32; 2], usiz
 /// indices). `ltp_corr` holds the previous frame's normalized correlation and receives this
 /// frame's; `prev_lag` is the previous frame's last lag, or 0 if unvoiced. `complexity` is
 /// 0 to 2.
-#[allow(clippy::too_many_arguments, reason = "mirrors the C function")]
+#[expect(clippy::too_many_arguments, reason = "mirrors the C function")]
 pub(super) fn analyze(
 	frame: &[f32],
 	ltp_corr: &mut f32,

@@ -92,7 +92,7 @@ pub(super) fn quantize(
 
 /// `silk_quant_LTP_gains`: choose the codebook and each subframe's vector with the lowest
 /// rate-distortion cost, returning the prediction gain in dB in Q7.
-#[allow(clippy::too_many_arguments, reason = "mirrors the C function for review")]
+#[expect(clippy::too_many_arguments, reason = "mirrors the C function for review")]
 fn quant_ltp_gains(
 	b_q14: &mut [i16; MAX_NB_SUBFR * LTP_ORDER],
 	cbk_index: &mut [i8; MAX_NB_SUBFR],
@@ -176,7 +176,7 @@ fn quant_ltp_gains(
 /// and writing its gain to `gain_q7`.
 ///
 /// The products and sums wrap as C's do when its correlations are extreme.
-#[allow(clippy::too_many_arguments, reason = "mirrors the C function for review")]
+#[expect(clippy::too_many_arguments, reason = "mirrors the C function for review")]
 fn vq_wmat_ec(
 	gain_q7: &mut i32,
 	xx_q17: &[i32; LTP_ORDER * LTP_ORDER],

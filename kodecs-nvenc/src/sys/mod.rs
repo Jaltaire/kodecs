@@ -16,6 +16,7 @@ mod version;
 // target, so the crate builds elsewhere as a stub that never loads NVENC.
 // Their layout tests are gated to Linux (re-apply after regenerating): on
 // Windows `c_ulong` is 32-bit, so the Linux offsets don't hold there.
+#[expect(clippy::allow_attributes, reason = "bindgen output")]
 #[allow(warnings, reason = "bindgen output")]
 #[rustfmt::skip]
 mod linux_sys;

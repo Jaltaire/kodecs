@@ -261,7 +261,6 @@ mod timestamp {
 	use super::*;
 
 	#[test]
-	#[allow(clippy::eq_op, reason = "checks an operator against itself")]
 	fn timestamp_operators() {
 		let ts = TimeStamp::from_micros(u32::MAX >> 1);
 		let a = ts + Duration::from_micros(10);

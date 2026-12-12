@@ -8,7 +8,7 @@ use std::{fmt::Debug, os::fd::RawFd};
 #[derive(Copy, Clone, PartialEq, Eq)]
 pub struct DataType(crate::spa::sys::spa_data_type);
 
-#[allow(non_upper_case_globals, reason = "pipewire-rs API names")]
+#[expect(non_upper_case_globals, reason = "pipewire-rs API names")]
 impl DataType {
 	pub const Invalid: Self = Self(crate::spa::sys::SPA_DATA_Invalid);
 	/// Pointer to memory, the data field in struct [`Data`] is set.

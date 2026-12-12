@@ -105,7 +105,7 @@ impl<'a> Slice<'a> {
 	/// One partition of `(x, y, w, h)` 4x4 blocks predicting from the lists in `pred` with
 	/// reference indices `refs` and vector differences `mvd`: its motion vectors (8.4.1),
 	/// recorded in `motion`, and its prediction.
-	#[allow(clippy::too_many_arguments, reason = "a partition's geometry and syntax")]
+	#[expect(clippy::too_many_arguments, reason = "a partition's geometry and syntax")]
 	fn partition(
 		&mut self,
 		around: &Around,
@@ -180,7 +180,7 @@ impl<'a> Slice<'a> {
 
 	/// The list `l` motion vector predictor of the partition `w` 4x4 blocks wide at (`x`, `y`)
 	/// with reference index `r` (8.4.1.3).
-	#[allow(clippy::too_many_arguments, reason = "a partition's list, geometry, and reference")]
+	#[expect(clippy::too_many_arguments, reason = "a partition's list, geometry, and reference")]
 	pub(super) fn mvp(
 		&self,
 		around: &Around,
@@ -433,7 +433,7 @@ impl<'a> Slice<'a> {
 	/// Predicts the partition of `w` by `h` 4x4 blocks at (`x`, `y`) of macroblock `addr` from
 	/// list entries `ref_idx` (-1 where a list is unused) with motion vectors `mv`, luma and
 	/// chroma (8.4.2).
-	#[allow(clippy::too_many_arguments, reason = "a partition's geometry and motion")]
+	#[expect(clippy::too_many_arguments, reason = "a partition's geometry and motion")]
 	pub(super) fn predict(
 		&mut self,
 		addr: usize,
@@ -529,7 +529,7 @@ impl<'a> Slice<'a> {
 /// Predicts component `c`'s `w` by `h` block at (`x`, `y`) from `src` displaced by the luma
 /// vector `mv` into `dst`, rows `stride` apart: luma by quarter-sample interpolation, chroma by
 /// eighth-sample (8.4.2.2).
-#[allow(clippy::too_many_arguments, reason = "a block's geometry and motion")]
+#[expect(clippy::too_many_arguments, reason = "a block's geometry and motion")]
 fn block(
 	kernels: &mc::Kernels,
 	dst: &mut [u8],
@@ -552,7 +552,7 @@ fn block(
 /// 4:2:0 chroma sample interpolation (8.4.2.2.2): the `w` by `h` block at (`x`, `y`) from
 /// `src`, displaced by the luma vector `mv`, in eighth chroma samples, into `dst` with rows
 /// `stride` apart.
-#[allow(clippy::too_many_arguments, reason = "a block's geometry and motion")]
+#[expect(clippy::too_many_arguments, reason = "a block's geometry and motion")]
 pub(in crate::decode) fn chroma(
 	dst: &mut [u8],
 	stride: usize,

@@ -16,9 +16,12 @@ use super::sps::Sps;
 // No proof clones a unit, so its `Clone` needs no spec.
 #[cfg_attr(verus_keep_ghost, verifier::allow(autoderive_clone_without_spec))]
 #[derive(Debug, Clone, PartialEq, Eq)]
-#[allow(
-	clippy::large_enum_variant,
-	reason = "a unit is moved out as soon as it's returned, so boxing the header would only add an allocation per slice"
+#[cfg_attr(
+	target_pointer_width = "64",
+	expect(
+		clippy::large_enum_variant,
+		reason = "boxing the header would add an allocation per slice on 64-bit targets"
+	)
 )]
 pub enum Unit {
 	/// A sequence parameter set, now stored under its id.

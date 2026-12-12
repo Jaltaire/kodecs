@@ -42,7 +42,7 @@ impl State {
 	/// `frame_length + 2` samples, from C's `x1 - 2`) from left/right to mid/side in place,
 	/// writing [`Self::pred_ix`] and [`Self::mid_only_flags`] for the frame and splitting
 	/// `total_rate_bps` into `mid_side_rates_bps`.
-	#[allow(clippy::too_many_arguments, reason = "mirrors the C function")]
+	#[expect(clippy::too_many_arguments, reason = "mirrors the C function")]
 	pub fn lr_to_ms(
 		&mut self,
 		x1: &mut [i16],

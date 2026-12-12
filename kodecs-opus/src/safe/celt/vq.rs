@@ -107,10 +107,6 @@ pub(super) fn alg_unquant(
 /// Encode `x` as its nearest codeword of `k` pulses, returning the collapse mask of its `b`
 /// blocks. With `resynth`, `x` becomes the decoded codeword scaled to `gain`, as the decoder
 /// sees it.
-#[allow(
-	clippy::too_many_arguments,
-	reason = "mirrors libopus's alg_quant, which quant_partition calls once"
-)]
 pub(super) fn alg_quant(
 	x: &mut [f32],
 	k: usize,

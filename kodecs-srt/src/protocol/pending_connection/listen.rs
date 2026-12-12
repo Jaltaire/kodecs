@@ -32,25 +32,21 @@ pub(crate) struct AccessControlWait {
 }
 
 #[derive(Debug)]
-#[allow(
-	clippy::large_enum_variant,
-	reason = "short-lived and one per connection, so boxing buys nothing"
-)]
 pub(crate) enum ListenPacketOutcome {
 	SendPacket(Listen<ConclusionWait>, (Packet, SocketAddr)),
 	RequestAccess(Listen<AccessControlWait>, AccessControlRequest),
 	Reject(
 		(Packet, SocketAddr),
-		#[allow(dead_code, reason = "verified by handshake unit tests")] ConnectionReject,
+		#[cfg_attr(not(test), expect(dead_code, reason = "verified by handshake unit tests"))] ConnectionReject,
 	),
 	NotHandled(
 		Listen<ConclusionWait>,
-		#[allow(dead_code, reason = "verified by handshake unit tests")] ConnectError,
+		#[cfg_attr(not(test), expect(dead_code, reason = "verified by handshake unit tests"))] ConnectError,
 	),
 }
 
 #[derive(Debug)]
-#[allow(
+#[expect(
 	clippy::large_enum_variant,
 	reason = "short-lived and one per connection, so boxing buys nothing"
 )]
@@ -58,7 +54,7 @@ pub(crate) enum AccessControlOutcome {
 	Connected((Packet, SocketAddr), Connection),
 	Reject(
 		(Packet, SocketAddr),
-		#[allow(dead_code, reason = "verified by handshake unit tests")] ConnectionReject,
+		#[cfg_attr(not(test), expect(dead_code, reason = "verified by handshake unit tests"))] ConnectionReject,
 	),
 }
 

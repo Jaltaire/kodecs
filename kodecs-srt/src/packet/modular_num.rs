@@ -60,7 +60,7 @@ macro_rules! modular_num_impls {
             }
         }
 
-        #[allow(clippy::suspicious_arithmetic_impl, reason = "addition modulo MAX")]
+        #[expect(clippy::suspicious_arithmetic_impl, reason = "addition modulo MAX")]
         impl ::std::ops::Add<$type> for $x {
             type Output = Self;
 

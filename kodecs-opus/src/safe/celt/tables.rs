@@ -1,7 +1,7 @@
 //! Static tables of the standard 48 kHz CELT mode, generated from libopus 1.6.1's
 //! celt/static_modes_float.h and celt/modes.c.
 //! Copyright (c) 2007-2008 CSIRO, 2007-2009 Xiph.Org Foundation, and 2008 Gregory Maxwell.
-#![allow(
+#![expect(
 	clippy::excessive_precision,
 	clippy::approx_constant,
 	reason = "float literals are kept exactly as libopus prints them"

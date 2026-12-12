@@ -4,7 +4,7 @@
 
 //! Wrappers and helpers around `VABuffer`s.
 
-#![allow(
+#![expect(
 	clippy::too_many_arguments,
 	reason = "each constructor takes one argument per field of the libva struct it fills"
 )]

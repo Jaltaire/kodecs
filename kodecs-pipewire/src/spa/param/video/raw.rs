@@ -9,7 +9,7 @@ use crate::spa::utils::{
 #[derive(Debug, Copy, Clone, PartialEq, Eq)]
 pub struct VideoFormat(pub crate::spa::sys::spa_video_format);
 
-#[allow(non_upper_case_globals, reason = "pipewire-rs API names")]
+#[expect(non_upper_case_globals, reason = "pipewire-rs API names")]
 impl VideoFormat {
 	pub const Unknown: Self = Self(crate::spa::sys::SPA_VIDEO_FORMAT_UNKNOWN);
 	pub const Encoded: Self = Self(crate::spa::sys::SPA_VIDEO_FORMAT_ENCODED);
@@ -145,7 +145,7 @@ bitflags::bitflags! {
 #[derive(Debug, Copy, Clone, PartialEq, Eq)]
 pub struct VideoInterlaceMode(pub crate::spa::sys::spa_video_interlace_mode);
 
-#[allow(non_upper_case_globals, reason = "pipewire-rs API names")]
+#[expect(non_upper_case_globals, reason = "pipewire-rs API names")]
 impl VideoInterlaceMode {
 	/// all frames are progressive
 	pub const Progressive: Self = Self(crate::spa::sys::SPA_VIDEO_INTERLACE_MODE_PROGRESSIVE);

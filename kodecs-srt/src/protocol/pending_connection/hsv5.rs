@@ -68,7 +68,7 @@ fn supports_direction(settings: &KeySettings, peer: SrtShakeFlags) -> bool {
 	})
 }
 
-#[allow(
+#[expect(
 	clippy::large_enum_variant,
 	reason = "short-lived and one per connection, so boxing buys nothing"
 )]
@@ -243,7 +243,7 @@ impl StartedInitiator {
 		}
 	}
 
-	#[allow(clippy::result_large_err, reason = "once per handshake")]
+	#[expect(clippy::result_large_err, reason = "once per handshake")]
 	pub(super) fn finish_hsv5_initiation(
 		self,
 		response: &HandshakeControlInfo,

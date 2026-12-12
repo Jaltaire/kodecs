@@ -111,7 +111,7 @@ pub(super) struct Allocation {
 
 /// Interpolate the allocation tables to `total` eighth bits, coding the skip, intensity, and
 /// dual stereo parameters.
-#[allow(
+#[expect(
 	clippy::too_many_arguments,
 	reason = "mirrors libopus's clt_compute_allocation, which encoder and decoder call once"
 )]

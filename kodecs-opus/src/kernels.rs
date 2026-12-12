@@ -6,9 +6,9 @@
 //! their own. Rust never contracts or reassociates floating point, and integers have one
 //! result at any width, so the wider build only lets LLVM vectorize and matches the twin bit
 //! for bit.
-#![allow(
-	unsafe_code,
-	reason = "the one call into code built for a CPU feature, after detecting it"
+#![cfg_attr(
+	target_arch = "x86_64",
+	expect(unsafe_code, reason = "the AVX2 call follows feature detection")
 )]
 
 /// The instruction set kernels run with. [`Isa::detect`] is the only way to pick one beyond

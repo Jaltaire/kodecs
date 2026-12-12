@@ -63,7 +63,7 @@ impl Encoder {
 			// The pitch estimator is unreliable on a single tone, so filter at the tone itself.
 			// Above 24 kHz, use the postfilter's alias; the threshold is just above pi to spare
 			// 48 kHz.
-			#[allow(clippy::approx_constant, reason = "libopus's literals, which round differently")]
+			#[expect(clippy::approx_constant, reason = "libopus's literals, which round differently")]
 			if tone_freq >= 3.1416 {
 				tone_freq = 3.141593 - tone_freq;
 			}

@@ -13,7 +13,7 @@ pub mod video;
 #[repr(transparent)]
 pub struct ParamType(pub crate::spa::sys::spa_param_type);
 
-#[allow(non_upper_case_globals, reason = "pipewire-rs API names")]
+#[expect(non_upper_case_globals, reason = "pipewire-rs API names")]
 impl ParamType {
 	/// invalid
 	pub const Invalid: Self = Self(crate::spa::sys::SPA_PARAM_Invalid);

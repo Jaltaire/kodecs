@@ -6,7 +6,7 @@
 #[derive(Copy, Clone, PartialEq, Eq)]
 pub struct Direction(crate::spa::sys::spa_direction);
 
-#[allow(non_upper_case_globals, reason = "pipewire-rs API names")]
+#[expect(non_upper_case_globals, reason = "pipewire-rs API names")]
 impl Direction {
 	pub const Input: Self = Self(crate::spa::sys::SPA_DIRECTION_INPUT);
 	pub const Output: Self = Self(crate::spa::sys::SPA_DIRECTION_OUTPUT);

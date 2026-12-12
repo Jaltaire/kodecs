@@ -166,7 +166,7 @@ struct ListenerLocalCallbacks {
 	bound: Option<Box<dyn Fn(u32)>>,
 	removed: Option<Box<dyn Fn()>>,
 	done: Option<Box<dyn Fn(i32)>>,
-	#[allow(clippy::type_complexity, reason = "boxed callback signatures")]
+	#[expect(clippy::type_complexity, reason = "boxed callback signatures")]
 	error: Option<Box<dyn Fn(i32, i32, &str)>>, // TODO: return a proper Error enum?
 }
 

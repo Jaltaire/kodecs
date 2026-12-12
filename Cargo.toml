@@ -42,6 +42,7 @@ rust-version = "1.91"
 
 [workspace.lints.clippy]
 # Every suppression says why, so the next lint audit can judge it.
+allow_attributes = "warn"
 allow_attributes_without_reason = "warn"
 
 [workspace.lints.rust]

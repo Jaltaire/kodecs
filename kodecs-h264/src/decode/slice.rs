@@ -94,7 +94,7 @@ pub struct Cursor {
 	entropy: Entropy,
 }
 
-#[allow(
+#[expect(
 	clippy::large_enum_variant,
 	reason = "a slice has one cursor, so boxing the engine's state would only add an allocation per slice"
 )]

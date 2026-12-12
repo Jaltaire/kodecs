@@ -4,7 +4,7 @@
 //!
 //! The analysis runs on a 24 kHz downmix in 20 ms frames with 10 ms of lookahead, keeping a
 //! ring of per-frame results that the encoder reads back frame by frame.
-#![allow(
+#![expect(
 	clippy::excessive_precision,
 	reason = "float literals are kept exactly as libopus prints them"
 )]

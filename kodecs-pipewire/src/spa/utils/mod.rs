@@ -81,7 +81,7 @@ pub enum ChoiceEnum<T: CanonicalFixedSizedPod> {
 #[derive(Debug, Copy, Clone, PartialEq, Eq)]
 pub struct SpaTypes(pub c_uint);
 
-#[allow(non_upper_case_globals, reason = "pipewire-rs API names")]
+#[expect(non_upper_case_globals, reason = "pipewire-rs API names")]
 impl SpaTypes {
 	/* Basic types */
 	pub const None: Self = Self(crate::spa::sys::SPA_TYPE_None);
