@@ -22,5 +22,4 @@ The crate lands with a `[[package]]` entry for `kodecs-pipewire` setting
 
 ## Required
 
-- [Daemon values](/quest/m1/kodecs-pipewire-node-state.md) - changes the public `NodeState` enum, so it must land before 0.1.0 publishes
 - [Channel and soundness](/quest/m1/kodecs-pipewire-channel-and-soundness.md) - fixes the blocking-pipe deadlock, `Buffer::metadata` NULL check, deferred teardown, and `Stream::set_error(&self)` before 0.1.0 publishes

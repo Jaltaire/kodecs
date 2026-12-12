@@ -178,14 +178,13 @@ impl NodeInfoRef {
 	}
 
 	pub fn state(&self) -> NodeState<'_> {
-		let raw_state = self.0.state;
-		match raw_state {
+		match self.0.state {
 			crate::sys::PW_NODE_STATE_ERROR => NodeState::Error(unsafe { crate::lossy(self.0.error) }),
 			crate::sys::PW_NODE_STATE_CREATING => NodeState::Creating,
 			crate::sys::PW_NODE_STATE_SUSPENDED => NodeState::Suspended,
 			crate::sys::PW_NODE_STATE_IDLE => NodeState::Idle,
 			crate::sys::PW_NODE_STATE_RUNNING => NodeState::Running,
-			_ => panic!("Invalid node state: {raw_state}"),
+			raw => NodeState::Unknown(raw),
 		}
 	}
 
@@ -235,13 +234,17 @@ bitflags! {
 	}
 }
 
+/// A node's lifecycle state.
 #[derive(Debug)]
+#[non_exhaustive]
 pub enum NodeState<'a> {
 	Error(Cow<'a, str>),
 	Creating,
 	Suspended,
 	Idle,
 	Running,
+	/// A state this crate doesn't name, carrying the daemon's raw value.
+	Unknown(i32),
 }
 
 /// An owned listener for node events.
@@ -377,5 +380,22 @@ impl<'a> NodeListenerLocalBuilder<'a> {
 		NodeListener {
 			_registration: registration,
 		}
+	}
+}
+
+#[cfg(test)]
+mod tests {
+	use super::*;
+
+	/// A daemon newer than this crate can send a state it has no name for.
+	#[test]
+	fn unknown_state_is_not_a_panic() {
+		// SAFETY: `pw_node_info` is plain C data; all-zero is a valid empty value.
+		let mut raw: crate::sys::pw_node_info = unsafe { std::mem::zeroed() };
+		raw.state = 42;
+		// SAFETY: `NodeInfoRef` is `repr(transparent)` over `pw_node_info`.
+		let info = unsafe { &*std::ptr::addr_of!(raw).cast::<NodeInfoRef>() };
+		assert!(matches!(info.state(), NodeState::Unknown(42)));
+		assert!(format!("{info:?}").contains("Unknown(42)"));
 	}
 }
