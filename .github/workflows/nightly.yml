@@ -268,6 +268,31 @@ jobs:
         with:
           persist-credentials: false
 
+      # Git Bash on the Windows image has no `unzip`, which install-action and the quest
+      # install below need for their ZIP assets. Windows ships bsdtar, which extracts ZIP,
+      # so shim the `unzip -q <zip> [-d <dir>]` calls onto it.
+      - name: Provide unzip
+        run: |
+          mkdir -p "$RUNNER_TEMP/shims"
+          cat > "$RUNNER_TEMP/shims/unzip" <<'EOF'
+          #!/usr/bin/env bash
+          set -euo pipefail
+          dir=.
+          zip=
+          while (($#)); do
+            case $1 in
+              -q) ;;
+              -d) dir=$2; shift ;;
+              *) zip=$1 ;;
+            esac
+            shift
+          done
+          mkdir -p "$dir"
+          exec "$SYSTEMROOT/System32/tar.exe" -xf "$zip" -C "$dir"
+          EOF
+          chmod +x "$RUNNER_TEMP/shims/unzip"
+          echo "$RUNNER_TEMP/shims" >> "$GITHUB_PATH"
+
       - uses: taiki-e/install-action@b581dad4aab2de49d9f6c9a8dfadeeef765c8960 # v2.90.13
         with:
           tool: just@1.59.0,cargo-shear@1.14.1,cargo-sort@2.1.4

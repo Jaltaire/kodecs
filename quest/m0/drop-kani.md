@@ -33,5 +33,4 @@ Implementation:
 
 ## Related
 
-- [Fix failing Nightly Windows job](/quest/m0/fix-and-prune-nightly.md) - fixes the other active Nightly failure in `.github/workflows/nightly.yml`
 - [H.264 asm symbols](/quest/m0/kodecs-h264-asm-symbols.md) - touches `kodecs-h264/src/decode/mc/kernels.rs` (`cfg(kani)` guard)
