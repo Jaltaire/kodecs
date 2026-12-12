@@ -7,6 +7,7 @@ Media crates for Rust that are useful without [MoQ](https://github.com/moq-dev/m
 | [`kodecs-alsa`](kodecs-alsa) | ALSA PCM streaming and device enumeration, loaded at runtime on Linux | [crates.io](https://crates.io/crates/kodecs-alsa) |
 | [`kodecs-h264`](kodecs-h264) | H.264 bitstream parsing and writing, software decoding through High profile, and Constrained Baseline encoding | [crates.io](https://crates.io/crates/kodecs-h264) |
 | [`kodecs-h265`](kodecs-h265) | H.265 bitstream parsing | [crates.io](https://crates.io/crates/kodecs-h265) |
+| [`kodecs-mpegts`](kodecs-mpegts) | Sans-io MPEG transport stream parsing, packetization, scheduling and clock recovery | Pending first release |
 | [`kodecs-nvenc`](kodecs-nvenc) | NVENC and NVDEC, loaded from the NVIDIA driver at runtime on Linux | [crates.io](https://crates.io/crates/kodecs-nvenc) |
 | [`kodecs-opus`](kodecs-opus) | Opus decoding and encoding in safe Rust from libopus 1.6.1, checked against C libopus by the unpublished [`kodecs-opus-harness`](kodecs-opus-harness) | [crates.io](https://crates.io/crates/kodecs-opus) |
 | [`kodecs-pipewire`](kodecs-pipewire) | PipeWire streaming, registry, and SPA types, loaded at runtime on Linux | Pending first release |

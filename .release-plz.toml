@@ -16,3 +16,7 @@ git_tag_name = "{{ package }}-v{{ version }}"
 [[package]]
 name = "kodecs-pipewire"
 release = false
+
+[[package]]
+name = "kodecs-mpegts"
+release = false

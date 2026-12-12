@@ -1,0 +1,29 @@
+[package]
+name = "kodecs-mpegts"
+version = "0.1.0"
+description = "Sans-io MPEG transport stream demultiplexing, packetization, T-STD scheduling and clock recovery"
+authors = ["Luke Curley <kixelated@gmail.com>"]
+readme = "README.md"
+keywords = ["mpegts", "mpeg", "transport-stream", "mux", "demux"]
+categories = ["multimedia", "parser-implementations", "encoding"]
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+bitstream-io = "4.10"
+bytes = "1"
+crc = "3"
+kodecs-h264 = { path = "../kodecs-h264", version = "0.4.1" }
+kodecs-h265 = { path = "../kodecs-h265", version = "0.2.7" }
+memchr = "2"
+rustc-hash = "2"
+thiserror = "2"
+tracing = "0.1"
+
+[dev-dependencies]
+tracing-test = "0.2"
+
+[lints]
+workspace = true

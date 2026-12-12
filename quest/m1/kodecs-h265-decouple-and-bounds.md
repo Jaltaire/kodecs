@@ -62,4 +62,3 @@ Implementation:
 ## Related
 
 - [H.264 asm symbols](/quest/m0/kodecs-h264-asm-symbols.md) - duplicate-symbol issue that `kodecs-h265`'s dependency exposed
-- [Extract kodecs-mpegts](/quest/m1/kodecs-mpegts/extract.md) - depends on workspace `kodecs-h265` and publishes `0.1.0` against published `kodecs-h265`
