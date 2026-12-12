@@ -2,7 +2,7 @@
 
 ## Goal
 
-Run the `invariants` audit: `quest audit invariants` prints what it checks, what each finding becomes, and how to plan its next run.
+Audit repository invariants, Verus proofs, differential harnesses, and hardware/vivid test coverage, plan follow-up verification work, and update the baseline for the next run.
 
 ## Plan
 
@@ -24,9 +24,9 @@ Settled (2026-12-10, `/quest-plan` backlog audit):
 
 - ✅ Move from `m3` to `m2` alongside the other recurring audits (rejected: leaving in `m3`).
 
-## Audit
+## Role
 
-- invariants
+- advice
 
 ## Hosts
 

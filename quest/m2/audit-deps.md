@@ -2,7 +2,7 @@
 
 ## Goal
 
-Run the `deps` audit: `quest audit deps` prints what it checks, what each finding becomes, and how to plan its next run.
+Audit Cargo dependencies, Rust pins, and vendored upstream drift, plan follow-up upgrades, and update the baseline for the next run.
 
 ## Plan
 
@@ -19,9 +19,9 @@ Settled (2026-12-10, `/quest-plan` backlog audit):
 - ✅ Run by schedule without gating on all of `m1` (rejected: keeping the `m1`
   milestone gate).
 
-## Audit
+## Role
 
-- deps
+- advice
 
 ## Scheduled
 

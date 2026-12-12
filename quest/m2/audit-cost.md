@@ -2,7 +2,7 @@
 
 ## Goal
 
-Run the `cost` audit: `quest audit cost` prints what it checks, what each finding becomes, and how to plan its next run.
+Audit build, test, and CI cost across the repository, propose concrete reductions or plan follow-up quests for regressions, and update the baseline for the next run.
 
 ## Plan
 
@@ -35,9 +35,9 @@ Rejected:
 
 No `Required` on m1: m1 also holds kodecs-h264's decoder, which would hold this audit for months.
 
-## Audit
+## Role
 
-- cost
+- advice
 
 ## Scheduled
 

@@ -2,7 +2,7 @@
 
 ## Goal
 
-Run the `docs` audit as described by `quest audit docs`.
+Audit repository documentation, crate lists, and downstream adoption claims against the code, plan follow-up fixes, and update the baseline for the next run.
 
 ## Plan
 
@@ -20,9 +20,9 @@ Settled (2026-12-10, `/quest-plan` backlog audit):
 - ✅ Run by schedule without gating on all of `m1` (rejected: keeping the `m1`
   milestone gate).
 
-## Audit
+## Role
 
-- docs
+- advice
 
 ## Scheduled
 

@@ -2,7 +2,7 @@
 
 ## Goal
 
-Run the `code` audit: `quest audit code` prints what it checks, what each finding becomes, and how to plan its next run.
+Audit the codebase for dead code, lint opt-outs, and unnecessary complexity, plan follow-up cleanups, and update the baseline for the next run.
 
 ## Plan
 
@@ -51,9 +51,9 @@ whether CI now runs Miri for Opus or exercises the ignored hardware tests on a
 GPU host. The V4L2 trim removed userptr streaming and its tests
 ([moq-dev/kodecs#60](https://github.com/moq-dev/kodecs/pull/60)).
 
-## Audit
+## Role
 
-- code
+- advice
 
 ## Scheduled
 

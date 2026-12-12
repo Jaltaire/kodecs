@@ -2,7 +2,7 @@
 
 ## Goal
 
-Run the `instructions` audit: `quest audit instructions` prints what it checks, what each finding becomes, and how to plan its next run.
+Audit repository agent instructions and skill stubs against recent session evidence and current harness guidance, propose edits, and update the baseline for the next run.
 
 ## Plan
 
@@ -32,9 +32,9 @@ Check first:
 
 No `Required` on m1: m1 also holds kodecs-h264's decoder, which would hold this audit for months.
 
-## Audit
+## Role
 
-- instructions
+- advice
 
 ## Scheduled
 

@@ -2,7 +2,7 @@
 
 ## Goal
 
-Run the `ci` audit: `quest audit ci` prints what it checks, what each finding becomes, and how to plan its next run.
+Audit scheduled CI workflows and cold builds across the repository, propose concrete reductions or fixes, and update the baseline for the next run.
 
 ## Plan
 
@@ -10,9 +10,9 @@ Settled (2026-12-10, `/quest-plan` backlog audit):
 
 - ✅ Gate `audit-ci` on the active Nightly and Nix-cache fixes rather than all of `m1` (rejected: keeping the `m1` milestone gate, which holds this audit behind multi-month codec work).
 
-## Audit
+## Role
 
-- ci
+- advice
 
 ## Required
 
