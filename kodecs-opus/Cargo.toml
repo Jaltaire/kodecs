@@ -1,6 +1,6 @@
 [package]
 name = "kodecs-opus"
-version = "0.1.7"
+version = "0.1.8"
 edition.workspace = true
 license = "BSD-3-Clause"
 rust-version.workspace = true
