@@ -3,10 +3,12 @@
 ## Goal
 
 Adopt `kixel-ai/quest`'s pinned `setup-mbx` action with `auth: oidc` across all
-four hosted stable-Cargo Nightly jobs (`bench`, `v4l2`, `reference`, `windows`)
-so Cargo builds share the Kixel Quest remote cache and enforce `mbx doctor` and
-the standard `MBX_*` defaults, without touching self-hosted `queue-build.yml`,
-`release.yml`, or `fuzz.yml`.
+four hosted stable-Cargo Nightly jobs (`bench`, `v4l2`, hosted runs of
+`reference`, and `windows`) so Cargo builds share the Kixel Quest remote cache
+and enforce `mbx doctor` and the standard `MBX_*` defaults, without touching
+self-hosted `queue-build.yml`, `release.yml`, or `fuzz.yml` (or self-hosted
+`main` runs of `reference` once
+[ci-public-async](/quest/m1/ci-public-async.md) lands).
 
 ## Plan
 
@@ -37,10 +39,14 @@ Implementation guidance:
   `mbx setup --yes` call with `setup-mbx` (`auth: oidc`). Note that open
   [moq-dev/kodecs#177](https://github.com/moq-dev/kodecs/pull/177) edits only
   `bench`'s reporting step.
-- In `v4l2`, `reference`, and `windows`: add `setup-mbx` (`auth: oidc`). On
-  Linux jobs, `flake.nix`'s `shellHook` already puts `$(dirname "$shim")` ahead
-  of Nix's Cargo; on `windows`, verify `cargo` resolves to the mbx shim ahead of
-  `rustup`'s `~/.cargo/bin`.
+- In `v4l2`, `reference`, and `windows`: add `setup-mbx` (`auth: oidc`). Guard
+  `reference`'s `setup-mbx` step with `if: runner.environment != 'self-hosted'`
+  so it applies only to hosted runs and never conflicts with
+  [ci-public-async](/quest/m1/ci-public-async.md)'s runner-exported remote mbx
+  setup regardless of which quest lands first. On Linux jobs, `flake.nix`'s
+  `shellHook` already puts `$(dirname "$shim")` ahead of Nix's Cargo; on
+  `windows`, verify `cargo` resolves to the mbx shim ahead of `rustup`'s
+  `~/.cargo/bin`.
 - Leave `.github/workflows/queue-build.yml` (`[self-hosted, public]`, which
   uses `backend: remote` with runner-exported credentials since
   [moq-dev/kodecs#228](https://github.com/moq-dev/kodecs/pull/228), not
@@ -48,9 +54,17 @@ Implementation guidance:
   (publish credentials, no cache by design) and
   `.github/workflows/fuzz.yml` (nightly ASan `cargo-fuzz`) unchanged.
 - Verify on the first migrated Nightly run (or `workflow_dispatch`) that
-  `Check the mbx cache` passes and builds hit the remote cache on all four jobs;
-  report any action issues on `kixel-ai/quest`.
+  `Check the mbx cache` passes and builds hit the remote cache on every hosted
+  Nightly job (if [ci-public-async](/quest/m1/ci-public-async.md) has already
+  moved `reference` on `main` to `self-hosted`, verify `reference`'s OIDC path
+  via a non-`main` branch `workflow_dispatch` run, and confirm the `main`
+  `self-hosted` run skips `setup-mbx`); report any action issues on
+  `kixel-ai/quest`.
 
 ## Closes
 
 - [#217](https://github.com/moq-dev/kodecs/issues/217)
+
+## Related
+
+- [Run async x86 Linux CI jobs on self-hosted public-async runners](/quest/m1/ci-public-async.md) - moves `reference` on `main` to self-hosted `public-async`, where it uses runner-exported remote mbx and keeps `setup-mbx` OIDC for hosted fallback runs
