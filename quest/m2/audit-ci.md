@@ -17,4 +17,3 @@ Settled (2026-12-10, `/quest-plan` backlog audit):
 ## Required
 
 - [Publish kodecs's dev shells to nix.moq.dev](/quest/m0/nix-cache-publish.md) - finishes the active Nix binary cache rollout first
-- [Adopt kixel-ai/quest's shared setup-mbx action on Nightly](/quest/m1/ci-setup-mbx.md) - finishes the active Nightly mbx migration first

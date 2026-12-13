@@ -10,7 +10,7 @@ Non-goals: replacing `cargo test` with `swole test` (owned by [test-swole](/ques
 
 Settled (2026-12-10, `/quest-plan` backlog audit):
 
-- ✅ Move from `m0` to `m1` alongside [test-swole](/quest/m1/test-swole.md) and [ci-setup-mbx](/quest/m1/ci-setup-mbx.md) so `m0` stays reserved for broken landing, CI, and publishing (rejected: keeping in `m0`; promoting all CI-velocity quests into `m0`).
+- ✅ Move from `m0` to `m1` alongside [test-swole](/quest/m1/test-swole.md) and ci-setup-mbx so `m0` stays reserved for broken landing, CI, and publishing (rejected: keeping in `m0`; promoting all CI-velocity quests into `m0`).
 
 Evidence from the cost audit in open PR [moq-dev/kodecs#209](https://github.com/moq-dev/kodecs/pull/209) (151 merge-queue runs): the merge gate grew to a median of 72 s on `desktop`, 88 s on `fedora`, and 277 to 283 s on `nixos` slots (run `48612696787` took 6m39s in `Check and test the merge group`), dominated by `just verify` (Verus proofs) and the conformance/Opus harnesses even on PRs that do not touch those crates.
 

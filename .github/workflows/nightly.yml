@@ -17,10 +17,18 @@ jobs:
     runs-on: ubuntu-latest
     if: github.repository == 'moq-dev/kodecs'
     timeout-minutes: 30
+    # id-token: write is for setup-mbx.
+    permissions:
+      contents: read
+      id-token: write
     steps:
+      # A scheduled run on main may come out an mbx cache writer, which needs Git history to
+      # seed a new Cargo.lock's task manifest.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          fetch-depth: 0
+          filter: blob:none
 
       # Nix ignores the flake's nixConfig, which names the nix.moq.dev cache,
       # unless told to accept it. The flake is this checkout, which this job
@@ -46,6 +54,14 @@ jobs:
           # The runner user is not in the video group.
           sudo chmod a+rw /dev/video*
 
+      # Trades the job's OIDC token for a key to Kixel Quest's shared mbx cache, which decides
+      # whether the job writes (only a schedule on main), and puts mbx's Cargo shim on PATH. The
+      # dev shell's shellHook puts the shim back ahead of its own Cargo. It comes after the
+      # steps that only fetch, so they never see the key.
+      - uses: kixel-ai/quest/.github/actions/setup-mbx@5cdea3ba73435dfb88a6cbab10e19c82443719ca # v0.39.9
+        with:
+          auth: oidc
+
       - name: Test
         run: exec nix develop --command just v4l2
 
@@ -54,10 +70,18 @@ jobs:
     runs-on: ubuntu-latest
     if: github.repository == 'moq-dev/kodecs'
     timeout-minutes: 60
+    # id-token: write is for setup-mbx.
+    permissions:
+      contents: read
+      id-token: write
     steps:
+      # A scheduled run on main may come out an mbx cache writer, which needs Git history to
+      # seed a new Cargo.lock's task manifest.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          fetch-depth: 0
+          filter: blob:none
 
       - uses: cachix/install-nix-action@382a9ed9481c7c1f94f68b72ef105b3417c73877 # v32.1.0
         with:
@@ -76,6 +100,16 @@ jobs:
             inputs-v2-${{ runner.os }}-
             inputs-${{ runner.os }}-
 
+      # Trades the job's OIDC token for a key to Kixel Quest's shared mbx cache, which decides
+      # whether the job writes (only a schedule on main), and puts mbx's Cargo shim on PATH. The
+      # dev shell's shellHook puts the shim back ahead of its own Cargo. It comes after the
+      # steps that only fetch, so they never see the key.
+      - uses: kixel-ai/quest/.github/actions/setup-mbx@5cdea3ba73435dfb88a6cbab10e19c82443719ca # v0.39.9
+        # Once ci-public-async moves main's runs to a self-hosted runner, it exports its own remote.
+        if: runner.environment != 'self-hosted'
+        with:
+          auth: oidc
+
       # kodecs-h264-reference binds OpenH264 and libavcodec, so the merge queue only
       # lints it; this is where a change that breaks its tests shows up.
       - name: Test
@@ -86,14 +120,19 @@ jobs:
     runs-on: ubuntu-latest
     if: github.repository == 'moq-dev/kodecs'
     timeout-minutes: 60
-    # actions: write deletes superseded inputs cache entries.
+    # actions: write deletes superseded inputs cache entries; id-token: write is for setup-mbx.
     permissions:
       contents: read
       actions: write
+      id-token: write
     steps:
+      # A scheduled run on main may come out an mbx cache writer, which needs Git history to
+      # seed a new Cargo.lock's task manifest.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          fetch-depth: 0
+          filter: blob:none
 
       - name: Find previous scheduled Nightly
         id: baseline
@@ -109,7 +148,8 @@ jobs:
           if [[ -z $base ]]; then
             echo "No preceding scheduled Nightly. This run measures the current tree."
           elif ! git cat-file -e "$base^{commit}"; then
-            git fetch --no-tags --depth=1 origin "$base"
+            # A full fetch, as a shallow one would leave a writer's checkout shallow.
+            git fetch --no-tags origin "$base"
           fi
           # One swole CLI runs both trees, and it refuses a harness from another release, so
           # the first run after a swole bump measures the current tree alone.
@@ -125,11 +165,6 @@ jobs:
           extra_nix_config: |
             accept-flake-config = true
             max-jobs = auto
-
-      - uses: jdx/mr-boxington-action@00e19edad7cad5629639829cac4076ef979148eb # v1.7.5
-        id: mbx
-        with:
-          backend: local
 
       # The conformance archives come from the ITU at under 1 MB/s a connection; restore
       # whatever `just fetch` already downloaded, as it skips inputs already unpacked.
@@ -179,21 +214,19 @@ jobs:
           KEY: ${{ steps.inputs.outputs.key }}
         run: bash .github/inputs-cache.sh cleanup "$KEY"
 
-      # Both checkouts use the same mbx objects; the scheduled run restores them
-      # on the next hosted runner.
-      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        if: github.event_name == 'schedule'
+      # Trades the job's OIDC token for a key to Kixel Quest's shared mbx cache, which decides
+      # whether the job writes (only a schedule on main), and puts mbx's Cargo shim on PATH. The
+      # dev shell's shellHook puts the shim back ahead of its own Cargo. It comes after the
+      # steps that only fetch, so they never see the key.
+      - uses: kixel-ai/quest/.github/actions/setup-mbx@5cdea3ba73435dfb88a6cbab10e19c82443719ca # v0.39.9
         with:
-          path: ~/.cache/mbx/actions
-          key: bench-mbx-${{ steps.mbx.outputs.mbx-version }}-${{ runner.os }}-${{ runner.arch }}-${{ github.sha }}
-          restore-keys: bench-mbx-${{ steps.mbx.outputs.mbx-version }}-${{ runner.os }}-${{ runner.arch }}-
+          auth: oidc
 
       - name: Benchmark both trees on this runner
         shell: bash
         env:
           BENCH_BASE: ${{ steps.baseline.outputs.sha }}
         run: |
-          mbx setup --yes
           base=()
           if [[ -n $BENCH_BASE ]]; then
             base+=("$BENCH_BASE")
@@ -231,17 +264,22 @@ jobs:
     runs-on: windows-latest
     if: github.repository == 'moq-dev/kodecs'
     timeout-minutes: 60
-    # actions: write deletes superseded inputs cache entries.
+    # actions: write deletes superseded inputs cache entries; id-token: write is for setup-mbx.
     permissions:
       contents: read
       actions: write
+      id-token: write
     defaults:
       run:
         shell: bash
     steps:
+      # A scheduled run on main may come out an mbx cache writer, which needs Git history to
+      # seed a new Cargo.lock's task manifest.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          fetch-depth: 0
+          filter: blob:none
 
       # Git Bash on the Windows image has no `unzip`, which install-action and the quest
       # install below need for their ZIP assets. Windows ships bsdtar, which extracts ZIP,
@@ -334,7 +372,21 @@ jobs:
           KEY: ${{ steps.inputs.outputs.key }}
         run: bash .github/inputs-cache.sh cleanup "$KEY"
 
+      # Kixel Quest's shared mbx cache, as on the Linux jobs.
+      - uses: kixel-ai/quest/.github/actions/setup-mbx@5cdea3ba73435dfb88a6cbab10e19c82443719ca # v0.39.9
+        with:
+          auth: oidc
+
       # Installs rust-toolchain.toml's toolchain.
       - run: rustup toolchain install
+
+      # rustup's ~/.cargo/bin is on the image's PATH too, and a Cargo found there would build
+      # every crate cold with nothing failing.
+      - name: Check Cargo resolves to the mbx shim
+        run: |
+          cargo=$(command -v cargo)
+          shim=$(cygpath -u "$MBX_CARGO_SHIM_DIR")
+          echo "cargo: $cargo"
+          [[ ${cargo%/*} == "$shim" ]] || { echo "::error::cargo resolves to $cargo, not mbx's shim in $shim"; exit 1; }
 
       - run: just ci

@@ -53,11 +53,10 @@ and `moq-dev/kodecs/.github/workflows/fuzz.yml@refs/heads/main`.
   (`backend: remote`), `Prepare the cache` (cleans `$RUNNER_WORKSPACE` on mbx
   version bumps and checks `gc.auto = false`), and `Cargo shim`
   (`mbx setup --yes`) steps, each guarded with
-  `if: runner.environment == 'self-hosted'`. If
-  [ci-setup-mbx](/quest/m1/ci-setup-mbx.md) has already added `setup-mbx`
-  (`auth: oidc`) to `reference`, ensure that step is guarded with
-  `if: runner.environment != 'self-hosted'` so only hosted fallback runs use
-  OIDC (and `ci-setup-mbx` applies the same guard if it lands later).
+  `if: runner.environment == 'self-hosted'`. `reference`'s `setup-mbx`
+  (`auth: oidc`) step is already guarded with
+  `if: runner.environment != 'self-hosted'`, so only hosted fallback runs use
+  OIDC.
 - **Jobs kept hosted**:
   - `nightly.yml` `v4l2`: loads `vivid` via `sudo apt-get` / `sudo modprobe vivid`
     and writes `/dev/video*`, which the `mq-async` container does not grant.
@@ -92,7 +91,3 @@ and `moq-dev/kodecs/.github/workflows/fuzz.yml@refs/heads/main`.
 ## Closes
 
 - [#243](https://github.com/moq-dev/kodecs/issues/243)
-
-## Related
-
-- [Adopt kixel-ai/quest's shared setup-mbx action on Nightly](/quest/m1/ci-setup-mbx.md) - adds OIDC `setup-mbx` to hosted Nightly jobs; `reference` uses runner-exported remote mbx on `self-hosted` and OIDC only on hosted fallback
