@@ -111,10 +111,15 @@ fn compare(stream: &Stream, config: &DecoderConfig, pattern: Pattern, failures: 
 		let mut ours = implementation.decoder(config).unwrap();
 		let actual = decode(ours.as_mut(), config, &stream.packets, pattern).unwrap();
 		let diff = Diff::new(&expected, &actual);
-		if !implementation.oracle().accepts(&diff, pattern.conceals()) {
+		// SNR cannot detect extra or missing silence.
+		if actual.len() != expected.len() || !implementation.oracle().accepts(&diff, pattern.conceals()) {
 			failures.push(format!(
-				"{} {implementation} {channels}ch at {} Hz {pattern} gain {}: {diff}",
-				stream.spec, config.sample_rate, config.gain
+				"{} {implementation} {channels}ch at {} Hz {pattern} gain {}: {} samples, expected {}: {diff}",
+				stream.spec,
+				config.sample_rate,
+				config.gain,
+				actual.len(),
+				expected.len()
 			));
 		}
 	}
