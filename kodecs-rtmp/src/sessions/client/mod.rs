@@ -612,15 +612,25 @@ impl ClientSessionAny {
 		}
 	}
 
-	fn handle_amf0_data(&self, data: Values<'_>, stream_id: u32) -> Vec<ClientSessionResult> {
-		// Anything that isn't stream metadata is still raised, so the caller can
-		// account for script data it doesn't carry instead of losing it silently.
-		let event = match self.stream_metadata(data, stream_id) {
-			Some(metadata) => ClientSessionEvent::StreamMetadataReceived { metadata },
-			None => ClientSessionEvent::UnhandleableAmf0Data {},
-		};
-
-		vec![ClientSessionResult::RaisedEvent(event)]
+	fn handle_amf0_data(self, data: Values<'_>, stream_id: u32, outbound_timestamp: RtmpTimestamp) -> ClientStepResult {
+		match self {
+			// FMS, AMS, and Wowza send completion as `onPlayStatus` data rather than `onStatus`.
+			Self::Playing(s) if stream_id == s.state.stream_id && is_play_complete_status(data) => end_stream(
+				s.state.stream_id,
+				s,
+				ClientSessionEvent::PlaybackFinished,
+				outbound_timestamp,
+			),
+			session => {
+				// Anything else that isn't stream metadata is still raised, so the caller can
+				// account for script data it doesn't carry instead of losing it silently.
+				let event = match session.stream_metadata(data, stream_id) {
+					Some(metadata) => ClientSessionEvent::StreamMetadataReceived { metadata },
+					None => ClientSessionEvent::UnhandleableAmf0Data {},
+				};
+				Ok((session, vec![ClientSessionResult::RaisedEvent(event)]))
+			}
+		}
 	}
 
 	/// Parse `onMetaData({...})` sent on the active stream.
@@ -649,10 +659,7 @@ impl ClientSessionAny {
 	) -> ClientStepResult {
 		match message {
 			Amf0Message::Data(_) if self.is_deleted(message_stream_id) => Ok((self, Vec::new())),
-			Amf0Message::Data(values) => {
-				let results = self.handle_amf0_data(values, message_stream_id);
-				Ok((self, results))
-			}
+			Amf0Message::Data(values) => self.handle_amf0_data(values, message_stream_id, outbound_timestamp),
 			Amf0Message::Command {
 				name,
 				transaction_id,
@@ -969,6 +976,15 @@ fn end_stream<S: ClientState>(
 			ClientSessionResult::OutboundResponse(packet),
 		],
 	))
+}
+
+/// Whether `data` is `onPlayStatus({code: "NetStream.Play.Complete", ...})`.
+fn is_play_complete_status(mut data: Values<'_>) -> bool {
+	matches!(
+		(data.next(), data.next()),
+		(Some(Value::Utf8String("onPlayStatus")), Some(Value::Object(properties)))
+			if matches!(properties.get("code"), Some(Value::Utf8String("NetStream.Play.Complete")))
+	)
 }
 
 /// The `code` and `description` of the status object an `_error` carries, empty when absent.

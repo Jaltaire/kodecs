@@ -845,11 +845,17 @@ fn one_stream_request_at_a_time() {
 	assert!(matches!(session, ClientSessionAny::PlayRequested(_)), "{session:?}");
 }
 
-/// `NetStream.Play.Complete` on the playing stream finishes playback: the client deletes the
-/// stream and returns to `Connected`. On another stream it changes nothing.
+/// `NetStream.Play.Complete`, as an `onStatus` command or an `onPlayStatus` data message, on
+/// the playing stream finishes playback: the client deletes the stream and returns to
+/// `Connected`. On another stream it changes nothing.
 #[test]
 fn play_complete_finishes_playback() {
-	for on_other_stream in [false, true] {
+	for (message, on_other_stream) in [
+		(on_status("NetStream.Play.Complete"), false),
+		(on_status("NetStream.Play.Complete"), true),
+		(on_play_status("NetStream.Play.Complete"), false),
+		(on_play_status("NetStream.Play.Complete"), true),
+	] {
 		let mut deserializer = ChunkDeserializer::new();
 		let mut serializer = ChunkSerializer::new();
 		let session = ClientSession::new(ClientSessionConfig::new());
@@ -857,7 +863,7 @@ fn play_complete_finishes_playback() {
 		let session = perform_successful_play_request(session, &mut serializer, &mut deserializer);
 		let stream_id = session.stream_id();
 		let (session, responses, events) = send(
-			on_status("NetStream.Play.Complete"),
+			message,
 			0,
 			stream_id + u32::from(on_other_stream),
 			session.into(),
@@ -1188,6 +1194,40 @@ fn on_status(code: &str) -> RtmpMessage {
 			("code", Amf0Value::Utf8String(code.into())),
 			("description", Amf0Value::Utf8String("hi".into())),
 		])],
+	}
+}
+
+/// Other `onPlayStatus` codes are raised as unhandled data and leave playback running.
+#[test]
+fn other_play_status_codes_are_unhandled() {
+	let mut deserializer = ChunkDeserializer::new();
+	let mut serializer = ChunkSerializer::new();
+	let session = ClientSession::new(ClientSessionConfig::new());
+	let session = perform_successful_connect(session, &mut serializer, &mut deserializer);
+	let session = perform_successful_play_request(session, &mut serializer, &mut deserializer);
+	let stream_id = session.stream_id();
+	let (session, responses, events) = send(
+		on_play_status("NetStream.Play.Switch"),
+		0,
+		stream_id,
+		session.into(),
+		&mut serializer,
+		&mut deserializer,
+	);
+	assert!(responses.is_empty(), "{responses:?}");
+	assert_eq!(events, [ClientSessionEvent::UnhandleableAmf0Data {}]);
+	assert!(matches!(session, ClientSessionAny::Playing(_)), "{session:?}");
+}
+
+fn on_play_status(code: &str) -> RtmpMessage {
+	RtmpMessage::Amf0Data {
+		values: vec![
+			Amf0Value::Utf8String("onPlayStatus".into()),
+			object([
+				("level", Amf0Value::Utf8String("status".into())),
+				("code", Amf0Value::Utf8String(code.into())),
+			]),
+		],
 	}
 }
 

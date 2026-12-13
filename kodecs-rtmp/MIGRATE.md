@@ -10,7 +10,8 @@
 - `ChunkSerializationError::MessageTooLong::size` is a `usize` holding the full length.
 - A playing client raises `ClientSessionEvent::PlaybackFinished` on `NetStream.Play.Complete`
   and is back in `Connected`, having deleted the stream. Code that matched
-  `UnhandleableOnStatusCode { code: "NetStream.Play.Complete", .. }` to end playback must match
+  `UnhandleableOnStatusCode { code: "NetStream.Play.Complete", .. }`, or an `onPlayStatus`
+  `UnhandleableAmf0Data`, to end playback must match
   `PlaybackFinished` instead; a wildcard arm compiles but no longer sees the end. Don't call
   `stop_playback` afterwards.
 - `ClientSessionError::CreateStreamFailed` is gone: a refused `createStream` raises

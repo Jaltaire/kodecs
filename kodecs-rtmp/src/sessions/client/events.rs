@@ -57,9 +57,9 @@ pub enum ClientSessionEvent {
 		description: String,
 	},
 
-	/// The server sent an `onStatus` `NetStream.Play.Complete` on the stream we are playing, so
-	/// the session deletes that stream and returns to `Connected`. The `onPlayStatus` data
-	/// form is raised as `UnhandleableAmf0Data`.
+	/// The server sent `NetStream.Play.Complete`, as an `onStatus` command or an `onPlayStatus`
+	/// data message, on the stream we are playing, so the session deletes that stream and
+	/// returns to `Connected`.
 	PlaybackFinished,
 
 	/// The server has sent over new metadata for the stream
@@ -92,8 +92,8 @@ pub enum ClientSessionEvent {
 		transaction_id: f64,
 	},
 
-	/// The server sent a data message that isn't stream metadata, such as `onCuePoint`, or
-	/// one that does not decode as AMF0
+	/// The server sent a data message the session doesn't recognize, such as `onCuePoint` or an
+	/// `onPlayStatus` other than playback completion, or one that does not decode as AMF0
 	UnhandleableAmf0Data {},
 
 	/// The server sent us a result to a transaction that we don't know about

@@ -16,10 +16,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
-- **Breaking:** a playing client that receives `NetStream.Play.Complete` on its stream
-  deletes the stream, returns to `Connected`, and raises the new
-  `ClientSessionEvent::PlaybackFinished`, where it raised `UnhandleableOnStatusCode` and kept
-  playing. See [MIGRATE.md](MIGRATE.md).
+- **Breaking:** a playing client that receives `NetStream.Play.Complete` on its stream, as
+  an `onStatus` command or an `onPlayStatus` data message, deletes the stream, returns to
+  `Connected`, and raises the new `ClientSessionEvent::PlaybackFinished`, where it raised
+  `UnhandleableOnStatusCode` or `UnhandleableAmf0Data` respectively and kept playing. See [MIGRATE.md](MIGRATE.md).
 - **Breaking:** a client whose `createStream` the server refuses, as a server allowing one
   stream per connection does for a second, raises `PublishRequestRejected` or
   `PlaybackRequestRejected` and stays `Connected`, where `handle_input` failed with the
