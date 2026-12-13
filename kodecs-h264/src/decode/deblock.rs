@@ -30,46 +30,47 @@ fn macroblock(planes: &mut [Plane; 3], motion: &Motion, mbs: &Mbs, slices: &[Sli
 	let qp_left = if left { i32::from(mbs.qp[addr - 1]) } else { 0 };
 	let qp_top = if top { i32::from(mbs.qp[addr - mbs.width]) } else { 0 };
 	let (luma, chroma) = planes.split_at_mut(1);
-	let plane = &mut luma[0];
-	let (x0, y0) = (16 * col, 16 * row);
+	let qps = [qp, qp_left, qp_top];
+	filter_edges::<16, false>(luma, col, row, &bs, qps, params);
+
+	// Cb and Cr share bS and, unless the PPS gives them different QP offsets,
+	// all the filter parameters. Prepare each edge just once in that case.
+	let [cb, cr] = params.chroma_qp_offset;
+	let group = if cb == cr { 2 } else { 1 };
+	for (planes, offset) in chroma.chunks_mut(group).zip([cb, cr]) {
+		let qps = qps.map(|qp| chroma_qp((qp + offset).clamp(0, 51)));
+		filter_edges::<8, true>(planes, col, row, &bs, qps, params);
+	}
+}
+
+/// Applies each edge in order to the planes with these QPs (8.7.2).
+fn filter_edges<const N: usize, const CHROMA: bool>(
+	planes: &mut [Plane],
+	col: usize,
+	row: usize,
+	bs: &[[[u8; 4]; 4]; 2],
+	[qp, left, top]: [i32; 3],
+	params: &SliceParams,
+) {
 	for (dir, edges) in bs.iter().enumerate() {
-		for (edge, &strengths) in edges.iter().enumerate() {
+		let neighbour = if dir == 0 { left } else { top };
+		// Chroma edges 0 and 1 share bS with luma edges 0 and 2.
+		for (i, &strengths) in edges.iter().step_by(if CHROMA { 2 } else { 1 }).enumerate() {
 			if strengths == [0; 4] {
 				continue;
 			}
-			let neighbour = if dir == 0 { qp_left } else { qp_top };
-			let qp_av = if edge == 0 { (qp + neighbour + 1) >> 1 } else { qp };
-			let (x, y) = if dir == 0 {
-				(x0 + 4 * edge, y0)
-			} else {
-				(x0, y0 + 4 * edge)
-			};
-			filter_edge(plane, x, y, dir == 1, 16, strengths, qp_av, params, false);
-		}
-	}
-
-	for (c, plane) in chroma.iter_mut().enumerate() {
-		let offset = params.chroma_qp_offset[c];
-		let cqp = |qp: i32| chroma_qp((qp + offset).clamp(0, 51));
-		let (x0, y0) = (8 * col, 8 * row);
-		for (dir, edges) in bs.iter().enumerate() {
-			// Chroma edges 0 and 1 share bS with luma edges 0 and 2.
-			for (edge, &strengths) in edges.iter().step_by(2).enumerate() {
-				if strengths == [0; 4] {
-					continue;
-				}
-				let neighbour = if dir == 0 { qp_left } else { qp_top };
-				let qp_av = if edge == 0 {
-					(cqp(qp) + cqp(neighbour) + 1) >> 1
-				} else {
-					cqp(qp)
-				};
-				let (x, y) = if dir == 0 {
-					(x0 + 4 * edge, y0)
-				} else {
-					(x0, y0 + 4 * edge)
-				};
-				filter_edge(plane, x, y, dir == 1, 8, strengths, qp_av, params, true);
+			let qp_av = if i == 0 { (qp + neighbour + 1) >> 1 } else { qp };
+			let index_a = (qp_av + params.alpha_offset).clamp(0, 51) as usize;
+			let index_b = (qp_av + params.beta_offset).clamp(0, 51) as usize;
+			if ALPHA[index_a] == 0 || BETA[index_b] == 0 {
+				continue;
+			}
+			let edge = Edge::new(strengths, index_a, index_b);
+			for plane in &mut *planes {
+				let stride = plane.stride;
+				let start = (row * N + PAD) * stride + col * N + PAD;
+				let origin = start + 4 * i * if dir == 0 { 1 } else { stride };
+				edge.filter::<N, CHROMA>(&mut plane.data, origin, stride, dir == 1);
 			}
 		}
 	}
@@ -205,35 +206,6 @@ fn part8(blk: usize) -> usize {
 	(blk % 4) / 2 + 2 * (blk / 8)
 }
 
-/// Filters one edge, `len` samples long, starting at (`x`, `y`): a vertical edge left of that
-/// column, or with `horizontal` a horizontal edge above that row (8.7.2).
-#[expect(clippy::too_many_arguments, reason = "an edge's geometry and its filter's inputs")]
-fn filter_edge(
-	plane: &mut Plane,
-	x: usize,
-	y: usize,
-	horizontal: bool,
-	len: usize,
-	bs: [u8; 4],
-	qp_av: i32,
-	params: &SliceParams,
-	chroma: bool,
-) {
-	let index_a = (qp_av + params.alpha_offset).clamp(0, 51) as usize;
-	let index_b = (qp_av + params.beta_offset).clamp(0, 51) as usize;
-	if ALPHA[index_a] == 0 || BETA[index_b] == 0 {
-		return;
-	}
-	let stride = plane.stride;
-	let origin = (y + PAD) * stride + x + PAD;
-	let edge = Edge::new(bs, index_a, index_b);
-	match (len, chroma) {
-		(16, false) => edge.filter::<16, false>(&mut plane.data, origin, stride, horizontal),
-		(8, true) => edge.filter::<8, true>(&mut plane.data, origin, stride, horizontal),
-		_ => unreachable!("a luma edge is 16 samples long and a chroma edge 8"),
-	}
-}
-
 /// One edge's filter inputs (8.7.2.2), with each bS repeated over its quarter of the lines.
 pub(crate) struct Edge {
 	bs: [u8; 4],
@@ -273,7 +245,6 @@ impl Edge {
 	/// Filters the `N` lines of the edge whose first q0 sample is `data[origin]`.
 	/// A vertical edge loads and transposes p3 to q3 even for chroma, which uses
 	/// just p1 to q1. LLVM vectorizes the filter across the lines.
-	#[inline(always)]
 	pub(crate) fn filter<const N: usize, const CHROMA: bool>(
 		&self,
 		data: &mut [u8],
@@ -364,16 +335,19 @@ impl Edge {
 			} else {
 				tc0 + i16::from(ap) + i16::from(aq)
 			};
+			// A zero limit makes the update an identity, including for bS 0.
+			let tc = if filter { tc } else { 0 };
 			let delta = ((((q0 - p0) << 2) + (p1 - q1) + 4) >> 3).max(-tc).min(tc);
-			let avg = (p0 + q0 + 1) >> 1;
-			let wp1 = p1 + ((p2 + avg - (p1 << 1)) >> 1).max(-tc0).min(tc0);
-			let wq1 = q1 + ((q2 + avg - (q1 << 1)) >> 1).max(-tc0).min(tc0);
-			let pick = |set: bool, new: i16, old: i16| (if filter & set { new } else { old }) as u8;
-			o0[k] = pick(true, (p0 + delta).clamp(0, 255), p0);
-			u0[k] = pick(true, (q0 - delta).clamp(0, 255), q0);
+			o0[k] = (p0 + delta).clamp(0, 255) as u8;
+			u0[k] = (q0 - delta).clamp(0, 255) as u8;
 			if !CHROMA {
-				o1[k] = pick(ap, wp1, p1);
-				u1[k] = pick(aq, wq1, q1);
+				// Adding p1 after clipping a difference is equivalent to
+				// clipping the average itself about p1 (likewise for q1).
+				let avg = (p0 + q0 + 1) >> 1;
+				let tp = if filter & ap { tc0 } else { 0 };
+				let tq = if filter & aq { tc0 } else { 0 };
+				o1[k] = ((p2 + avg) >> 1).max(p1 - tp).min(p1 + tp) as u8;
+				u1[k] = ((q2 + avg) >> 1).max(q1 - tq).min(q1 + tq) as u8;
 			}
 		}
 	}
@@ -394,23 +368,28 @@ impl Edge {
 			let sq = !CHROMA & ((q2 - q0).abs() < beta) & near;
 			// Keep both candidate averages branchless so LLVM can vectorize across the edge.
 			let pick = |set, new: i16, old| std::hint::select_unpredictable(set, new, old) as u8;
-			let p0f = std::hint::select_unpredictable(
-				sp,
-				(p2 + 2 * p1 + 2 * p0 + 2 * q0 + q1 + 4) >> 3,
-				(2 * p1 + p0 + q1 + 2) >> 2,
-			);
-			let q0f = std::hint::select_unpredictable(
-				sq,
-				(p1 + 2 * p0 + 2 * q0 + 2 * q1 + q2 + 4) >> 3,
-				(2 * q1 + q0 + p1 + 2) >> 2,
-			);
+			// Keep chroma in byte lanes. Rounding the inner mean down and the
+			// outer one up (via complements) gives the same result even if a+c
+			// is odd. Luma already needs wider sums for the longer filter.
+			let smooth = |a: u8, b: u8, c: u8| {
+				if CHROMA {
+					i16::from(!u8::midpoint(!b, !u8::midpoint(a, c)))
+				} else {
+					(2 * i16::from(b) + i16::from(a) + i16::from(c) + 2) >> 2
+				}
+			};
+			let middle = p1 + p0 + q0 + q1;
+			let p_sum = p2 + p1 + p0 + q0;
+			let q_sum = p0 + q0 + q1 + q2;
+			let p0f = std::hint::select_unpredictable(sp, (p_sum + middle + 4) >> 3, smooth(s0[k], s1[k], t1[k]));
+			let q0f = std::hint::select_unpredictable(sq, (q_sum + middle + 4) >> 3, smooth(t0[k], t1[k], s1[k]));
 			o0[k] = pick(filter, p0f, p0);
 			u0[k] = pick(filter, q0f, q0);
 			if !CHROMA {
-				o1[k] = pick(filter & sp, (p2 + p1 + p0 + q0 + 2) >> 2, p1);
-				o2[k] = pick(filter & sp, (2 * p3 + 3 * p2 + p1 + p0 + q0 + 4) >> 3, p2);
-				u1[k] = pick(filter & sq, (p0 + q0 + q1 + q2 + 2) >> 2, q1);
-				u2[k] = pick(filter & sq, (2 * q3 + 3 * q2 + q1 + q0 + p0 + 4) >> 3, q2);
+				o1[k] = pick(filter & sp, (p_sum + 2) >> 2, p1);
+				o2[k] = pick(filter & sp, (2 * (p3 + p2) + p_sum + 4) >> 3, p2);
+				u1[k] = pick(filter & sq, (q_sum + 2) >> 2, q1);
+				u2[k] = pick(filter & sq, (2 * (q3 + q2) + q_sum + 4) >> 3, q2);
 			}
 		}
 	}

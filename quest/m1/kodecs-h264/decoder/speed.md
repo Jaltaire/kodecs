@@ -42,11 +42,17 @@ keeps output bit-exact and every proof passing, and reports its effect.
   existing AVX2 16-wide luma motion compensation.
 - On x86_64, [precomputing clipping limits and writing vertical chroma pairs
   directly](https://github.com/moq-dev/kodecs/pull/287) cut simulated cycles
-  by 1.2–1.7% on x264 camera Baseline
-  and Main 720p, whole and packetized. The edge filter still takes 15% on
-  Main. For chroma, compare native time too. The previous full inverse
-  transpose added overlapping stack stores and reloads on x86_64 that
-  instruction counts missed.
+  by 1.2–1.7% on x264 camera Baseline and Main 720p, whole and packetized.
+  The edge filter took 15% on Main. For chroma, compare native time too.
+  The previous full inverse transpose added overlapping stack stores and
+  reloads on x86_64 that instruction counts missed.
+- [Sharing chroma edge setup and simplifying weak and strong filtering](https://github.com/moq-dev/kodecs/pull/303)
+  cut simulated cycles by 3.1% on x86_64 for x264 camera Main 720p.
+  Deblocking row setup now leads at 8.7%, followed by memory clearing
+  at 8.1%, luma edge filtering at 7.9% and chroma motion compensation at
+  7.6%. Profile again before choosing the next step. Keep using the scalar
+  line filter as an independent check. The kernel sets select luma motion
+  compensation only, so any new SIMD variant needs its own forced comparison.
 - Next, measure byte-wise NEON and AVX2 deblocking against the vectorized
   Rust, then chroma motion compensation, CABAC residual decoding and the
   4x4 inverse transform. Keep using the per-kernel benches and the whole

@@ -124,3 +124,36 @@ fn transposes() {
 		assert_eq!(transpose::to_lines(&lanes), lines);
 	}
 }
+
+/// Identical Cb and Cr steps. At QP 22 the negative offset disables the
+/// filter and the positive one lets the weak edge move by two samples.
+#[test]
+fn chroma_offsets() {
+	let mut motion = Motion::new();
+	motion.reset(1);
+	motion.intra[0] = true;
+	let mut mbs = Mbs::default();
+	mbs.reset(1, 1);
+	mbs.qp[0] = 22;
+	for offsets in [[12, 12], [12, -12], [-12, 12]] {
+		let params = SliceParams {
+			disable: 0,
+			alpha_offset: 0,
+			beta_offset: 0,
+			chroma_qp_offset: offsets,
+		};
+		let mut plane = Plane::new(8, 8);
+		let at = PAD * plane.stride + PAD;
+		for y in 0..8 {
+			let start = at + y * plane.stride;
+			plane.data[start..start + 4].fill(100);
+			plane.data[start + 4..start + 8].fill(104);
+		}
+		let mut planes = [Plane::new(16, 16), plane.clone(), plane];
+		row(&mut planes, &motion, &mbs, &[params], 0);
+		for (plane, offset) in planes[1..].iter().zip(offsets) {
+			let want = if offset > 0 { [102, 102] } else { [100, 104] };
+			assert_eq!(&plane.data[at + 3..at + 5], &want, "offsets {offsets:?}");
+		}
+	}
+}
