@@ -639,6 +639,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "klaw"
+version = "0.5.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "8e94cbddb6ddb1c713984a99bcfd9964bcc0bf445dff04a03cd956d700132421"
+dependencies = [
+ "hashbrown",
+ "siphasher",
+]
+
+[[package]]
 name = "kodecs-alsa"
 version = "0.2.2"
 dependencies = [
@@ -748,6 +758,7 @@ version = "0.3.1"
 dependencies = [
  "byteorder",
  "bytes",
+ "klaw",
  "proptest",
  "rand",
  "rind",
