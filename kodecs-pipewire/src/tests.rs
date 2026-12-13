@@ -32,7 +32,7 @@ use std::{
 	io::{BufRead, BufReader},
 	os::unix::{net::UnixStream, process::CommandExt},
 	panic::AssertUnwindSafe,
-	path::PathBuf,
+	path::{Path, PathBuf},
 	process::{Child, Command, Stdio},
 	rc::Rc,
 	sync::{
@@ -84,7 +84,8 @@ impl Daemon {
 		// An aborted run can leave a directory behind for a later process with the same PID,
 		// so skip names that exist; `create_dir` still claims each one exclusively.
 		let dir = loop {
-			let dir = std::env::temp_dir().join(format!(
+			// Not `temp_dir()`: a deep `TMPDIR` pushes the daemon's sockets past the `sun_path` limit.
+			let dir = Path::new("/tmp").join(format!(
 				"kodecs-pipewire-{}-{}",
 				std::process::id(),
 				NEXT.fetch_add(1, Ordering::Relaxed)
@@ -95,6 +96,13 @@ impl Daemon {
 				Err(error) => panic!("create {}: {error}", dir.display()),
 			}
 		};
+		// The longest socket the daemon binds; `sun_path` holds 108 bytes including the NUL.
+		let longest = dir.join("pipewire-0-manager");
+		assert!(
+			longest.as_os_str().len() < 108,
+			"{} overflows sun_path",
+			longest.display()
+		);
 		std::fs::write(dir.join("pipewire.conf"), CONFIG).unwrap();
 		let mut command = Command::new("pipewire");
 		command

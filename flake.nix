@@ -126,8 +126,7 @@
               export PATH="${quest-cli}/bin:$PATH"
 
               # Names the checkout this shell was entered for, so `quest test` runs quest.toml's
-              # tasks here instead of entering the shell again, which nests TMPDIR deep enough to
-              # overflow kodecs-pipewire's socket paths; quest checks the shells match first.
+              # tasks here instead of entering the shell again; quest checks the shells match first.
               QUEST_DEV_SHELL=$PWD
               while [ ! -f "$QUEST_DEV_SHELL/flake.nix" ] && [ "$QUEST_DEV_SHELL" != / ]; do
                 QUEST_DEV_SHELL=$(dirname "$QUEST_DEV_SHELL")
