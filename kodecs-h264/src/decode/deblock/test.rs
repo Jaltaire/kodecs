@@ -1,0 +1,108 @@
+use super::*;
+use crate::encode::test::Rng;
+
+/// Every pattern of coded luma blocks with one motion, compared with the per-block rule.
+#[test]
+fn uniform_strengths() {
+	let mut motion = Motion::new();
+	motion.reset(1);
+	motion.refs[0][0] = [1; 4];
+	let mut mbs = Mbs::default();
+	mbs.reset(1, 1);
+	for transform in [false, true] {
+		mbs.transform_8x8[0] = transform;
+		for coded in 0..=u16::MAX {
+			mbs.coded[0] = coded;
+			let [vertical, horizontal] = strengths(&motion, &mbs, 0, [false; 2]);
+			let q = Block::new(&motion, &mbs, 0);
+			for block in 0..16 {
+				let (x, y) = (block % 4, block / 4);
+				let expected = |edge, distance| {
+					if edge == 0 || (transform && edge != 2) {
+						0
+					} else {
+						q.strength(block - distance, &q, block)
+					}
+				};
+				assert_eq!(vertical[x][y], expected(x, 1), "vertical, coded {coded:#06x}");
+				assert_eq!(horizontal[y][x], expected(y, 4), "horizontal, coded {coded:#06x}");
+			}
+		}
+	}
+}
+
+/// Each edge filtered whole, its lines in lanes, matches [`filter_line`] on each
+/// line alone: luma and chroma, across and along rows, at every bS,
+/// indexA, and indexB, over samples close enough that most lines filter.
+#[test]
+fn edges_match_lines() {
+	let mut rng = Rng::new(1);
+	for _ in 0..20_000 {
+		let chroma = rng.below(2) == 1;
+		let horizontal = rng.below(2) == 1;
+		let len = if chroma { 8 } else { 16 };
+		let mut plane = Plane::new(32, 32);
+		let base = rng.below(256) as i32;
+		let spread = [3, 9, 33, 256][rng.below(4) as usize];
+		for v in &mut plane.data {
+			*v = (base + rng.below(spread) as i32 - spread as i32 / 2).clamp(0, 255) as u8;
+		}
+		// An edge's bS is 4 throughout or nowhere.
+		let bs: [u8; 4] = if rng.below(4) == 0 {
+			[4; 4]
+		} else {
+			core::array::from_fn(|_| rng.below(4) as u8)
+		};
+		let index_a = rng.below(52) as usize;
+		let index_b = rng.below(52) as usize;
+
+		let mut want = plane.clone();
+		let stride = plane.stride;
+		let origin = (8 + PAD) * stride + 8 + PAD;
+		let (across, along) = if horizontal { (stride, 1) } else { (1, stride) };
+		for k in 0..len {
+			let at = |i: usize| origin + k * along + i * across - 4 * across;
+			let line = core::array::from_fn(|i| want.data[at(i)]);
+			if let Some(out) = filter_line(line, bs[k / (len / 4)], index_a, index_b, chroma) {
+				for i in if chroma { 3..5 } else { 1..7 } {
+					want.data[at(i)] = out[i];
+				}
+			}
+		}
+
+		let edge = Edge::new(bs, index_a, index_b);
+		if chroma {
+			edge.filter::<8, true>(&mut plane.data, origin, stride, horizontal);
+		} else {
+			edge.filter::<16, false>(&mut plane.data, origin, stride, horizontal);
+		}
+		assert!(
+			plane.data == want.data,
+			"bS {bs:?}, indexA {index_a}, indexB {index_b}, chroma {chroma}, horizontal {horizontal}"
+		);
+	}
+}
+
+/// The SIMD transposes match the plain one, both ways.
+#[test]
+fn transposes() {
+	let mut rng = Rng::new(2);
+	for _ in 0..100 {
+		let lines: [u64; 16] = core::array::from_fn(|_| rng.next());
+		let lanes = transpose::to_lanes(&lines);
+		for (i, lane) in lanes.iter().enumerate() {
+			for (k, line) in lines.iter().enumerate() {
+				assert_eq!(lane[k], line.to_le_bytes()[i]);
+			}
+		}
+		assert_eq!(transpose::to_lines(&lanes), lines);
+		let lines: [u64; 8] = core::array::from_fn(|_| rng.next());
+		let lanes = transpose::to_lanes(&lines);
+		for (i, lane) in lanes.iter().enumerate() {
+			for (k, line) in lines.iter().enumerate() {
+				assert_eq!(lane[k], line.to_le_bytes()[i]);
+			}
+		}
+		assert_eq!(transpose::to_lines(&lanes), lines);
+	}
+}

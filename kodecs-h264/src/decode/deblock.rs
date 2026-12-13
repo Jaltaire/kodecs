@@ -112,18 +112,20 @@ fn strengths(motion: &Motion, mbs: &Mbs, addr: usize, outer: [bool; 2]) -> [[[u8
 				})
 			};
 		}
+		if uniform && q.coded == 0 {
+			continue;
+		}
+		// Shift each p block's coded bit onto its q neighbour. Bits crossing a row
+		// boundary land on an outer edge, which the inner loop never reads.
+		let distance = if dir == 0 { 1 } else { 4 };
+		let coded = q.coded | (q.coded << distance);
 		for edge in (step..4).step_by(step) {
 			edges[edge] = core::array::from_fn(|k| {
-				let (qb, pb) = if dir == 0 {
-					(edge + 4 * k, edge + 4 * k - 1)
-				} else {
-					(k + 4 * edge, k + 4 * edge - 4)
-				};
+				let qb = if dir == 0 { edge + 4 * k } else { k + 4 * edge };
 				if uniform {
-					// One motion throughout: only the coefficients set bS.
-					2 * u8::from((q.coded >> pb) & 1 != 0 || (q.coded >> qb) & 1 != 0)
+					2 * ((coded >> qb) as u8 & 1)
 				} else {
-					q.strength(pb, &q, qb)
+					q.strength(qb - distance, &q, qb)
 				}
 			});
 		}
@@ -373,17 +375,18 @@ impl Edge {
 			let near = (p0 - q0).abs() < near_bound;
 			let sp = !CHROMA & ((p2 - p0).abs() < beta) & near;
 			let sq = !CHROMA & ((q2 - q0).abs() < beta) & near;
-			let pick = |set: bool, new: i16, old: i16| (if set { new } else { old }) as u8;
-			let p0f = if sp {
-				(p2 + 2 * p1 + 2 * p0 + 2 * q0 + q1 + 4) >> 3
-			} else {
-				(2 * p1 + p0 + q1 + 2) >> 2
-			};
-			let q0f = if sq {
-				(p1 + 2 * p0 + 2 * q0 + 2 * q1 + q2 + 4) >> 3
-			} else {
-				(2 * q1 + q0 + p1 + 2) >> 2
-			};
+			// Keep both candidate averages branchless so LLVM can vectorize across the edge.
+			let pick = |set, new: i16, old| std::hint::select_unpredictable(set, new, old) as u8;
+			let p0f = std::hint::select_unpredictable(
+				sp,
+				(p2 + 2 * p1 + 2 * p0 + 2 * q0 + q1 + 4) >> 3,
+				(2 * p1 + p0 + q1 + 2) >> 2,
+			);
+			let q0f = std::hint::select_unpredictable(
+				sq,
+				(p1 + 2 * p0 + 2 * q0 + 2 * q1 + q2 + 4) >> 3,
+				(2 * q1 + q0 + p1 + 2) >> 2,
+			);
 			o0[k] = pick(filter, p0f, p0);
 			u0[k] = pick(filter, q0f, q0);
 			if !CHROMA {
@@ -679,83 +682,4 @@ pub fn filter_line(line: [u8; 8], bs: u8, index_a: usize, index_b: usize, chroma
 }
 
 #[cfg(test)]
-mod tests {
-	use super::*;
-	use crate::encode::test::Rng;
-
-	/// Each edge filtered whole, its lines in lanes, matches [`filter_line`] on each
-	/// line alone: luma and chroma, across and along rows, at every bS,
-	/// indexA, and indexB, over samples close enough that most lines filter.
-	#[test]
-	fn edges_match_lines() {
-		let mut rng = Rng::new(1);
-		for _ in 0..20_000 {
-			let chroma = rng.below(2) == 1;
-			let horizontal = rng.below(2) == 1;
-			let len = if chroma { 8 } else { 16 };
-			let mut plane = Plane::new(32, 32);
-			let base = rng.below(256) as i32;
-			let spread = [3, 9, 33, 256][rng.below(4) as usize];
-			for v in &mut plane.data {
-				*v = (base + rng.below(spread) as i32 - spread as i32 / 2).clamp(0, 255) as u8;
-			}
-			// An edge's bS is 4 throughout or nowhere.
-			let bs: [u8; 4] = if rng.below(4) == 0 {
-				[4; 4]
-			} else {
-				core::array::from_fn(|_| rng.below(4) as u8)
-			};
-			let index_a = rng.below(52) as usize;
-			let index_b = rng.below(52) as usize;
-
-			let mut want = plane.clone();
-			let stride = plane.stride;
-			let origin = (8 + PAD) * stride + 8 + PAD;
-			let (across, along) = if horizontal { (stride, 1) } else { (1, stride) };
-			for k in 0..len {
-				let at = |i: usize| origin + k * along + i * across - 4 * across;
-				let line = core::array::from_fn(|i| want.data[at(i)]);
-				if let Some(out) = filter_line(line, bs[k / (len / 4)], index_a, index_b, chroma) {
-					for i in if chroma { 3..5 } else { 1..7 } {
-						want.data[at(i)] = out[i];
-					}
-				}
-			}
-
-			let edge = Edge::new(bs, index_a, index_b);
-			if chroma {
-				edge.filter::<8, true>(&mut plane.data, origin, stride, horizontal);
-			} else {
-				edge.filter::<16, false>(&mut plane.data, origin, stride, horizontal);
-			}
-			assert!(
-				plane.data == want.data,
-				"bS {bs:?}, indexA {index_a}, indexB {index_b}, chroma {chroma}, horizontal {horizontal}"
-			);
-		}
-	}
-
-	/// The SIMD transposes match the plain one, both ways.
-	#[test]
-	fn transposes() {
-		let mut rng = Rng::new(2);
-		for _ in 0..100 {
-			let lines: [u64; 16] = core::array::from_fn(|_| rng.next());
-			let lanes = transpose::to_lanes(&lines);
-			for (i, lane) in lanes.iter().enumerate() {
-				for (k, line) in lines.iter().enumerate() {
-					assert_eq!(lane[k], line.to_le_bytes()[i]);
-				}
-			}
-			assert_eq!(transpose::to_lines(&lanes), lines);
-			let lines: [u64; 8] = core::array::from_fn(|_| rng.next());
-			let lanes = transpose::to_lanes(&lines);
-			for (i, lane) in lanes.iter().enumerate() {
-				for (k, line) in lines.iter().enumerate() {
-					assert_eq!(lane[k], line.to_le_bytes()[i]);
-				}
-			}
-			assert_eq!(transpose::to_lines(&lanes), lines);
-		}
-	}
-}
+mod test;
