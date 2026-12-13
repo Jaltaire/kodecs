@@ -67,6 +67,12 @@ pub(crate) struct Decoder {
 	lpc: [[f32; LPC_ORDER]; 2],
 	/// The inverse MDCT's FFT buffer, which holds nothing between calls.
 	mdct_scratch: mdct::Scratch,
+	/// The frame's normalized spectrum, channel after channel; holds nothing between calls,
+	/// and each frame writes the bins of the bands synthesis reads.
+	spectrum: [f32; 2 * MAX_FRAME],
+	/// Synthesis's denormalized spectra, which `bands::denormalise` writes whole up to the
+	/// frame size before the IMDCT reads them; hold nothing between calls.
+	freq: [[f32; MAX_FRAME]; 2],
 }
 
 /// What a frame decode reads.
@@ -114,6 +120,8 @@ impl Decoder {
 			background_log_e: [0.0; 2 * BANDS],
 			lpc: [[0.0; LPC_ORDER]; 2],
 			mdct_scratch: [Default::default(); _],
+			spectrum: [0.0; 2 * MAX_FRAME],
+			freq: [[0.0; MAX_FRAME]; 2],
 		};
 		decoder.reset();
 		Ok(decoder)
@@ -334,7 +342,7 @@ impl Decoder {
 		}
 
 		// Decode the fixed codebook.
-		let mut spectrum = [0.0f32; 2 * MAX_FRAME];
+		let spectrum = poisoned(&mut self.spectrum);
 		let (x, y) = spectrum[..c * n].split_at_mut(n);
 		let coding = Coding {
 			start,
@@ -367,7 +375,7 @@ impl Decoder {
 		);
 		if anti_collapse_on {
 			bands::anti_collapse(
-				&mut spectrum,
+				&mut self.spectrum,
 				&collapse_masks,
 				lm,
 				c,
@@ -387,7 +395,7 @@ impl Decoder {
 		if self.prefilter_and_fold {
 			self.prefilter_and_fold(n);
 		}
-		self.synthesis(&spectrum, start, eff_end, c, transient, lm, silence, n);
+		self.synthesis(start, eff_end, c, transient, lm, silence, n);
 
 		self.postfilter_frame(n, lm, postfilter);
 
@@ -448,15 +456,14 @@ impl Decoder {
 		}
 	}
 
-	/// Inverse-transform the spectrum of `c` coded channels into the history's last `n`
-	/// samples of every output channel.
+	/// Inverse-transform the first `n` bins of `self.spectrum`'s `c` coded channels into the
+	/// history's last `n` samples of every output channel.
 	#[expect(
 		clippy::too_many_arguments,
 		reason = "mirrors libopus's celt_synthesis, shared by decoding and concealment"
 	)]
 	fn synthesis(
 		&mut self,
-		spectrum: &[f32],
 		start: usize,
 		eff_end: usize,
 		c: usize,
@@ -477,36 +484,39 @@ impl Decoder {
 		let denormalise = |x: &[f32], freq: &mut [f32], log_e: &[f32]| {
 			bands::denormalise(x, freq, log_e, start, eff_end, m, downsample, silence);
 		};
-		let scratch = &mut self.mdct_scratch;
+		let Self {
+			spectrum,
+			freq: [freq, freq2],
+			mdct_scratch: scratch,
+			decode_mem,
+			old_band_e,
+			..
+		} = self;
 		let mut imdct = |freq: &[f32], out: &mut [f32; BUFFER]| {
 			for b in 0..blocks {
 				mdct::backward(&freq[b..], blocks, &mut out[out_start + nb * b..], shift, scratch);
 			}
 		};
-		let mut freq = [0.0f32; MAX_FRAME];
-		let freq = &mut freq[..n];
+		let freq = &mut poisoned(freq)[..n];
+		let freq2 = &mut poisoned(freq2)[..n];
 		if cc == 2 && c == 1 {
 			// A mono stream copied to both channels; each IMDCT destroys its input.
-			denormalise(&spectrum[..n], freq, &self.old_band_e);
-			let mut freq2 = [0.0f32; MAX_FRAME];
-			let freq2 = &mut freq2[..n];
+			denormalise(&spectrum[..n], freq, old_band_e);
 			freq2.copy_from_slice(freq);
-			imdct(freq2, &mut self.decode_mem[0]);
-			imdct(freq, &mut self.decode_mem[1]);
+			imdct(freq2, &mut decode_mem[0]);
+			imdct(freq, &mut decode_mem[1]);
 		} else if cc == 1 && c == 2 {
 			// A stereo stream downmixed to mono.
-			denormalise(&spectrum[..n], freq, &self.old_band_e);
-			let mut freq2 = [0.0f32; MAX_FRAME];
-			let freq2 = &mut freq2[..n];
-			denormalise(&spectrum[n..2 * n], freq2, &self.old_band_e[BANDS..]);
+			denormalise(&spectrum[..n], freq, old_band_e);
+			denormalise(&spectrum[n..2 * n], freq2, &old_band_e[BANDS..]);
 			for (f, &f2) in freq.iter_mut().zip(freq2.iter()) {
 				*f = 0.5 * *f + 0.5 * f2;
 			}
-			imdct(freq, &mut self.decode_mem[0]);
+			imdct(freq, &mut decode_mem[0]);
 		} else {
 			for ch in 0..cc {
-				denormalise(&spectrum[ch * n..(ch + 1) * n], freq, &self.old_band_e[ch * BANDS..]);
-				imdct(freq, &mut self.decode_mem[ch]);
+				denormalise(&spectrum[ch * n..(ch + 1) * n], freq, &old_band_e[ch * BANDS..]);
+				imdct(freq, &mut decode_mem[ch]);
 			}
 		}
 	}
@@ -600,7 +610,7 @@ impl Decoder {
 					self.old_band_e[k] = math::max(self.background_log_e[k], self.old_band_e[k] - decay);
 				}
 			}
-			let mut spectrum = [0.0f32; 2 * MAX_FRAME];
+			let spectrum = poisoned(&mut self.spectrum);
 			let mut seed = self.rng;
 			for ch in 0..c {
 				for i in start..eff_end {
@@ -614,7 +624,7 @@ impl Decoder {
 				}
 			}
 			self.rng = seed;
-			self.synthesis(&spectrum, start, eff_end, c, false, lm, false, n);
+			self.synthesis(start, eff_end, c, false, lm, false, n);
 			// Run the postfilter with the last parameters.
 			let last = self.postfilter;
 			self.postfilter_frame(n, lm, last);
@@ -800,6 +810,15 @@ impl Decoder {
 			self.preemph_mem[ch] = m;
 		}
 	}
+}
+
+/// Return `buf`, which in debug builds is first filled with NaN so that reading an element the frame
+/// never wrote poisons the output and fails the bit-exactness tests.
+fn poisoned<const N: usize>(buf: &mut [f32; N]) -> &mut [f32; N] {
+	if cfg!(debug_assertions) {
+		buf.fill(f32::NAN);
+	}
+	buf
 }
 
 /// Decode each band's time-frequency resolution change.

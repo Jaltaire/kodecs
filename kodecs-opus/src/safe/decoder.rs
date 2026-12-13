@@ -131,10 +131,12 @@ impl Stream {
 					previous == Mode::Celt
 				}
 			});
-		let mut transition_pcm = [0.0; MAX_5_MS_STEREO];
-		let transition_pcm = &mut transition_pcm[..f5.min(samples) * self.channels];
+		// The previous mode's concealed audio to fade in from, when the mode changes.
+		let transition_len = f5.min(samples) * self.channels;
+		let mut transition_pcm = None;
 		if transition && mode == Mode::Celt {
-			self.decode_frame(None, transition_pcm)?;
+			let buf = transition_pcm.insert([0.0; MAX_5_MS_STEREO]);
+			self.decode_frame(None, &mut buf[..transition_len])?;
 		}
 
 		let mut range = coded.map(|(_, data)| range::Decoder::new(data));
@@ -181,7 +183,8 @@ impl Stream {
 			celt_frame = Frame::Coded(range);
 		}
 		if transition && mode != Mode::Celt {
-			self.decode_frame(None, transition_pcm)?;
+			let buf = transition_pcm.insert([0.0; MAX_5_MS_STEREO]);
+			self.decode_frame(None, &mut buf[..transition_len])?;
 		}
 
 		if let Some((toc, _)) = coded {
@@ -194,11 +197,11 @@ impl Stream {
 		}
 		self.celt.set_stream_channels(self.stream_channels);
 
-		let mut redundant_pcm = [0.0; MAX_5_MS_STEREO];
 		let split = f2_5 * self.channels;
-		let redundant_pcm = &mut redundant_pcm[..2 * split];
+		let mut redundant_buf = redundancy.map(|_| [0.0; MAX_5_MS_STEREO]);
 		let mut redundant_range = 0;
-		if let Some((true, data)) = redundancy {
+		if let (Some((true, data)), Some(buf)) = (redundancy, &mut redundant_buf) {
+			let redundant_pcm = &mut buf[..2 * split];
 			self.celt.set_start_band(0);
 			// Only the primary layer's error is reported by libopus. CELT still writes the
 			// redundancy audio when its bit budget is exhausted.
@@ -231,7 +234,8 @@ impl Stream {
 			Ok(samples)
 		};
 
-		if let Some((celt_to_silk, data)) = redundancy {
+		if let (Some((celt_to_silk, data)), Some(buf)) = (redundancy, &mut redundant_buf) {
+			let redundant_pcm = &mut buf[..2 * split];
 			if !celt_to_silk {
 				self.celt.reset();
 				self.celt.set_start_band(0);
@@ -246,7 +250,8 @@ impl Stream {
 				self.fade(&mut pcm[split..2 * split], &redundant_pcm[split..], false);
 			}
 		}
-		if transition {
+		if let Some(buf) = &transition_pcm {
+			let transition_pcm = &buf[..transition_len];
 			if samples >= f5 {
 				pcm[..split].copy_from_slice(&transition_pcm[..split]);
 				self.fade(&mut pcm[split..2 * split], &transition_pcm[split..], false);
