@@ -4,7 +4,7 @@
 
 Every host, the merge queue, and developers substitute kodecs's Linux dev
 shells (`default`, `reference-build`, `verus`) from nix.moq.dev instead of
-rebuilding them. Today no cache holds the `.#verus` closure (Rust 1.100.0 with
+rebuilding them. Today no cache holds the `.#verus` closure (Rust 1.100.1 with
 `rustc-dev`, plus `nix/verus.nix`'s Verus) or the rust-overlay toolchain join,
 so 32 of 54 queue runs from 2026-12-04 to 2026-12-07 rebuilt 13-15 derivations
 (27-42 s on desktop/fedora, 120-141 s on nixos), and
@@ -33,7 +33,7 @@ through the environment's deployment branch policy, and cover x86_64 Linux
 (the queue's platform) plus any other platform moq-dev/moq's cache job builds
 where the shells evaluate. Fix the `flake.nix` `nixConfig` comment if it
 still says what the cache holds. Verify with `curl <cache>/<hash>.narinfo`
-returning 200 for the join, Verus, and the 1.100.0 components after a push,
+returning 200 for the join, Verus, and the 1.100.1 components after a push,
 and a queue run that builds no derivation.
 
 ## Waiting

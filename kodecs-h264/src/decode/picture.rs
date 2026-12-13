@@ -110,6 +110,7 @@ pub struct Picture {
 /// direct prediction in a later B picture reads from it as the co-located picture (8.4.1.2.1).
 #[cfg_attr(verus_keep_ghost, verus_verify)]
 #[cfg_attr(verus_keep_ghost, verifier::external_body)]
+#[cfg_attr(verus_keep_ghost, verifier::external_derive(Debug))]
 #[derive(Debug)]
 pub struct Motion {
 	/// Whether each macroblock is intra predicted.

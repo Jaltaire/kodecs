@@ -47,6 +47,7 @@ pub type Average16 = unsafe fn(*mut u8, usize, *const u8, *const u8, usize);
 // through `filter` and `blend`, whose contracts they state.
 #[cfg_attr(verus_keep_ghost, verus_verify)]
 #[cfg_attr(verus_keep_ghost, verifier::external_body)]
+#[cfg_attr(verus_keep_ghost, verifier::external_derive(Debug))]
 #[derive(Debug)]
 pub struct Kernels {
 	#[cfg_attr(

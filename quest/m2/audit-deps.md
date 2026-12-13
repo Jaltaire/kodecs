@@ -17,7 +17,7 @@ of [main](https://github.com/moq-dev/kodecs/commit/af9dcdd06533e2cba3082649d46ea
   targets `klaw` 0.4.1 to replace `kla` 0.4.0. The latest `klaw` was 0.5.0.
 - Resolve each `*/fuzz/Cargo.toml` separately. All six used `libfuzzer-sys`
   0.4.13 with the 2026-11-22 nightly pinned in `flake.nix`. Check
-  `kodecs-h264/verify/Cargo.lock` against the [Verus release](/quest/m2/verification/verus.md)
+  `kodecs-h264/verify/Cargo.lock` against the [Verus release](https://github.com/moq-dev/kodecs/pull/295)
   and its exact `vstd` version. The December 13 `vstd` preceded the matching
   Linux binaries.
 - Compare the [Rust build pin](/quest/m2/rust-toolchain.md) with moq-dev/moq

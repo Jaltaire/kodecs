@@ -9,18 +9,18 @@
   rust-bin,
 }:
 let
-  version = "0.2026.11.22.1ce6a59";
-  toolchain = rust-bin.stable."1.100.0".minimal.override {
+  version = "0.2026.12.06.d8ac11a";
+  toolchain = rust-bin.stable."1.100.1".minimal.override {
     extensions = [ "rustc-dev" ];
   };
   assets = {
     x86_64-linux = {
       name = "x86-linux";
-      hash = "sha256-y3E6cSjVg2Yw34KjQWZ1lEPgIHDErPEthzgPerGRzwg=";
+      hash = "sha256-/0YdeHPX8zSj0FCkulcZcea0ZdRuMZmno0F6wUXgaxc=";
     };
     aarch64-linux = {
       name = "arm64-linux";
-      hash = "sha256-//P7zs/N52q3KgidcdvGXo7rW71VXNufbL/4B2lOGTs=";
+      hash = "sha256-LbN20a4QCcNbDClkq9Tju+Ig6g/SZj0rI2RiIN0s/Rg=";
     };
   };
   asset =

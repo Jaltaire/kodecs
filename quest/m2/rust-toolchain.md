@@ -13,11 +13,9 @@ Settled (2026-12-10, `/quest-plan` backlog audit):
 - ✅ Move from `m1` to `m2` because this waits on `moq-dev/moq`'s
   `quest/m4/rust-1-100.md` (rejected: keeping in `m1`).
 
-Check the root `rust-overlay` input before changing the pin. At the
-[dependency audit](https://github.com/moq-dev/kodecs/pull/290) it stopped at
-1.100.0, even though Quest's own overlay already provided 1.100.1. Update
-the root input if the [Verus upgrade](/quest/m2/verification/verus.md)
-hasn't already made the target toolchain available.
+The root `rust-overlay` input already provides Rust 1.100.1, which the
+[Verus upgrade](https://github.com/moq-dev/kodecs/pull/295) needed; update it
+again only if the target toolchain is newer.
 
 Rust 1.100 fixes an ARMv7 floating-point baseline regression and changes Cargo's
 intermediate artifact layout. Verify the cache restores artifacts across the two

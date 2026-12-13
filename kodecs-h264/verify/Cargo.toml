@@ -16,10 +16,10 @@ default = ["decode"]
 decode = []
 
 [dependencies]
-vstd = "=0.0.0-2026-11-22-0344"
+vstd = "=0.0.0-2026-12-06-0432"
 
 [package.metadata.verus]
 verify = true
 
 [lints.rust]
-unexpected_cfgs = { level = "warn", check-cfg = ["cfg(verus_only)", "cfg(verus_keep_ghost)", "cfg(verus_keep_ghost_body)"] }
+unexpected_cfgs = { level = "warn", check-cfg = ["cfg(verus_only)", "cfg(verus_keep_ghost)", "cfg(verus_keep_ghost_body)", "cfg(fuzzing)"] }
