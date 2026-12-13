@@ -1,5 +1,5 @@
 //! Luma 6-tap interpolation kernels (8.4.2.2.1), three ways: scalar Rust, `core::arch` AVX2
-//! intrinsics, and AVX2 `global_asm!`.
+//! intrinsics, and AVX2 naked-function assembly.
 //!
 //! Every kernel has the same memory contract, which [`super::filter`] states and Verus proves
 //! each of this crate's calls through it meets: with `src` at the block's top-left integer
@@ -199,18 +199,89 @@ pub mod intrinsics {
 
 /// The hand-written AVX2 kernels, for `w == 16`, in the System V calling convention.
 ///
+/// Naked functions rather than `global_asm!`: Rust mangles their symbols per crate version, so two
+/// semver-incompatible copies of this crate link into one binary.
+///
 /// # Safety
 /// Each needs AVX2, the module's memory contract, and `h > 0`: a loop runs its first row before
 /// testing the count.
 #[cfg(all(target_arch = "x86_64", target_os = "linux"))]
 pub mod asm {
-	unsafe extern "sysv64" {
-		#[link_name = "kodecs_h264_h16_avx2"]
-		fn h16_avx2(dst: *mut u8, dst_stride: usize, src: *const u8, src_stride: usize, h: usize);
-		#[link_name = "kodecs_h264_v16_avx2"]
-		fn v16_avx2(dst: *mut u8, dst_stride: usize, src: *const u8, src_stride: usize, h: usize);
-		#[link_name = "kodecs_h264_hv16_avx2"]
-		fn hv16_avx2(dst: *mut u8, dst_stride: usize, src: *const u8, src_stride: usize, h: usize);
+	// rdi = dst, rsi = dst_stride, rdx = src (the block's G), rcx = src_stride, r8 = h > 0.
+	// ymm15 = 20 and ymm14 = 5 in each word throughout.
+	//
+	// The kernels' shared steps, spliced in as text: assembler `.macro`s would collide by name with
+	// another copy of this crate's in one assembler input, as under fat LTO.
+	macro_rules! constants {
+		() => {
+			"
+		mov eax, 20
+		vmovd xmm15, eax
+		vpbroadcastw ymm15, xmm15
+		mov eax, 5
+		vmovd xmm14, eax
+		vpbroadcastw ymm14, xmm14"
+		};
+	}
+
+	// `$out` = the unrounded 6-tap sum of the 16-wide rows at `$p0` to `$p5`, in words:
+	// E + J + 20 (G + H) - 5 (F + I). Clobbers ymm8 and ymm9.
+	macro_rules! tap6 {
+		($out:literal, $p0:literal, $p1:literal, $p2:literal, $p3:literal, $p4:literal, $p5:literal) => {
+			concat!(
+				"vpmovzxbw ",
+				$out,
+				", xmmword ptr ",
+				$p0,
+				"\n",
+				"vpmovzxbw ymm8, xmmword ptr ",
+				$p5,
+				"\n",
+				"vpaddw ",
+				$out,
+				", ",
+				$out,
+				", ymm8\n",
+				"vpmovzxbw ymm8, xmmword ptr ",
+				$p2,
+				"\n",
+				"vpmovzxbw ymm9, xmmword ptr ",
+				$p3,
+				"\n",
+				"vpaddw ymm8, ymm8, ymm9\n",
+				"vpmullw ymm8, ymm8, ymm15\n",
+				"vpaddw ",
+				$out,
+				", ",
+				$out,
+				", ymm8\n",
+				"vpmovzxbw ymm8, xmmword ptr ",
+				$p1,
+				"\n",
+				"vpmovzxbw ymm9, xmmword ptr ",
+				$p4,
+				"\n",
+				"vpaddw ymm8, ymm8, ymm9\n",
+				"vpmullw ymm8, ymm8, ymm14\n",
+				"vpsubw ",
+				$out,
+				", ",
+				$out,
+				", ymm8",
+			)
+		};
+	}
+
+	// Rounds ymm0 by (v + 16) >> 5, clips it to bytes, and stores 16 at [rdi].
+	macro_rules! store_half {
+		() => {
+			"
+		vpaddw ymm0, ymm0, ymm13
+		vpsraw ymm0, ymm0, 5
+		vextracti128 xmm1, ymm0, 1
+		vpackuswb xmm0, xmm0, xmm1
+		vmovdqu xmmword ptr [rdi], xmm0"
+		};
 	}
 
 	/// The horizontal half samples b of a 16-wide block.
@@ -222,6 +293,29 @@ pub mod asm {
 		unsafe { h16_avx2(dst, dst_stride, src, src_stride, h) }
 	}
 
+	#[unsafe(naked)]
+	unsafe extern "sysv64" fn h16_avx2(dst: *mut u8, dst_stride: usize, src: *const u8, src_stride: usize, h: usize) {
+		core::arch::naked_asm!(
+			constants!(),
+			r#"
+		mov eax, 16
+		vmovd xmm13, eax
+		vpbroadcastw ymm13, xmm13
+	2:
+		"#,
+			tap6!("ymm0", "[rdx-2]", "[rdx-1]", "[rdx]", "[rdx+1]", "[rdx+2]", "[rdx+3]"),
+			store_half!(),
+			r#"
+		add rdx, rcx
+		add rdi, rsi
+		dec r8
+		jnz 2b
+		vzeroupper
+		ret
+	"#,
+		)
+	}
+
 	/// The vertical half samples h of a 16-wide block.
 	///
 	/// # Safety
@@ -229,6 +323,43 @@ pub mod asm {
 	pub unsafe fn v16(dst: *mut u8, dst_stride: usize, src: *const u8, src_stride: usize, h: usize) {
 		// SAFETY: the caller's contract is the kernel's.
 		unsafe { v16_avx2(dst, dst_stride, src, src_stride, h) }
+	}
+
+	#[unsafe(naked)]
+	unsafe extern "sysv64" fn v16_avx2(dst: *mut u8, dst_stride: usize, src: *const u8, src_stride: usize, h: usize) {
+		core::arch::naked_asm!(
+			constants!(),
+			r#"
+		mov eax, 16
+		vmovd xmm13, eax
+		vpbroadcastw ymm13, xmm13
+		// r9 = row -2, r10 = 3 * stride, r11 = row 2.
+		mov r9, rdx
+		sub r9, rcx
+		sub r9, rcx
+		lea r10, [rcx + rcx*2]
+	2:
+		lea r11, [r9 + rcx*4]
+		"#,
+			tap6!(
+				"ymm0",
+				"[r9]",
+				"[r9+rcx]",
+				"[r9+rcx*2]",
+				"[r9+r10]",
+				"[r11]",
+				"[r11+rcx]"
+			),
+			store_half!(),
+			r#"
+		add r9, rcx
+		add rdi, rsi
+		dec r8
+		jnz 2b
+		vzeroupper
+		ret
+	"#,
+		)
 	}
 
 	/// The center half samples j of a 16-wide block.
@@ -240,96 +371,12 @@ pub mod asm {
 		unsafe { hv16_avx2(dst, dst_stride, src, src_stride, h) }
 	}
 
-	// rdi = dst, rsi = dst_stride, rdx = src (the block's G), rcx = src_stride, r8 = h > 0.
-	// ymm15 = 20 and ymm14 = 5 in each word throughout.
-	core::arch::global_asm!(
-		r#"
-	.macro CONSTANTS
-		mov eax, 20
-		vmovd xmm15, eax
-		vpbroadcastw ymm15, xmm15
-		mov eax, 5
-		vmovd xmm14, eax
-		vpbroadcastw ymm14, xmm14
-	.endm
-
-	// \out = the unrounded 6-tap sum of the 16-wide rows at \p - 2 to \p + 3, in words:
-	// E + J + 20 (G + H) - 5 (F + I). Clobbers ymm8 and ymm9.
-	.macro TAP6 out, p0, p1, p2, p3, p4, p5
-		vpmovzxbw \out, xmmword ptr \p0
-		vpmovzxbw ymm8, xmmword ptr \p5
-		vpaddw \out, \out, ymm8
-		vpmovzxbw ymm8, xmmword ptr \p2
-		vpmovzxbw ymm9, xmmword ptr \p3
-		vpaddw ymm8, ymm8, ymm9
-		vpmullw ymm8, ymm8, ymm15
-		vpaddw \out, \out, ymm8
-		vpmovzxbw ymm8, xmmword ptr \p1
-		vpmovzxbw ymm9, xmmword ptr \p4
-		vpaddw ymm8, ymm8, ymm9
-		vpmullw ymm8, ymm8, ymm14
-		vpsubw \out, \out, ymm8
-	.endm
-
-	// Rounds ymm0 by (v + 16) >> 5, clips it to bytes, and stores 16 at [rdi].
-	.macro STORE_HALF
-		vpaddw ymm0, ymm0, ymm13
-		vpsraw ymm0, ymm0, 5
-		vextracti128 xmm1, ymm0, 1
-		vpackuswb xmm0, xmm0, xmm1
-		vmovdqu xmmword ptr [rdi], xmm0
-	.endm
-
-	.p2align 4
-	.globl kodecs_h264_h16_avx2
-	.type kodecs_h264_h16_avx2, @function
-kodecs_h264_h16_avx2:
-		CONSTANTS
-		mov eax, 16
-		vmovd xmm13, eax
-		vpbroadcastw ymm13, xmm13
-	2:
-		TAP6 ymm0, [rdx-2], [rdx-1], [rdx], [rdx+1], [rdx+2], [rdx+3]
-		STORE_HALF
-		add rdx, rcx
-		add rdi, rsi
-		dec r8
-		jnz 2b
-		vzeroupper
-		ret
-	.size kodecs_h264_h16_avx2, . - kodecs_h264_h16_avx2
-
-	.p2align 4
-	.globl kodecs_h264_v16_avx2
-	.type kodecs_h264_v16_avx2, @function
-kodecs_h264_v16_avx2:
-		CONSTANTS
-		mov eax, 16
-		vmovd xmm13, eax
-		vpbroadcastw ymm13, xmm13
-		// r9 = row -2, r10 = 3 * stride, r11 = row 2.
-		mov r9, rdx
-		sub r9, rcx
-		sub r9, rcx
-		lea r10, [rcx + rcx*2]
-	2:
-		lea r11, [r9 + rcx*4]
-		TAP6 ymm0, [r9], [r9+rcx], [r9+rcx*2], [r9+r10], [r11], [r11+rcx]
-		STORE_HALF
-		add r9, rcx
-		add rdi, rsi
-		dec r8
-		jnz 2b
-		vzeroupper
-		ret
-	.size kodecs_h264_v16_avx2, . - kodecs_h264_v16_avx2
-
 	// ymm0 to ymm5 hold the unrounded horizontal sums of rows y - 2 to y + 3.
-	.p2align 4
-	.globl kodecs_h264_hv16_avx2
-	.type kodecs_h264_hv16_avx2, @function
-kodecs_h264_hv16_avx2:
-		CONSTANTS
+	#[unsafe(naked)]
+	unsafe extern "sysv64" fn hv16_avx2(dst: *mut u8, dst_stride: usize, src: *const u8, src_stride: usize, h: usize) {
+		core::arch::naked_asm!(
+			constants!(),
+			r#"
 		// Word pairs (1, -5), (20, 20), and (-5, 1), and 512 in each dword.
 		mov eax, 0xfffb0001
 		vmovd xmm13, eax
@@ -347,18 +394,22 @@ kodecs_h264_hv16_avx2:
 		mov r9, rdx
 		sub r9, rcx
 		sub r9, rcx
-		TAP6 ymm0, [r9-2], [r9-1], [r9], [r9+1], [r9+2], [r9+3]
-		add r9, rcx
-		TAP6 ymm1, [r9-2], [r9-1], [r9], [r9+1], [r9+2], [r9+3]
-		add r9, rcx
-		TAP6 ymm2, [r9-2], [r9-1], [r9], [r9+1], [r9+2], [r9+3]
-		add r9, rcx
-		TAP6 ymm3, [r9-2], [r9-1], [r9], [r9+1], [r9+2], [r9+3]
-		add r9, rcx
-		TAP6 ymm4, [r9-2], [r9-1], [r9], [r9+1], [r9+2], [r9+3]
+		"#,
+			tap6!("ymm0", "[r9-2]", "[r9-1]", "[r9]", "[r9+1]", "[r9+2]", "[r9+3]"),
+			"add r9, rcx",
+			tap6!("ymm1", "[r9-2]", "[r9-1]", "[r9]", "[r9+1]", "[r9+2]", "[r9+3]"),
+			"add r9, rcx",
+			tap6!("ymm2", "[r9-2]", "[r9-1]", "[r9]", "[r9+1]", "[r9+2]", "[r9+3]"),
+			"add r9, rcx",
+			tap6!("ymm3", "[r9-2]", "[r9-1]", "[r9]", "[r9+1]", "[r9+2]", "[r9+3]"),
+			"add r9, rcx",
+			tap6!("ymm4", "[r9-2]", "[r9-1]", "[r9]", "[r9+1]", "[r9+2]", "[r9+3]"),
+			r#"
 		add r9, rcx
 	2:
-		TAP6 ymm5, [r9-2], [r9-1], [r9], [r9+1], [r9+2], [r9+3]
+		"#,
+			tap6!("ymm5", "[r9-2]", "[r9-1]", "[r9]", "[r9+1]", "[r9+2]", "[r9+3]"),
+			r#"
 		add r9, rcx
 		vpunpcklwd ymm6, ymm0, ymm1
 		vpmaddwd ymm6, ymm6, ymm13
@@ -394,7 +445,7 @@ kodecs_h264_hv16_avx2:
 		jnz 2b
 		vzeroupper
 		ret
-	.size kodecs_h264_hv16_avx2, . - kodecs_h264_hv16_avx2
-	"#
-	);
+	"#,
+		)
+	}
 }

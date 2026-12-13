@@ -124,6 +124,24 @@ test: fetch-tests
 	set -euo pipefail
 	cargo test --all-targets --all-features --locked
 	cargo test --doc --all-features --locked
+	# An unmangled global symbol in kodecs-h264, such as a `global_asm!` `.globl`, collides when a
+	# binary links two of its major versions. Here, not in `check`: only a build emits the rlib.
+	if [ "$(uname -s)" = Linux ]; then
+		rlib=$(cargo test --all-targets --all-features --locked --no-run --message-format=json 2> /dev/null |
+			jq -r 'select(.reason == "compiler-artifact" and .target.name == "kodecs_h264" and (.target.kind | index("lib")))
+				| .filenames[] | select(endswith(".rlib"))')
+		# Exactly one path: none, or a multi-line value, names no file.
+		[ -f "$rlib" ] || { echo "just test: expected one kodecs-h264 rlib, got: $rlib" >&2; exit 1; }
+		# Assigned apart from the test so an nm failure fails the recipe. Rust's v0 and legacy
+		# manglings start with _R and _ZN; rlibs' metadata members have no symbols to report.
+		symbols=$(nm --defined-only --extern-only "$rlib" 2> >(grep -v ': no symbols$' >&2))
+		unmangled=$(awk '$2 == "T" && $3 !~ /^(_R|_ZN)/' <<< "$symbols")
+		if [ -n "$unmangled" ]; then
+			echo "just test: kodecs-h264 exports unmangled symbols:" >&2
+			echo "$unmangled" >&2
+			exit 1
+		fi
+	fi
 
 # Lint and test kodecs-h264-reference, which loads OpenH264 and links libavcodec, x264, and
 # libvmaf, so the merge queue only compiles it and leaves its tests to this recipe and the

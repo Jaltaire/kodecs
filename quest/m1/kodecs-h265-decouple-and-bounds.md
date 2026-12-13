@@ -58,7 +58,3 @@ Implementation:
 - Update `kodecs-h265` unit tests and `fuzz/fuzz_targets/h265.rs`, and add
   regression tests for oversized NALs, over-level SPSes, and long extension
   padding.
-
-## Related
-
-- [H.264 asm symbols](/quest/m0/kodecs-h264-asm-symbols.md) - duplicate-symbol issue that `kodecs-h265`'s dependency exposed

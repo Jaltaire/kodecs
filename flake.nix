@@ -91,6 +91,8 @@
               pkgs.cargo-sort
               pkgs.cargo-semver-checks
               pkgs.curl
+              # `just test` reads cargo's JSON messages to find the kodecs-h264 rlib it checks.
+              pkgs.jq
               pkgs.release-plz
             ]
             # kodecs-pipewire's tests start a private `pipewire` daemon.
