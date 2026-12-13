@@ -10,7 +10,7 @@ On Windows, which has no Nix, run `just` from Git Bash with the tools the Nightl
 
 - No crate here depends on a MoQ crate or MoQ concept; code that needs one stays in moq-dev/moq. A crate moq-dev/moq publishes that is itself useful without MoQ, such as `kio`, doesn't count.
 - A change spanning both repositories lands here first. Develop it in moq-dev/moq with a `[patch.crates-io]` override that never lands, then bump the published version there.
-- GPU tests are `#[ignore = "requires ..."]` until a GPU host joins the merge queue. Run them with `--ignored` (`just nvidia` for NVIDIA and `just vaapi` for Intel and AMD, on Linux) and make them fail when hardware is unavailable. V4L2 tests need only the kernel's `vivid` module, which no merge queue runner loads, so they stay ignored and the hosted Nightly runs them (`just v4l2`).
+- GPU tests are `#[ignore = "requires ..."]` until a GPU host joins the merge queue. Run them with `--ignored` (`just nvidia` for NVIDIA and `just vaapi` for Intel and AMD, on Linux) and make them fail when hardware is unavailable. V4L2 tests need only the kernel's `vivid` module, which no merge queue runner loads, so they stay ignored and the hosted Nightly runs them (`just v4l2`). The `kodecs-rtmp` and `kodecs-srt` interop tests spawn FFmpeg and libsrt's `srt-live-transmit` over loopback, so they stay ignored too and Nightly runs them (`just interop`).
 
 # Upstreams & Downstreams
 

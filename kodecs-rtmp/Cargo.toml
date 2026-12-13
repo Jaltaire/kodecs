@@ -42,5 +42,9 @@ required-features = ["fuzz"]
 name = "chunk_interleaving"
 harness = false
 
+[[bench]]
+name = "throughput"
+harness = false
+
 [lints]
 workspace = true

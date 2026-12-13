@@ -342,6 +342,11 @@ impl AutomaticRepeatRequestAlgorithm {
 		self.receive_buffer.drop_packets(range)
 	}
 
+	#[cfg(test)]
+	pub(crate) fn buffer_available(&self) -> usize {
+		self.receive_buffer.buffer_available()
+	}
+
 	pub(crate) fn pop_next_message(&mut self, now: Instant) -> Result<Option<(Instant, Bytes)>, MessageError> {
 		self.receive_buffer.pop_next_message(now)
 	}

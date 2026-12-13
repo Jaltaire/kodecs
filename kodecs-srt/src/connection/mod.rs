@@ -233,6 +233,12 @@ impl DuplexConnection {
 		self.receiver.arq.assert_bounded();
 	}
 
+	/// How many more packets the receive buffer has room for.
+	#[cfg(test)]
+	pub(crate) fn receive_buffer_available(&self) -> usize {
+		self.receiver.arq.buffer_available()
+	}
+
 	pub fn update_statistics(&mut self, now: Instant) {
 		self.stats.elapsed_time = now - self.settings.socket_start_time;
 		self.stats.tx_buffered_time = self.sender.tx_buffered_time();

@@ -214,6 +214,12 @@ v4l2:
 	[ "$(uname -s)" = Linux ] || { echo "just v4l2 needs Linux" >&2; exit 1; }
 	cargo test -p kodecs-v4l --lib --locked -- --ignored --test-threads=1 vivid::
 
+# Run the ignored live interop tests of kodecs-rtmp and kodecs-srt against FFmpeg and libsrt's
+# srt-live-transmit over loopback, in the `.#interop` shell that has both. One thread: each test
+# runs its peers one at a time on host time.
+interop:
+	nix develop .#interop --command cargo test -p kodecs-rtmp -p kodecs-srt --test interop --locked -- --ignored --test-threads=1
+
 # Run the ignored kodecs-nvenc tests against the host NVIDIA driver on Linux.
 nvidia:
 	#!/usr/bin/env bash

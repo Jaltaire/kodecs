@@ -5,4 +5,5 @@ mod hostile;
 mod lossy_deterministic;
 mod not_enough_latency;
 mod simulator;
+mod stateful;
 mod timestamp_rollover;

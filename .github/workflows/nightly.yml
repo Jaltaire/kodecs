@@ -65,6 +65,42 @@ jobs:
       - name: Test
         run: exec nix develop --command just v4l2
 
+  interop:
+    name: RTMP and SRT interop
+    runs-on: ubuntu-latest
+    if: github.repository == 'moq-dev/kodecs'
+    timeout-minutes: 30
+    # id-token: write is for setup-mbx.
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      # A scheduled run on main may come out an mbx cache writer, which needs Git history to
+      # seed a new Cargo.lock's task manifest.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+          filter: blob:none
+
+      - uses: cachix/install-nix-action@382a9ed9481c7c1f94f68b72ef105b3417c73877 # v32.1.0
+        with:
+          extra_nix_config: |
+            accept-flake-config = true
+            max-jobs = auto
+
+      # Trades the job's OIDC token for a key to Kixel Quest's shared mbx cache, which decides
+      # whether the job writes (only a schedule on main), and puts mbx's Cargo shim on PATH. The
+      # dev shell's shellHook puts the shim back ahead of its own Cargo.
+      - uses: kixel-ai/quest/.github/actions/setup-mbx@5cdea3ba73435dfb88a6cbab10e19c82443719ca # v0.39.9
+        with:
+          auth: oidc
+
+      # Live peers (FFmpeg, srt-live-transmit) on loopback, IPv6 included, which no merge
+      # queue runner should spawn.
+      - name: Test
+        run: exec nix develop --command just interop
+
   reference:
     name: Reference decoders
     runs-on: ubuntu-latest

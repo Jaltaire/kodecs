@@ -29,6 +29,7 @@ nix develop --command just fix    # fix what the checks can
 nix develop --command just reference  # OpenH264 and FFmpeg (kodecs-h264-reference), which just ci only compiles, on Linux
 nix develop --command just v4l2   # kodecs-v4l's tests against the vivid virtual camera
 nix develop --command just vaapi  # kodecs-vaapi's tests on each Intel and AMD GPU
+nix develop --command just interop  # kodecs-rtmp and kodecs-srt against FFmpeg and libsrt's srt-live-transmit over loopback
 ```
 
 `just v4l2` needs Linux with the `vivid` module loaded (`sudo modprobe vivid`) and read-write access to its `/dev/video*` nodes; without them the tests fail.
