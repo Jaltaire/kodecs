@@ -1,7 +1,7 @@
 //! Model-checks [`ConnectionStatus`] across every interleaving of the events that close a
 //! connection, driven as `Connection::check_timers` and `Connection::next_timer` drive it.
 
-use kla::{Disabled, Explore, Fair, Machine, Property};
+use klaw::{Disabled, Explore, Fair, Machine, Property};
 
 use super::*;
 
@@ -318,7 +318,7 @@ fn shutdown_closes() {
 		Shutdown::closing,
 		|model: &Shutdown| model.status.is_closed(),
 	)];
-	let stats = kla::checker(Shutdown::new(false))
+	let stats = klaw::checker(Shutdown::new(false))
 		.max_states(MAX_STATES)
 		.live(&closes)
 		.unwrap();
@@ -339,7 +339,7 @@ fn shutdown_drains_end_on_stalled_application() {
 			|model: &Shutdown| model.status.is_closed(),
 		),
 	];
-	kla::checker(Shutdown::new(true))
+	klaw::checker(Shutdown::new(true))
 		.max_states(MAX_STATES)
 		.live(&ends)
 		.unwrap();
@@ -349,7 +349,7 @@ fn shutdown_drains_end_on_stalled_application() {
 #[test]
 fn shutdown_reaches_each_close() {
 	let witness = |goal: fn(&Shutdown) -> bool| {
-		kla::checker(Shutdown::new(false))
+		klaw::checker(Shutdown::new(false))
 			.max_states(MAX_STATES)
 			.find(|model, _| goal(model))
 			.unwrap()

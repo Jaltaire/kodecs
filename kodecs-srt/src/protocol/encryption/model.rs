@@ -1,7 +1,7 @@
 //! Model-checks HaiCrypt key rotation: the sender's [`Encryption`] and the receiver's
 //! [`Decryption`] over a network that delays, reorders, loses, and replays key material.
 
-use kla::{Disabled, Explore, Fair, Machine, Property};
+use klaw::{Disabled, Explore, Fair, Machine, Property};
 
 use super::*;
 use crate::{
@@ -364,7 +364,7 @@ fn check(budget: Budget) -> usize {
 	let rotates = [Property::eventually("Rotates", |model: &KeyRotation| {
 		model.rotations >= 1 || model.expired
 	})];
-	kla::checker(KeyRotation::new(budget))
+	klaw::checker(KeyRotation::new(budget))
 		.max_states(MAX_STATES)
 		.live(&rotates)
 		.unwrap()
@@ -373,7 +373,7 @@ fn check(budget: Budget) -> usize {
 
 /// Whether some state of a model with `budget` reaches `goal`.
 fn reaches(budget: Budget, goal: fn(&KeyRotation) -> bool) -> bool {
-	kla::checker(KeyRotation::new(budget))
+	klaw::checker(KeyRotation::new(budget))
 		.max_states(MAX_STATES)
 		.find(|model, _| goal(model))
 		.unwrap()

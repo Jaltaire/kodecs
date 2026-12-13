@@ -44,7 +44,9 @@ const CALLERS_PER_ADDRESS: usize = 2;
 /// A caller restarting from an address that still has a session replaces it. The driver keeps
 /// the replaced connection, whose packets no longer reach it, until it closes on its own idle
 /// timeout. An address holds at most two callers, its session and one retired, so a restart
-/// that would need more is ignored until the oldest retired caller's cookies expire.
+/// that would need more is ignored until the oldest retired caller's cookies expire. A late
+/// conclusion from an earlier caller the listener never answered still replaces a newer
+/// caller's session (`/quest/m2/kodecs-srt-listener-late-conclusion.md`).
 #[derive(Debug)]
 pub struct MultiplexListener {
 	start_time: Instant,
@@ -57,9 +59,9 @@ pub struct MultiplexListener {
 	/// The HMAC key SYN cookies are minted with, random per listener.
 	cookie_key: Zeroizing<[u8; 20]>,
 	sessions: HashMap<SocketAddr, Session>,
-	/// The callers of ended or replaced sessions at each address, each until its cookie
-	/// expires, so a late copy of a conclusion can't open its session again or displace a
-	/// newer one. With the address's session, at most [`CALLERS_PER_ADDRESS`].
+	/// The answered callers of ended or replaced sessions at each address, each until its
+	/// cookie expires, so a late copy of their conclusion can't open its session again or
+	/// displace a newer one. With the address's session, at most [`CALLERS_PER_ADDRESS`].
 	retired: HashMap<SocketAddr, Vec<(Caller, Instant)>>,
 	next_generation: u64,
 	stats: ListenerStatistics,
@@ -518,5 +520,7 @@ impl MultiplexListener {
 	}
 }
 
+#[cfg(test)]
+mod model;
 #[cfg(test)]
 mod test;

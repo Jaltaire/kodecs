@@ -8,7 +8,7 @@ use std::{
 	panic::{AssertUnwindSafe, catch_unwind},
 };
 
-use kla::{Disabled, Explore, Fair, Machine, Property};
+use klaw::{Disabled, Explore, Fair, Machine, Property};
 
 use super::*;
 use crate::protocol::{
@@ -457,7 +457,7 @@ const MAX_STATES: usize = 500_000;
 /// Checks every rule, and that every packet is eventually released or dropped at both ends.
 fn check(budget: Budget) {
 	let settles = [Property::eventually("Settles", Arq::settled)];
-	let stats = kla::checker(Arq::new(budget))
+	let stats = klaw::checker(Arq::new(budget))
 		.max_states(MAX_STATES)
 		.live(&settles)
 		.unwrap();
@@ -466,7 +466,7 @@ fn check(budget: Budget) {
 
 /// Whether some state of a model with `budget` reaches `goal`.
 fn reaches(budget: Budget, goal: impl Fn(&Arq) -> bool) -> bool {
-	kla::checker(Arq::new(budget))
+	klaw::checker(Arq::new(budget))
 		.max_states(MAX_STATES)
 		.find(|model, _| goal(model))
 		.unwrap()
@@ -514,7 +514,7 @@ fn arq_reorders() {
 /// the packets it names.
 #[test]
 fn arq_survives_forgeries() {
-	let stats = kla::checker(Arq::new(Budget {
+	let stats = klaw::checker(Arq::new(Budget {
 		packets: 3,
 		delay: 1,
 		forgeries: 1,

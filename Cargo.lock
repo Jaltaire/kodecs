@@ -629,16 +629,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "kla"
-version = "0.4.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "6f74160966b8a3ae7556afebf8ea25f6281e90222127204a7141ab6740f2d7d3"
-dependencies = [
- "hashbrown",
- "siphasher",
-]
-
-[[package]]
 name = "klaw"
 version = "0.5.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -783,7 +773,7 @@ dependencies = [
  "derive_more",
  "hex",
  "hmac",
- "kla",
+ "klaw",
  "pbkdf2",
  "pretty_assertions",
  "proptest",
