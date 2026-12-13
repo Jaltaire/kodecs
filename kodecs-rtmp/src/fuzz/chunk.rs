@@ -86,7 +86,7 @@ fn hostile(split: u8, input: &[u8]) -> bool {
 
 /// Apply a Set Chunk Size or Abort the way a session does, failing as a session would on an
 /// invalid one.
-fn control(deserializer: &mut ChunkDeserializer, message: &MessagePayload) -> Result<(), ()> {
+pub(super) fn control(deserializer: &mut ChunkDeserializer, message: &MessagePayload) -> Result<(), ()> {
 	if !matches!(message.type_id, 1 | 2) {
 		return Ok(());
 	}

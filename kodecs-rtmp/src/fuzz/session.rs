@@ -5,10 +5,11 @@ use super::{CAPTURES, Seed, reads};
 use crate::amf0::Amf0Value;
 use crate::chunk_io::{ChunkDeserializer, ChunkSerializer, Packet};
 use crate::handshake::{Handshake, HandshakeStep, PeerType};
-use crate::messages::{PeerBandwidthLimitType, RtmpMessage, UserControlEvent};
+use crate::messages::{Amf0Message, PeerBandwidthLimitType, RtmpMessage, UserControlEvent};
 use crate::sessions::{
-	ClientSession, ClientSessionAny, ClientSessionConfig, ClientSessionEvent, ClientSessionResult, FourCcSupport,
-	PublishMode, ServerSession, ServerSessionAny, ServerSessionConfig, ServerSessionEvent, ServerSessionResult,
+	ClientSession, ClientSessionAny, ClientSessionConfig, ClientSessionError, ClientSessionEvent, ClientSessionResult,
+	FourCcSupport, PublishMode, ServerSession, ServerSessionAny, ServerSessionConfig, ServerSessionEvent,
+	ServerSessionResult,
 };
 use crate::time::RtmpTimestamp;
 use std::collections::{BTreeSet, VecDeque};
@@ -78,11 +79,13 @@ pub(super) fn run(data: &[u8], reached: &mut BTreeSet<Milestone>) -> bool {
 				Ok(ClientSessionResult::OutboundResponse(packet)) => peer.receive(&packet),
 				result => panic!("connecting returned {result:?}"),
 			}
-			let side = Side::Client {
+			let side = Side::Client(Client {
 				session: ClientSessionAny::from(session),
 				publish: mode == 2,
 				stop: false,
-			};
+				stopped: None,
+				inbound: Some(Box::new(ChunkDeserializer::new())),
+			});
 			(side, PeerType::Client)
 		}
 	};
@@ -158,12 +161,20 @@ struct Context<'a> {
 /// The session under test, past the handshake.
 enum Side {
 	Server(ServerSessionAny),
-	Client {
-		session: ClientSessionAny,
-		publish: bool,
-		/// Stop the stream once the server answers the request for it.
-		stop: bool,
-	},
+	Client(Client),
+}
+
+/// A client session under test and what the target knows about its streams.
+struct Client {
+	session: ClientSessionAny,
+	publish: bool,
+	/// Stop the stream once the server answers the request for it.
+	stop: bool,
+	/// The stream the client stopped, whose `onStatus` and media may still arrive.
+	stopped: Option<u32>,
+	/// Decodes the server's messages alongside the session, so a failure can be traced to the
+	/// stream that caused it; `None` once the server's bytes stop decoding.
+	inbound: Option<Box<ChunkDeserializer>>,
 }
 
 impl Side {
@@ -171,7 +182,7 @@ impl Side {
 	fn handle(self, read: &[u8], context: &mut Context<'_>) -> Option<Self> {
 		match self {
 			Side::Server(session) => Self::serve(session, read, context).map(Side::Server),
-			Side::Client { session, publish, stop } => Self::connect(session, publish, stop, read, context),
+			Side::Client(client) => client.handle(read, context).map(Side::Client),
 		}
 	}
 
@@ -273,16 +284,36 @@ impl Side {
 		}
 		Some(session)
 	}
+}
 
-	fn connect(
-		session: ClientSessionAny,
-		publish: bool,
-		mut stop: bool,
-		read: &[u8],
-		context: &mut Context<'_>,
-	) -> Option<Self> {
+impl Client {
+	fn handle(self, read: &[u8], context: &mut Context<'_>) -> Option<Self> {
+		let Client {
+			session,
+			publish,
+			mut stop,
+			mut stopped,
+			mut inbound,
+		} = self;
 		let elapsed = context.elapsed;
-		let (mut session, results) = session.handle_input(read, elapsed).ok()?;
+		// Whether the read carries `onStatus` or media on a stream other than the stopped one.
+		let foreign = inbound
+			.as_mut()
+			.map(|decoder| stream_traffic(decoder, read, stopped))
+			.unwrap_or(Some(true));
+		let (mut session, results) = match session.handle_input(read, elapsed) {
+			Ok(next) => next,
+			// The server's reply or media for a stream the client stopped must not end the session.
+			Err(error @ ClientSessionError::SessionInInvalidState { .. })
+				if stopped.is_some() && foreign == Some(false) =>
+			{
+				panic!("stale traffic on the stopped stream ended the session: {error}")
+			}
+			Err(_) => return None,
+		};
+		if foreign.is_none() {
+			inbound = None;
+		}
 		session.deserializer().assert_bounded();
 		if session.peer_bandwidth().is_some() {
 			context.reached.insert(Milestone::PeerBandwidth);
@@ -319,22 +350,56 @@ impl Side {
 			}
 		}
 		if stop {
-			let stopped = match session {
-				ClientSessionAny::PlayRequested(s) => s.stop_playback(elapsed),
-				ClientSessionAny::Playing(s) => s.stop_playback(elapsed),
-				ClientSessionAny::PublishRequested(s) => s.stop_publishing(elapsed),
-				ClientSessionAny::Publishing(s) => s.stop_publishing(elapsed),
+			let (id, result) = match session {
+				ClientSessionAny::PlayRequested(s) => (s.stream_id(), s.stop_playback(elapsed)),
+				ClientSessionAny::Playing(s) => (s.stream_id(), s.stop_playback(elapsed)),
+				ClientSessionAny::PublishRequested(s) => (s.stream_id(), s.stop_publishing(elapsed)),
+				ClientSessionAny::Publishing(s) => (s.stream_id(), s.stop_publishing(elapsed)),
 				// The server has not answered the request yet.
-				session => return Some(Side::Client { session, publish, stop }),
+				session => {
+					return Some(Client {
+						session,
+						publish,
+						stop,
+						stopped,
+						inbound,
+					});
+				}
 			};
-			let (connected, packet) = stopped.ok()?;
+			let (connected, packet) = result.ok()?;
 			context.reached.insert(Milestone::Stopped);
 			context.peer.receive(&packet);
 			session = ClientSessionAny::from(connected);
 			stop = false;
+			// Like the client, never treat stream 0 as stopped: it carries the connection's own commands.
+			stopped = (id != 0).then_some(id);
 		}
-		Some(Side::Client { session, publish, stop })
+		Some(Client {
+			session,
+			publish,
+			stop,
+			stopped,
+			inbound,
+		})
 	}
+}
+
+/// Decode `read` from the server on `decoder` and say whether it carries `onStatus` or media,
+/// which the client rejects in the wrong state, on any stream but `stopped`; `None` once the
+/// bytes stop decoding, as the session would refuse them too.
+fn stream_traffic(decoder: &mut ChunkDeserializer, read: &[u8], stopped: Option<u32>) -> Option<bool> {
+	let mut foreign = false;
+	let mut bytes = read;
+	while let Some(payload) = decoder.get_next_message(bytes).ok()? {
+		bytes = &[];
+		let checked = match payload.type_id {
+			8 | 9 => true,
+			_ => matches!(payload.amf0(), Ok(Some(Amf0Message::Command { name: "onStatus", .. }))),
+		};
+		foreign |= checked && Some(payload.message_stream_id) != stopped;
+		super::chunk::control(decoder, &payload).ok()?;
+	}
+	Some(foreign)
 }
 
 /// The other end of the connection, decoding everything the session sends.

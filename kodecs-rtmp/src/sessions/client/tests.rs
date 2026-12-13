@@ -459,6 +459,118 @@ fn stopping_deletes_the_stream() {
 	}
 }
 
+/// The server's `onStatus` and media for a stream may still be in flight when the client stops
+/// it; they are dropped, the session lives on, and a later request for a reused id works.
+#[test]
+fn replies_in_flight_for_a_stopped_stream_are_dropped() {
+	// Stop while the request is pending and once the server accepted it, for both directions.
+	for (publishing, accepted) in [(false, false), (false, true), (true, false), (true, true)] {
+		let mut deserializer = ChunkDeserializer::new();
+		let mut serializer = ChunkSerializer::new();
+		let session = ClientSession::new(ClientSessionConfig::new());
+		let session = perform_successful_connect(session, &mut serializer, &mut deserializer);
+		let (stream_id, connected, start) = match (publishing, accepted) {
+			(false, false) => {
+				let session = request_play(session, &mut serializer, &mut deserializer);
+				(
+					session.stream_id(),
+					session.stop_playback(Duration::ZERO),
+					"NetStream.Play.Start",
+				)
+			}
+			(false, true) => {
+				let session = perform_successful_play_request(session, &mut serializer, &mut deserializer);
+				(
+					session.stream_id(),
+					session.stop_playback(Duration::ZERO),
+					"NetStream.Play.Start",
+				)
+			}
+			(true, false) => {
+				let mut session = session;
+				let request = session
+					.request_publishing(TEST_STREAM_KEY.into(), PublishMode::Live, Duration::ZERO)
+					.unwrap();
+				let (session, stream_id, _) = create_stream(request, session, &mut serializer, &mut deserializer);
+				let ClientSessionAny::PublishRequested(session) = session else {
+					panic!("expected PublishRequested");
+				};
+				(
+					stream_id,
+					session.stop_publishing(Duration::ZERO),
+					"NetStream.Publish.Start",
+				)
+			}
+			(true, true) => {
+				let session = perform_successful_publish_request(session, &mut serializer, &mut deserializer);
+				(
+					session.stream_id(),
+					session.stop_publishing(Duration::ZERO),
+					"NetStream.Publish.Start",
+				)
+			}
+		};
+		let (connected, packet) = connected.unwrap();
+		consume_results(&mut deserializer, vec![ClientSessionResult::OutboundResponse(packet)]);
+
+		let mut session = ClientSessionAny::from(connected);
+		for message in [
+			on_status(start),
+			on_status("NetStream.Play.Stop"),
+			RtmpMessage::Amf0Data {
+				values: vec![Amf0Value::Utf8String("onMetaData".into()), object([])],
+			},
+			RtmpMessage::VideoData {
+				data: Bytes::from_static(&[1, 2, 3]),
+			},
+			RtmpMessage::AudioData {
+				data: Bytes::from_static(&[1, 2, 3]),
+			},
+		] {
+			let (next, responses, events) = send(message, 0, stream_id, session, &mut serializer, &mut deserializer);
+			assert!(responses.is_empty() && events.is_empty(), "{responses:?} {events:?}");
+			session = next;
+		}
+		let ClientSessionAny::Connected(session) = session else {
+			panic!("expected Connected, got {session:?}");
+		};
+
+		// The server hands the same id out again, and the new stream's media flows.
+		let session = perform_successful_play_request(session, &mut serializer, &mut deserializer);
+		assert_eq!(session.stream_id(), stream_id);
+		assert_receives_media(stream_id, session.into(), &mut serializer, &mut deserializer);
+	}
+}
+
+/// Only streams the client deleted are forgiven: media on an id it never created still fails.
+#[test]
+fn media_on_a_stream_never_created_ends_the_session() {
+	let mut deserializer = ChunkDeserializer::new();
+	let mut serializer = ChunkSerializer::new();
+	let session = ClientSession::new(ClientSessionConfig::new());
+	let session = perform_successful_connect(session, &mut serializer, &mut deserializer);
+	let session = perform_successful_play_request(session, &mut serializer, &mut deserializer);
+	let stream_id = session.stream_id();
+	let (connected, _) = session.stop_playback(Duration::ZERO).unwrap();
+
+	let payload = RtmpMessage::VideoData {
+		data: Bytes::from_static(&[1, 2, 3]),
+	}
+	.into_message_payload(RtmpTimestamp::new(0), stream_id + 1)
+	.unwrap();
+	let packet = serializer.serialize(&payload, false, false).unwrap();
+	let result = connected.handle_input(&packet.bytes[..], Duration::ZERO);
+	assert!(
+		matches!(
+			result,
+			Err(ClientSessionError::SessionInInvalidState {
+				current_state: "Connected"
+			})
+		),
+		"{result:?}"
+	);
+}
+
 #[test]
 fn automatically_responds_to_ping_requests() {
 	let mut deserializer = ChunkDeserializer::new();

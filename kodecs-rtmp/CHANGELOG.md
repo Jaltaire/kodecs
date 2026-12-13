@@ -16,6 +16,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- A client that stops playing or publishing keeps its session when the server's `onStatus`,
+  script data, or media for that stream arrives afterwards: it drops them silently, where it
+  used to fail with `SessionInInvalidState` or raise `UnhandleableOnStatusCode` or
+  `UnhandleableAmf0Data`. Messages on a stream it never created still fail.
 - **Breaking:** after `get_next_message` returns an error, `ChunkDeserializer` refuses all later input with
   `ChunkDeserializationError::Poisoned` instead of silently restarting mid-stream.
   `ChunkDeserializationError` and `ChunkSerializationError` are `#[non_exhaustive]`, and

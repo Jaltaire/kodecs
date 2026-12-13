@@ -84,6 +84,9 @@ stopped as the input chooses. After each read the handshake holds less than a pa
 and the chunk decoder's buffered input, chunk streams, and incomplete messages stay
 within the limits it enforces on a peer. Every packet the session sends back decodes on
 a peer decoder fed everything the session sent.
+A client that stopped its stream never fails on `onStatus` or media for that stream still in
+flight: the target decodes the server's bytes alongside the session and fails when such a
+read, carrying nothing on any other stream, ends it.
 
 ## When something fails
 

@@ -27,7 +27,7 @@ use crate::sessions::capabilities::{
 use crate::sessions::{CodecError, StreamMetadata};
 use crate::time::RtmpTimestamp;
 use bytes::Bytes;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::time::Duration;
 
 type ClientStepResult = Result<(ClientSessionAny, Vec<ClientSessionResult>), ClientSessionError>;
@@ -64,6 +64,9 @@ pub struct ClientSession<S: ClientState = Disconnected> {
 	connection: Connection,
 	config: ClientSessionConfig,
 	next_transaction_id: u32,
+	/// Streams this client deleted whose id the server has not handed out again. The server's
+	/// `onStatus`, script data, and media for one may still be in flight, so they are dropped.
+	deleted_streams: HashSet<u32>,
 	state: S,
 }
 
@@ -121,6 +124,7 @@ impl<S: ClientState> ClientSession<S> {
 			connection: self.connection,
 			config: self.config,
 			next_transaction_id: self.next_transaction_id,
+			deleted_streams: self.deleted_streams,
 			state,
 		}
 	}
@@ -181,6 +185,7 @@ impl ClientSession<Disconnected> {
 		Self {
 			connection: Connection::default(),
 			next_transaction_id: 1,
+			deleted_streams: HashSet::new(),
 			state: Disconnected::new(),
 			config,
 		}
@@ -310,6 +315,10 @@ fn delete_stream<S: ClientState>(
 	};
 
 	let packet = session.send(message, timestamp, stream_id, false, false)?;
+	// Stream 0 carries the connection's own commands, which must never be dropped.
+	if stream_id != 0 {
+		session.deleted_streams.insert(stream_id);
+	}
 	Ok((session.transition(Connected::new()), packet))
 }
 
@@ -431,6 +440,19 @@ impl ClientSessionAny {
 		}
 	}
 
+	/// Whether `stream_id` is a stream this client deleted and has not been given again.
+	fn is_deleted(&self, stream_id: u32) -> bool {
+		let deleted = match self {
+			Self::Disconnected(s) => &s.deleted_streams,
+			Self::Connected(s) => &s.deleted_streams,
+			Self::PlayRequested(s) => &s.deleted_streams,
+			Self::Playing(s) => &s.deleted_streams,
+			Self::PublishRequested(s) => &s.deleted_streams,
+			Self::Publishing(s) => &s.deleted_streams,
+		};
+		deleted.contains(&stream_id)
+	}
+
 	fn state_name(&self) -> &'static str {
 		match self {
 			Self::Disconnected(_) => Disconnected::NAME,
@@ -502,12 +524,13 @@ impl ClientSessionAny {
 			Ok(amf0) => amf0,
 			// Undecodable script data is reported, not fatal; a command must still decode.
 			Err(_) if matches!(payload.type_id, 15 | 18) => {
-				return Ok((
-					self,
-					vec![ClientSessionResult::RaisedEvent(
+				let results = match self.is_deleted(payload.message_stream_id) {
+					true => Vec::new(),
+					false => vec![ClientSessionResult::RaisedEvent(
 						ClientSessionEvent::UnhandleableAmf0Data {},
 					)],
-				));
+				};
+				return Ok((self, results));
 			}
 			Err(error) => return Err(CodecError::from(error).into()),
 		};
@@ -559,6 +582,9 @@ impl ClientSessionAny {
 		stream_id: u32,
 		event: ClientSessionEvent,
 	) -> Result<Vec<ClientSessionResult>, ClientSessionError> {
+		if self.is_deleted(stream_id) {
+			return Ok(Vec::new());
+		}
 		// Some servers send media before NetStream.Play.Start.
 		let active = match self {
 			Self::PlayRequested(s) => s.state.stream_id,
@@ -612,6 +638,7 @@ impl ClientSessionAny {
 		outbound_timestamp: RtmpTimestamp,
 	) -> ClientStepResult {
 		match message {
+			Amf0Message::Data(_) if self.is_deleted(message_stream_id) => Ok((self, Vec::new())),
 			Amf0Message::Data(values) => {
 				let results = self.handle_amf0_data(values, message_stream_id);
 				Ok((self, results))
@@ -754,6 +781,9 @@ impl ClientSessionAny {
 				let Some(stream_id) = additional_args.next().and_then(Value::get_number).and_then(exact_u32) else {
 					return Err(ClientSessionError::CreateStreamResponseHadNoStreamNumber);
 				};
+				// The server answers in order, so whatever it sent on a reused id's old stream
+				// has already arrived.
+				s.deleted_streams.remove(&stream_id);
 
 				match purpose {
 					TransactionPurpose::PlayRequest { stream_key } => {
@@ -824,6 +854,9 @@ impl ClientSessionAny {
 		message_stream_id: u32,
 		outbound_timestamp: RtmpTimestamp,
 	) -> ClientStepResult {
+		if self.is_deleted(message_stream_id) {
+			return Ok((self, Vec::new()));
+		}
 		let Some(Value::Object(properties)) = arguments.next() else {
 			return Err(ClientSessionError::InvalidOnStatusArguments);
 		};

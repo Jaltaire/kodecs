@@ -40,6 +40,21 @@ fn scripted_seeds_reach_every_milestone() {
 	}
 }
 
+/// A client that stops its stream while the server's `onStatus` or media for it is still in
+/// flight keeps its session, so every scripted client seed, whatever it answers, runs to the end.
+#[test]
+fn scripted_clients_survive_stopping() {
+	for seed in scripted() {
+		if seed.data[0] % 3 != 0 {
+			assert!(
+				run(&seed.data, &mut BTreeSet::new()),
+				"client seed with mode {} failed",
+				seed.data[0]
+			);
+		}
+	}
+}
+
 /// Replay the inputs committed under `fuzz/regressions/`, so a bug the fuzzer found stays
 /// fixed on the stable toolchain, in the suite CI already runs.
 #[test]
