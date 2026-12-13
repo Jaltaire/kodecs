@@ -1,4 +1,4 @@
-//! Destroying streams, cores, contexts, and loops only where libpipewire is not using them.
+//! Destroying streams, proxies, registries, cores, contexts, and loops only where libpipewire is not using them.
 //!
 //! libpipewire keeps using an object after emitting one of its events, and a stream is not
 //! even refcounted, so an owner dropped inside a callback must not destroy its object there.

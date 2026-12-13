@@ -65,7 +65,6 @@
 
 use std::{
 	collections::VecDeque,
-	io::{PipeReader, PipeWriter, Read, Write},
 	os::unix::prelude::*,
 	sync::{Arc, Mutex},
 };
@@ -77,7 +76,7 @@ use crate::spa::support::system::IoFlags;
 ///
 /// Use its [`attach`](`Self::attach`) function to receive messages by attaching it to a loop.
 pub struct Receiver<T: 'static> {
-	channel: Arc<Mutex<Channel<T>>>,
+	channel: Arc<Channel<T>>,
 }
 
 impl<T: 'static> Receiver<T> {
@@ -90,19 +89,11 @@ impl<T: 'static> Receiver<T> {
 		F: Fn(T) + 'static,
 	{
 		let channel = self.channel.clone();
-		let readfd = channel.lock().expect("Channel mutex lock poisoned").readfd.as_raw_fd();
-
-		// Attach the pipe as an IO source to the loop.
-		// Whenever the pipe is written to, call the users callback with each message in the queue.
-		let iosource = loop_.add_io(readfd, IoFlags::IN, move |_| {
-			let messages: Vec<T> = {
-				let mut channel = channel.lock().expect("Channel mutex lock poisoned");
-
-				// Read from the pipe to make it block until written to again.
-				let _ = (&channel.readfd).read(&mut [0]);
-
-				channel.queue.drain(..).collect()
-			};
+		// The receiver the source drops before keeps the eventfd open.
+		let iosource = loop_.add_io(self.channel.wakeup.as_raw_fd(), IoFlags::IN, move |_| {
+			// Reset the wakeup before draining, so a send racing the drain signals again.
+			channel.reset();
+			let messages = std::mem::take(&mut channel.lock().queue);
 			// Unlocked, so the callback may send on this channel.
 			messages.into_iter().for_each(&callback);
 		});
@@ -117,12 +108,10 @@ impl<T: 'static> Receiver<T> {
 impl<T: 'static> Drop for Receiver<T> {
 	fn drop(&mut self) {
 		// Drop undelivered messages after unlocking, since their destructors may send.
-		let _undelivered = match self.channel.lock() {
-			Ok(mut channel) => {
-				channel.closed = true;
-				std::mem::take(&mut channel.queue)
-			}
-			Err(_) => return,
+		let _undelivered = {
+			let mut state = self.channel.lock();
+			state.closed = true;
+			std::mem::take(&mut state.queue)
 		};
 	}
 }
@@ -134,6 +123,7 @@ pub struct AttachedReceiver<'l, T>
 where
 	T: 'static,
 {
+	// Dropped before the receiver, whose channel owns the fd the source polls.
 	_source: IoSource<'l, RawFd>,
 	receiver: Receiver<T>,
 }
@@ -155,7 +145,7 @@ where
 ///
 /// It can be freely cloned, so you can send messages from multiple  places.
 pub struct Sender<T> {
-	channel: Arc<Mutex<Channel<T>>>,
+	channel: Arc<Channel<T>>,
 }
 
 impl<T> Clone for Sender<T> {
@@ -169,43 +159,56 @@ impl<T> Clone for Sender<T> {
 impl<T> Sender<T> {
 	/// Send a message to the associated receiver.
 	///
-	/// On any error, including a dropped [`Receiver`], this returns the message back to the caller.
+	/// Never blocks. Fails with the message once the [`Receiver`] drops.
 	pub fn send(&self, t: T) -> Result<(), T> {
-		// Lock the channel.
-		let mut channel = match self.channel.lock() {
-			Ok(chan) => chan,
-			Err(_) => return Err(t),
-		};
-
-		if channel.closed {
+		let mut state = self.channel.lock();
+		if state.closed {
 			return Err(t);
 		}
-
-		// If no messages are waiting already, signal the receiver to read some.
-		// Because the channel mutex is locked, it is alright to do this before pushing the message.
-		if channel.queue.is_empty() {
-			match (&channel.writefd).write_all(&[1u8]) {
-				Ok(_) => (),
-				Err(_) => return Err(t),
-			}
+		// Only the first message since the last drain signals; later ones ride its wakeup.
+		if state.queue.is_empty() {
+			self.channel.signal();
 		}
-
-		// Push the new message into the queue.
-		channel.queue.push_back(t);
-
+		state.queue.push_back(t);
 		Ok(())
 	}
 }
 
 /// Shared state between the [`Sender`]s and the [`Receiver`].
 struct Channel<T> {
-	/// A pipe used to signal the loop the receiver is attached to that messages are waiting.
-	readfd: PipeReader,
-	writefd: PipeWriter,
+	/// A non-blocking eventfd, readable while messages may be waiting.
+	wakeup: OwnedFd,
+	state: Mutex<State<T>>,
+}
+
+struct State<T> {
 	/// Queue of any messages waiting to be received.
 	queue: VecDeque<T>,
 	/// Set once the [`Receiver`] drops, so senders stop queueing messages nobody delivers.
 	closed: bool,
+}
+
+impl<T> Channel<T> {
+	fn lock(&self) -> std::sync::MutexGuard<'_, State<T>> {
+		// No code panics while holding the lock, but a poisoned queue is still consistent.
+		self.state.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
+	}
+
+	/// Make the eventfd readable.
+	fn signal(&self) {
+		let one = 1u64;
+		// SAFETY: writes 8 bytes from a live u64 to an fd this channel owns. The only failure,
+		// EAGAIN at a counter near u64::MAX, leaves it readable, which is all a signal needs.
+		unsafe { libc::write(self.wakeup.as_raw_fd(), (&raw const one).cast(), size_of::<u64>()) };
+	}
+
+	/// Make the eventfd unreadable until the next signal.
+	fn reset(&self) {
+		let mut count = 0u64;
+		// SAFETY: reads 8 bytes into a live u64 from an fd this channel owns. The only failure,
+		// EAGAIN on a spurious wakeup, means it was already reset.
+		unsafe { libc::read(self.wakeup.as_raw_fd(), (&raw mut count).cast(), size_of::<u64>()) };
+	}
 }
 
 /// Create a Sender-Receiver pair, where the sender can be used to send messages to the receiver.
@@ -215,19 +218,23 @@ struct Channel<T> {
 ///
 /// This can be used for inter-thread communication without shared state and where [`std::sync::mpsc`] can not be used
 /// because the receiving thread is running the pipewire loop.
+///
+/// # Panics
+/// When the process is out of file descriptors.
 pub fn channel<T>() -> (Sender<T>, Receiver<T>)
 where
 	T: 'static,
 {
-	// std opens both ends close-on-exec.
-	let fds = std::io::pipe().expect("create channel pipe");
-
-	let channel: Arc<Mutex<Channel<T>>> = Arc::new(Mutex::new(Channel {
-		readfd: fds.0,
-		writefd: fds.1,
-		queue: VecDeque::new(),
-		closed: false,
-	}));
+	// SAFETY: eventfd takes no pointers; a non-negative return is a new fd nothing else owns.
+	let fd = unsafe { libc::eventfd(0, libc::EFD_NONBLOCK | libc::EFD_CLOEXEC) };
+	assert!(fd >= 0, "create channel eventfd: {}", std::io::Error::last_os_error());
+	let channel = Arc::new(Channel {
+		wakeup: unsafe { OwnedFd::from_raw_fd(fd) },
+		state: Mutex::new(State {
+			queue: VecDeque::new(),
+			closed: false,
+		}),
+	});
 
 	(
 		Sender {
@@ -238,12 +245,4 @@ where
 }
 
 #[cfg(test)]
-mod tests {
-	#[test]
-	fn send_fails_after_receiver_drops() {
-		let (tx, rx) = super::channel::<u8>();
-		tx.send(1).unwrap();
-		drop(rx);
-		assert_eq!(tx.send(2), Err(2));
-	}
-}
+mod test;

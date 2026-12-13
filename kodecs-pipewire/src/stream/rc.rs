@@ -36,10 +36,7 @@ pub struct StreamRc {
 
 impl StreamRc {
 	pub fn new(core: CoreRc, name: &str, properties: PropertiesBox) -> Result<StreamRc, Error> {
-		let name = CString::new(name).expect("Invalid byte in stream name");
-
-		let c_str = name.as_c_str();
-		StreamRc::new_cstr(core, c_str, properties)
+		StreamRc::new_cstr(core, &CString::new(name)?, properties)
 	}
 
 	/// Initialises a new stream with the given `name` as C String and `properties`.

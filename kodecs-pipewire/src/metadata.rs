@@ -39,14 +39,18 @@ impl Metadata {
 	/// Requires [`W`](crate::permissions::PermissionFlags::W) and
 	/// [`X`](crate::permissions::PermissionFlags::X) on the metadata.
 	/// Also requires [`M`](crate::permissions::PermissionFlags::M) on the `subject` global.
-	pub fn set_property(&self, subject: u32, key: &str, type_: Option<&str>, value: Option<&str>) {
-		// Keep CStrings allocated here in order for pointers to remain valid.
-		let key = CString::new(key).expect("Invalid byte in metadata key");
-		let type_ = type_.map(|t| CString::new(t).expect("Invalid byte in metadata type"));
-		let value = value.map(|v| CString::new(v).expect("Invalid byte in metadata value"));
-		let key_cstr = key.as_c_str();
-
-		Metadata::set_property_cstr(self, subject, key_cstr, type_.as_deref(), value.as_deref())
+	pub fn set_property(
+		&self,
+		subject: u32,
+		key: &str,
+		type_: Option<&str>,
+		value: Option<&str>,
+	) -> Result<(), crate::Error> {
+		let key = CString::new(key)?;
+		let type_ = type_.map(CString::new).transpose()?;
+		let value = value.map(CString::new).transpose()?;
+		self.set_property_cstr(subject, &key, type_.as_deref(), value.as_deref());
+		Ok(())
 	}
 
 	/// Set a metadata property.

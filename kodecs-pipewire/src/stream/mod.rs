@@ -459,28 +459,35 @@ impl Stream {
 		Ok(())
 	}
 
-	/// Set the stream in error state
+	/// Put the stream in its error state with a negative errno `res`, such as `-libc::EIO`.
 	///
-	/// # Panics
-	/// Will panic if `error` contains a 0 byte, or while this thread borrows a dequeued [`Buffer`].
-	///
-	pub fn set_error(&mut self, res: i32, error: &str) {
-		let error = CString::new(error).expect("failed to convert error to CString");
-		let error_cstr = error.as_c_str();
-		Stream::set_error_cstr(self, res, error_cstr)
-	}
-
-	/// Set the stream in error state with CStr
+	/// # Errors
+	/// [`Error::InteriorNul`] when `error` holds a NUL byte, and `EINVAL` when `res` is not
+	/// negative, which libpipewire would ignore.
 	///
 	/// # Panics
 	/// While this thread borrows a dequeued [`Buffer`].
+	pub fn set_error(&self, res: i32, error: &str) -> Result<(), Error> {
+		self.set_error_cstr(res, &CString::new(error)?)
+	}
+
+	/// Put the stream in its error state with a negative errno `res` and a C string message.
 	///
-	pub fn set_error_cstr(&mut self, res: i32, error: &CStr) {
+	/// # Errors
+	/// `EINVAL` when `res` is not negative, which libpipewire would ignore.
+	///
+	/// # Panics
+	/// While this thread borrows a dequeued [`Buffer`].
+	pub fn set_error_cstr(&self, res: i32, error: &CStr) -> Result<(), Error> {
 		assert_none_dequeued("set a stream error");
+		if res >= 0 {
+			return Err(crate::spa::utils::result::Error::new(libc::EINVAL).into());
+		}
 		unsafe {
 			// The message is a printf format; route it through `%s` so `%` stays literal.
 			(crate::loaded().pw_stream_set_error)(self.as_raw_ptr(), res, c"%s".as_ptr(), error.as_ptr());
 		}
+		Ok(())
 	}
 
 	/// Flush the stream. When  `drain` is `true`, the `drained` callback will
@@ -506,6 +513,7 @@ impl Stream {
 	/// While this thread borrows a dequeued [`Buffer`].
 	pub fn set_control(&self, id: u32, values: &[f32]) -> Result<(), Error> {
 		assert_none_dequeued("set a stream control");
+		let n_values = u32::try_from(values.len()).map_err(|_| crate::spa::utils::result::Error::new(libc::EINVAL))?;
 		// libpipewire 0.3 sets the control on the node without checking it exists.
 		self.require_node()?;
 		// PipeWire's debug log reads `values[0]` even when resetting with no values.
@@ -515,7 +523,7 @@ impl Stream {
 			(crate::loaded().pw_stream_set_control)(
 				self.as_raw_ptr(),
 				id,
-				values.len() as u32,
+				n_values,
 				storage.as_ptr() as *mut f32,
 				// Further `id, n_values, values` triples follow until a zero id.
 				0 as std::ffi::c_uint,

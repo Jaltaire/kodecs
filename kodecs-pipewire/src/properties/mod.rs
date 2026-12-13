@@ -51,7 +51,8 @@ impl Properties {
 	}
 
 	pub fn get(&self, key: &str) -> Option<&str> {
-		let key = CString::new(key).expect("key contains null byte");
+		// No key holds a NUL byte.
+		let key = CString::new(key).ok()?;
 
 		let res = unsafe { crate::loaded().pw_properties_get(self.as_raw_ptr().cast_const(), key.as_ptr()) };
 
@@ -90,8 +91,12 @@ mod tests {
 		assert_eq!(props.dict().iter().collect::<Vec<_>>(), [("K0", "V0")]);
 
 		let copy = props.clone();
-		props.insert("K1", "V1");
+		props.insert("K1", "V1").unwrap();
+		assert!(matches!(props.insert("K\0", "V"), Err(crate::Error::InteriorNul)));
+		assert!(matches!(props.insert("K", "V\0"), Err(crate::Error::InteriorNul)));
 		props.remove("K0");
+		props.remove("K1\0");
+		assert_eq!(props.get("K1\0"), None);
 		assert_eq!(props.dict().get("K0"), None);
 		assert_eq!(props.dict().get("K1"), Some("V1"));
 		assert_eq!(copy.dict().iter().collect::<Vec<_>>(), [("K0", "V0")]);

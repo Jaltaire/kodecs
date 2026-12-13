@@ -105,7 +105,7 @@ impl Buffer<'_> {
 	}
 
 	/// Mutably borrow the chunk of plane `index`, which says where its valid bytes lie, `None` on
-	/// an input stream.
+	/// an input stream or when the plane has no chunk.
 	pub fn chunk_mut(&mut self, index: usize) -> Option<&mut Chunk> {
 		self.spa()?.chunk_mut(index)
 	}

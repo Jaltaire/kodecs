@@ -45,14 +45,12 @@ impl MainLoopRc {
 	/// The provided pointer must point to a valid, well aligned [`pw_main_loop`](`crate::sys::pw_main_loop`).
 	///
 	/// The raw loop should not be manually destroyed or moved, as the new [`MainLoopRc`] takes ownership of it.
-	pub unsafe fn from_raw(ptr: ptr::NonNull<crate::sys::pw_main_loop>) -> Self {
-		unsafe {
-			let main_loop = MainLoopBox::from_raw(ptr);
-
-			Self {
-				inner: Rc::new(MainLoopRcInner { main_loop }),
-			}
-		}
+	/// It stays the caller's when this fails with [`Error::CreationFailed`] because it has no loop.
+	pub unsafe fn from_raw(ptr: ptr::NonNull<crate::sys::pw_main_loop>) -> Result<Self, Error> {
+		let main_loop = unsafe { MainLoopBox::from_raw(ptr) }?;
+		Ok(Self {
+			inner: Rc::new(MainLoopRcInner { main_loop }),
+		})
 	}
 
 	pub fn downgrade(&self) -> MainLoopWeak {

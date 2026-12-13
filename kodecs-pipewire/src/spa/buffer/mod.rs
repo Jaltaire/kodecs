@@ -89,12 +89,10 @@ impl Data {
 		Some(unsafe { std::slice::from_raw_parts(self.0.data.cast(), self.0.maxsize as usize) })
 	}
 
-	pub fn chunk(&self) -> &Chunk {
-		assert_ne!(self.0.chunk, std::ptr::null_mut());
-		unsafe {
-			let chunk: *const crate::spa::sys::spa_chunk = self.0.chunk;
-			&*(chunk as *const Chunk)
-		}
+	/// The plane's chunk, which says where its valid bytes lie, or `None` when it has none.
+	pub fn chunk(&self) -> Option<&Chunk> {
+		// SAFETY: a non-null chunk points into the buffer `self` borrows from.
+		unsafe { self.0.chunk.cast::<Chunk>().as_ref() }
 	}
 }
 
@@ -203,17 +201,17 @@ impl Buffer {
 		Some(unsafe { std::slice::from_raw_parts_mut(data.data.cast(), data.maxsize as usize) })
 	}
 
-	/// Mutably borrow the chunk of plane `index`, which says where its valid bytes lie.
+	/// Mutably borrow the chunk of plane `index`, which says where its valid bytes lie, or
+	/// `None` when the plane has no chunk.
 	pub fn chunk_mut(&mut self, index: usize) -> Option<&mut Chunk> {
 		let chunk = self.datas().get(index)?.0.chunk;
-		assert!(!chunk.is_null(), "plane {index} has no chunk");
-		// SAFETY: `from_raw` makes the chunk exclusively borrowed while `self` is.
-		Some(unsafe { &mut *chunk.cast::<Chunk>() })
+		// SAFETY: `from_raw` makes a non-null chunk exclusively borrowed while `self` is.
+		unsafe { chunk.cast::<Chunk>().as_mut() }
 	}
 
 	/// The payload of the first metadata record with the requested SPA type.
 	pub fn metadata(&self, kind: u32) -> Option<&[u8]> {
-		if self.0.n_metas == 0 {
+		if self.0.n_metas == 0 || self.0.metas.is_null() {
 			return None;
 		}
 		let records = unsafe { std::slice::from_raw_parts(self.0.metas, self.0.n_metas as usize) };
@@ -257,6 +255,8 @@ mod tests {
 			};
 			let buffer = || Buffer::from_raw(raw);
 
+			assert!(buffer().datas()[0].chunk().is_none());
+			assert!(buffer().chunk_mut(0).is_none());
 			assert_eq!(buffer().datas()[0].data(), Some([11, 22].as_slice()));
 			assert!(buffer().data_mut(0).is_none());
 			assert!(buffer().data_mut(1).is_none());
@@ -273,5 +273,15 @@ mod tests {
 			drop(Box::from_raw(plane));
 			drop(Box::from_raw(bytes.cast::<[u8; 2]>()));
 		}
+	}
+
+	#[test]
+	fn metadata_without_records() {
+		// SAFETY: a zeroed buffer has no planes and a null metadata array.
+		let mut raw = unsafe { std::mem::zeroed::<crate::spa::sys::spa_buffer>() };
+		raw.n_metas = 3;
+		// SAFETY: `raw` outlives the borrow, and its count points at no records.
+		let buffer = unsafe { Buffer::from_raw(&mut raw) };
+		assert_eq!(buffer.metadata(0), None);
 	}
 }

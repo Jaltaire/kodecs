@@ -27,10 +27,11 @@ impl MainLoopBox {
 		unsafe {
 			let props = properties.map_or(ptr::null(), |props| props.as_raw()).cast_mut();
 
-			let raw = crate::loader::api()?.pw_main_loop_new(props);
-			let ptr = ptr::NonNull::new(raw).ok_or(Error::CreationFailed)?;
+			let api = crate::loader::api()?;
+			let ptr = ptr::NonNull::new(api.pw_main_loop_new(props)).ok_or(Error::CreationFailed)?;
 
-			Ok(Self::from_raw(ptr))
+			// Leaked on failure: destroying a main loop without a loop dereferences NULL.
+			Self::from_raw(ptr)
 		}
 	}
 
@@ -40,10 +41,15 @@ impl MainLoopBox {
 	/// The provided pointer must point to a valid, well aligned [`pw_main_loop`](`crate::sys::pw_main_loop`).
 	///
 	/// The raw loop should not be manually destroyed or moved, as the new [`MainLoopBox`] takes ownership of it.
-	pub(crate) unsafe fn from_raw(ptr: ptr::NonNull<crate::sys::pw_main_loop>) -> Self {
+	/// It stays the caller's when this fails with [`Error::CreationFailed`] because it has no loop.
+	pub(crate) unsafe fn from_raw(ptr: ptr::NonNull<crate::sys::pw_main_loop>) -> Result<Self, Error> {
+		let loop_ = unsafe { crate::loaded().pw_main_loop_get_loop(ptr.as_ptr()) };
+		if loop_.is_null() {
+			return Err(Error::CreationFailed);
+		}
 		// SAFETY: the caller passes a live main loop, whose loop `Drop` unhooks.
-		let hook = unsafe { crate::teardown::add_hook(crate::loaded().pw_main_loop_get_loop(ptr.as_ptr())) };
-		Self { ptr, hook }
+		let hook = unsafe { crate::teardown::add_hook(loop_) };
+		Ok(Self { ptr, hook })
 	}
 }
 

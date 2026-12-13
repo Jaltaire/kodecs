@@ -33,11 +33,9 @@ impl MainLoop {
 	}
 
 	pub fn loop_(&self) -> &Loop {
-		unsafe {
-			let pw_loop = crate::loaded().pw_main_loop_get_loop(self.as_raw_ptr());
-			// FIXME: Make sure pw_loop is not null
-			&*(pw_loop.cast::<Loop>())
-		}
+		// SAFETY: every `MainLoop` borrows from a box whose construction checked the loop is
+		// non-null, and a main loop's loop lives as long as it does.
+		unsafe { &*crate::loaded().pw_main_loop_get_loop(self.as_raw_ptr()).cast::<Loop>() }
 	}
 
 	/// Run the loop until [`quit`](Self::quit).

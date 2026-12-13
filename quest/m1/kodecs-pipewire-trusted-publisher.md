@@ -19,7 +19,3 @@ The crate lands with a `[[package]]` entry for `kodecs-pipewire` setting
   `moq-dev/kodecs`, workflow `release.yml`, environment `publish`) and verify
   it on the crate's Settings page. Then remove the `release = false` entry so
   the workflow can publish subsequent versions.
-
-## Required
-
-- [Channel and soundness](/quest/m1/kodecs-pipewire-channel-and-soundness.md) - fixes the blocking-pipe deadlock, `Buffer::metadata` NULL check, deferred teardown, and `Stream::set_error(&self)` before 0.1.0 publishes

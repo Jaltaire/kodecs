@@ -62,12 +62,10 @@ impl CoreRc {
 	/// - `factory_name` the name of the factory to use
 	/// - `properties` extra properties that the new object will have
 	///
-	/// # Panics
-	/// If `factory_name` contains a null byte.
-	///
 	/// # Returns
 	/// One of:
 	/// - `Ok(P)` on success, where `P` is the newly created object
+	/// - `Err(Error::InteriorNul)` if `factory_name` or `P`'s type name holds a NUL byte
 	/// - `Err(Error::CreationFailed)` if the object could not be created
 	/// - `Err(Error::WrongProxyType)` if the created type does not match the type `P` that the user is trying to create
 	///
@@ -78,9 +76,7 @@ impl CoreRc {
 		factory_name: &str,
 		properties: &impl AsRef<crate::spa::utils::dict::DictRef>,
 	) -> Result<P, Error> {
-		let factory_name = CString::new(factory_name).expect("Null byte in factory_name parameter");
-		let factory_name_cstr = factory_name.as_c_str();
-		self.create_object_cstr(factory_name_cstr, properties)
+		self.create_object_cstr(&CString::new(factory_name)?, properties)
 	}
 
 	pub fn create_object_cstr<P: ProxyT>(
@@ -89,7 +85,7 @@ impl CoreRc {
 		properties: &impl AsRef<crate::spa::utils::dict::DictRef>,
 	) -> Result<P, Error> {
 		let type_ = P::type_();
-		let type_str = CString::new(type_.to_string()).expect("Null byte in string representation of type_ parameter");
+		let type_str = CString::new(type_.to_string())?;
 
 		let res = unsafe {
 			spa_interface_call_method!(

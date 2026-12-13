@@ -42,8 +42,13 @@ fn open(path: &OsStr) -> Result<Library, libloading::Error> {
 
 fn load_with<'a>(slot: &'a OnceLock<Table>, path: &OsStr) -> Result<&'a Library, LoadError> {
 	slot.get_or_init(|| {
-		open(path).map_err(|error| LoadError {
-			reason: error.to_string(),
+		open(path).map_err(|error| {
+			// libloading's Display says only "dlopen failed"; the loader message is its source.
+			let reason = match std::error::Error::source(&error) {
+				Some(source) => format!("{error}: {source}"),
+				None => error.to_string(),
+			};
+			LoadError { reason }
 		})
 	})
 	.as_ref()
@@ -97,10 +102,12 @@ mod tests {
 		let Err(error) = load_with(&table, OsStr::new("/dev/null/missing-libpipewire-0.3.so.0")) else {
 			panic!("loaded a missing library");
 		};
+		let message = error.to_string();
 		assert!(
-			error.to_string().starts_with("libpipewire-0.3 unavailable ("),
-			"{error}"
+			message.starts_with("libpipewire-0.3 unavailable (dlopen failed: "),
+			"{message}"
 		);
+		assert!(message.contains("missing-libpipewire-0.3.so.0"), "{message}");
 		assert!(table.get().unwrap().is_err());
 	}
 }

@@ -50,8 +50,9 @@ impl<'c> AsRef<Registry> for RegistryBox<'c> {
 
 impl<'c> Drop for RegistryBox<'c> {
 	fn drop(&mut self) {
-		unsafe {
-			crate::loaded().pw_proxy_destroy(self.as_raw_ptr().cast());
-		}
+		let ptr = self.ptr;
+		// SAFETY: this box owned the registry, and `destroy` runs outside every callback,
+		// before the core's own destroy, which drops after it and queues behind it.
+		crate::teardown::destroy(move || unsafe { crate::loaded().pw_proxy_destroy(ptr.as_ptr().cast()) });
 	}
 }

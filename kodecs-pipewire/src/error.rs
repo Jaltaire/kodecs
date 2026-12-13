@@ -3,6 +3,7 @@
 
 /// A PipeWire call failure.
 #[derive(Debug)]
+#[non_exhaustive]
 pub enum Error {
 	/// `libpipewire-0.3.so.0` or one of its symbols is unavailable.
 	Load(crate::LoadError),
@@ -12,6 +13,8 @@ pub enum Error {
 	SpaError(crate::spa::utils::result::Error),
 	/// [`Stream::connect`](crate::stream::Stream::connect) got a flag [`StreamFlags`](crate::stream::StreamFlags) does not define.
 	UnsupportedFlags,
+	/// A string argument contains a NUL byte, which C strings cannot hold.
+	InteriorNul,
 }
 
 impl std::error::Error for Error {
@@ -23,6 +26,7 @@ impl std::error::Error for Error {
 			Self::WrongProxyType => None,
 			Self::SpaError(error) => Some(error),
 			Self::UnsupportedFlags => None,
+			Self::InteriorNul => None,
 		}
 	}
 }
@@ -37,6 +41,7 @@ impl std::fmt::Display for Error {
 			Self::WrongProxyType => f.write_str("Wrong proxy type"),
 			Self::SpaError(_) => f.write_str("PipeWire call failed"),
 			Self::UnsupportedFlags => f.write_str("Unsupported stream flags"),
+			Self::InteriorNul => f.write_str("String contains a NUL byte"),
 		}
 	}
 }
@@ -44,6 +49,12 @@ impl std::fmt::Display for Error {
 impl From<crate::spa::utils::result::Error> for Error {
 	fn from(value: crate::spa::utils::result::Error) -> Self {
 		Self::SpaError(value)
+	}
+}
+
+impl From<std::ffi::NulError> for Error {
+	fn from(_: std::ffi::NulError) -> Self {
+		Self::InteriorNul
 	}
 }
 

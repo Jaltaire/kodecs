@@ -7,15 +7,16 @@
 
 A trimmed fork of [`pipewire-rs`](https://gitlab.freedesktop.org/pipewire/pipewire-rs) 0.10
 that needs no PipeWire headers, `pkg-config`, or C compiler to build and links no
-PipeWire library. Call [`load`] at setup to choose the PipeWire path; once it succeeds,
-the rest of the API matches upstream's, minus its `thread_loop` module and lifetime-bound
-`*Box` owners (apart from `PropertiesBox`), and with lossy
-`Cow<str>` daemon strings in `core::Info` and `node::NodeState::Error`. Loading needs
-libpipewire 0.3.50 or newer.
+PipeWire library. Call [`load`] at setup to open `libpipewire-0.3.so.0`; once it succeeds,
+the API follows upstream's, minus its `thread_loop` module, lifetime-bound `*Box` owners
+(apart from `PropertiesBox`), and `PropertiesBox`'s `FromIterator` and `Extend`, with lossy
+`Cow<str>` daemon strings in `core::Info` and `node::NodeState::Error`, and with
+[`Error::InteriorNul`] or `None` in place of upstream's panics on NUL bytes in strings and
+NULL chunks. Loading needs libpipewire 0.3.50 or newer.
 
 Unlike upstream, safe code cannot cause a use-after-free, data race, or null dereference:
 listeners may outlive their objects and drop themselves from their callbacks, a stream,
-core, context, or loop dropped in a callback is destroyed after it, stream callbacks are
+core, context, loop, proxy, or registry dropped in a callback is destroyed after it, stream callbacks are
 `Fn` over shared user data, `disconnect` refuses to run inside `connect`, buffers dequeue
 only inside the `process` callback and lend one writable plane at a time, proxies hold
 their core, property getters return copies, and streams refuse PipeWire's `RT_PROCESS` flag.
