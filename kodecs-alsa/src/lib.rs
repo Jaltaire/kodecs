@@ -14,7 +14,7 @@
 mod alsa;
 mod loader;
 use loader::loaded;
-pub use loader::{LoadError, load};
+pub use loader::{LoadError, load, load_from};
 
 #[macro_use]
 mod error;

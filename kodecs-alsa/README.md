@@ -1,6 +1,6 @@
 # kodecs-alsa
 
-Linux ALSA PCM streaming, poll descriptors and device enumeration. Call `load()` to probe for libasound.so.2. The crate is empty on other platforms.
+Linux ALSA PCM streaming, poll descriptors and device enumeration. Call `load()` to probe for libasound.so.2, or the `unsafe` `load_from(path)` first to load another path, such as a Nix store one. The crate is empty on other platforms.
 
 The safe wrappers are adapted from alsa-rs under MIT or Apache-2.0. The crate includes the upstream license notices. [Upstream repository](https://github.com/diwic/alsa-rs)
 

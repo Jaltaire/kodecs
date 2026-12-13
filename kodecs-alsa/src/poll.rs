@@ -24,6 +24,8 @@ bitflags! {
 pub trait Descriptors {
 	fn count(&self) -> Result<usize>;
 	fn fill(&self, _: &mut [pollfd]) -> Result<usize>;
+	/// The events ALSA reports, unknown bits included. Hardware plugins also set `POLLRDNORM` and
+	/// `POLLWRNORM`, so test bits with `contains` instead of comparing for equality.
 	fn revents(&self, _: &mut [pollfd]) -> Result<Flags>;
 
 	/// Wrapper around count and fill - returns an array of pollfds
