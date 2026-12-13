@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.4.2](https://github.com/moq-dev/kodecs/compare/kodecs-h264-v0.4.1...kodecs-h264-v0.4.2) - 2026-12-13
+
+### Fixed
+
+- *(kodecs-h264)* let two major versions link into one binary ([#248](https://github.com/moq-dev/kodecs/pull/248))
+
+### Other
+
+- *(kodecs-h264)* 2.6 to 3.3 times faster decoding through vectorized portable kernels ([#202](https://github.com/moq-dev/kodecs/pull/202))
+- Remove Kani proofs and Nightly Kani job ([#246](https://github.com/moq-dev/kodecs/pull/246))
+- Enable clippy::allow_attributes workspace-wide ([#204](https://github.com/moq-dev/kodecs/pull/204))
+
 ## [0.4.1](https://github.com/moq-dev/kodecs/compare/kodecs-h264-v0.4.0...kodecs-h264-v0.4.1) - 2026-12-07
 
 ### Added

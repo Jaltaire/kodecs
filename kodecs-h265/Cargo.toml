@@ -1,6 +1,6 @@
 [package]
 name = "kodecs-h265"
-version = "0.2.7"
+version = "0.2.8"
 description = "H.265 bitstream parsing: NAL units, VPS, SPS with VUI and HRD, PPS, and slice headers"
 authors = ["The ChromiumOS Authors", "Discord", "Luke Curley <kixelated@gmail.com>"]
 # Derived from discord/cros-codecs, whose license this keeps.
@@ -14,7 +14,7 @@ repository.workspace = true
 rust-version.workspace = true
 
 [dependencies]
-kodecs-h264 = { path = "../kodecs-h264", version = "0.4.1" }
+kodecs-h264 = { path = "../kodecs-h264", version = "0.4.2" }
 thiserror = "2"
 
 [lints]

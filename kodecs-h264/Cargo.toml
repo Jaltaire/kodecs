@@ -1,6 +1,6 @@
 [package]
 name = "kodecs-h264"
-version = "0.4.1"
+version = "0.4.2"
 description = "H.264 bitstream parsing and writing (NAL units, SPS with VUI and HRD, PPS, and slice headers), a High profile decoder, and a Constrained Baseline intra encoder"
 authors = ["Luke Curley <kixelated@gmail.com>"]
 readme = "README.md"

@@ -1,6 +1,6 @@
 [package]
 name = "kodecs-nvenc"
-version = "0.4.0"
+version = "0.4.1"
 # Upstream's edition, kept so the vendored bindings stay close to it.
 edition = "2021"
 # Upstream's license: this is a fork of nvidia-video-codec-sdk.

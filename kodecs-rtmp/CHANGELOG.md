@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.3.1](https://github.com/moq-dev/kodecs/compare/kodecs-rtmp-v0.3.0...kodecs-rtmp-v0.3.1) - 2026-12-13
+
+### Fixed
+
+- *(kodecs-rtmp)* tolerate undecodable RTMP data messages ([#236](https://github.com/moq-dev/kodecs/pull/236))
+
 ### Changed
 
 - `ServerSession` raises type-18 data messages on the publishing stream as `DataReceived` with

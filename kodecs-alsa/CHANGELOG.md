@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.2.2](https://github.com/moq-dev/kodecs/compare/kodecs-alsa-v0.2.1...kodecs-alsa-v0.2.2) - 2026-12-13
+
+### Other
+
+- Fix kodecs-alsa error overflow, poll flag truncation, and loader path ([#262](https://github.com/moq-dev/kodecs/pull/262))
+- Enable clippy::allow_attributes workspace-wide ([#204](https://github.com/moq-dev/kodecs/pull/204))
+
 ## [0.2.1](https://github.com/moq-dev/kodecs/compare/kodecs-alsa-v0.2.0...kodecs-alsa-v0.2.1) - 2026-12-07
 
 ### Other
