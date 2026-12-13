@@ -36,101 +36,57 @@ impl Default for ProcColorProperties {
 	}
 }
 
-/// Wrapper over the `VAProcPipelineParameterBuffer` FFI type.
-pub struct ProcPipelineParameterBuffer {
-	c_params: Box<bindings::VAProcPipelineParameterBuffer>,
-
-	// Fields that own the data for the pointers in `c_params`.
-	surface_region: Option<Box<bindings::VARectangle>>,
-	output_region: Option<Box<bindings::VARectangle>>,
-	filters: Option<Vec<bindings::VABufferID>>,
-	forward_references: Option<Vec<bindings::VASurfaceID>>,
-	backward_references: Option<Vec<bindings::VASurfaceID>>,
-	additional_outputs: Option<Vec<bindings::VASurfaceID>>,
-}
+/// Wrapper over the `VAProcPipelineParameterBuffer` FFI type, for a whole-surface blit.
+///
+/// Every pointer in the C struct stays null: no regions (the whole input onto the whole output),
+/// filters, references, or additional outputs. `vaCreateBuffer` copies only the struct, and the
+/// driver follows its pointers later, at `vaRenderPicture`, so anything they named would have to
+/// outlive the buffer.
+pub struct ProcPipelineParameterBuffer(Box<bindings::VAProcPipelineParameterBuffer>);
 
 impl ProcPipelineParameterBuffer {
-	/// Creates the wrapper.
+	/// Creates the wrapper, converting `surface` between the given color standards and properties.
 	pub fn new(
 		surface: bindings::VASurfaceID,
-		surface_region: Option<bindings::VARectangle>,
 		surface_color_standard: u8,
-		output_region: Option<bindings::VARectangle>,
-		output_background_color: u32,
 		output_color_standard: u8,
-		pipeline_flags: u32,
-		filter_flags: u32,
-		filters: Option<Vec<bindings::VABufferID>>,
-		forward_references: Option<Vec<bindings::VASurfaceID>>,
-		backward_references: Option<Vec<bindings::VASurfaceID>>,
-		rotation_state: u32,
-		mirror_state: u32,
-		additional_outputs: Option<Vec<bindings::VASurfaceID>>,
-		input_surface_flag: u32,
-		output_surface_flag: u32,
 		input_color_properties: ProcColorProperties,
 		output_color_properties: ProcColorProperties,
-		processing_mode: u32,
 	) -> Self {
-		let mut slf = Self {
-			// SAFETY: The VA-API structures are C-compatible so zeroing is safe.
-			c_params: Box::new(unsafe { std::mem::zeroed() }),
-			surface_region: surface_region.map(Box::new),
-			output_region: output_region.map(Box::new),
-			filters,
-			forward_references,
-			backward_references,
-			additional_outputs,
-		};
-
-		slf.c_params = Box::new(bindings::VAProcPipelineParameterBuffer {
+		Self(Box::new(bindings::VAProcPipelineParameterBuffer {
 			surface,
-			surface_region: slf
-				.surface_region
-				.as_deref()
-				.map_or(ptr::null_mut(), |r| r as *const _ as *mut _),
+			surface_region: ptr::null(),
 			surface_color_standard: surface_color_standard as _,
-			output_region: slf
-				.output_region
-				.as_deref()
-				.map_or(ptr::null_mut(), |r| r as *const _ as *mut _),
-			output_background_color,
+			output_region: ptr::null(),
+			output_background_color: 0,
 			output_color_standard: output_color_standard as _,
-			pipeline_flags,
-			filter_flags,
-			filters: slf.filters.as_deref().map_or(ptr::null_mut(), |f| f.as_ptr() as *mut _),
-			num_filters: slf.filters.as_ref().map_or(0, |f| f.len() as u32),
-			forward_references: slf
-				.forward_references
-				.as_deref()
-				.map_or(ptr::null_mut(), |r| r.as_ptr() as *mut _),
-			num_forward_references: slf.forward_references.as_ref().map_or(0, |f| f.len() as u32),
-			backward_references: slf
-				.backward_references
-				.as_deref()
-				.map_or(ptr::null_mut(), |r| r.as_ptr() as *mut _),
-			num_backward_references: slf.backward_references.as_ref().map_or(0, |b| b.len() as u32),
-			rotation_state,
+			pipeline_flags: 0,
+			filter_flags: 0,
+			filters: ptr::null_mut(),
+			num_filters: 0,
+			forward_references: ptr::null_mut(),
+			num_forward_references: 0,
+			backward_references: ptr::null_mut(),
+			num_backward_references: 0,
+			rotation_state: 0,
 			blend_state: ptr::null(),
-			mirror_state,
-			additional_outputs: slf
-				.additional_outputs
-				.as_deref()
-				.map_or(ptr::null_mut(), |a| a.as_ptr() as *mut _),
-			num_additional_outputs: slf.additional_outputs.as_ref().map_or(0, |a| a.len() as u32),
-			input_surface_flag,
-			output_surface_flag,
+			mirror_state: 0,
+			additional_outputs: ptr::null_mut(),
+			num_additional_outputs: 0,
+			input_surface_flag: 0,
+			output_surface_flag: 0,
 			input_color_properties: input_color_properties.0,
 			output_color_properties: output_color_properties.0,
-			processing_mode,
+			processing_mode: 0,
 			output_hdr_metadata: ptr::null_mut(),
 			va_reserved: Default::default(),
-		});
-
-		slf
+		}))
 	}
 
 	pub(crate) fn inner_mut(&mut self) -> &mut bindings::VAProcPipelineParameterBuffer {
-		self.c_params.as_mut()
+		&mut self.0
 	}
 }
+
+#[cfg(test)]
+mod test;

@@ -68,7 +68,7 @@ vars=(
     VA_RT_FORMAT_YUV420 VA_RT_FORMAT_YUV420_10 VA_RT_FORMAT_YUV422 VA_SLICE_DATA_FLAG_ALL
     VA_SOURCE_RANGE_FULL VA_SOURCE_RANGE_REDUCED VA_STATUS_ERROR_DECODING_ERROR
     VA_STATUS_ERROR_INVALID_BUFFER
-    VA_STATUS_ERROR_INVALID_IMAGE VA_STATUS_ERROR_OPERATION_FAILED VA_STATUS_SUCCESS
+    VA_STATUS_ERROR_INVALID_IMAGE VA_STATUS_ERROR_INVALID_PARAMETER VA_STATUS_ERROR_OPERATION_FAILED VA_STATUS_SUCCESS
     VA_SURFACE_ATTRIB_MEM_TYPE_DRM_PRIME_2 VA_SURFACE_ATTRIB_MEM_TYPE_USER_PTR
     VA_SURFACE_ATTRIB_MEM_TYPE_V4L2 VA_SURFACE_ATTRIB_MEM_TYPE_VA VA_SURFACE_ATTRIB_SETTABLE
     VA_SURFACE_ATTRIB_USAGE_HINT_DECODER VA_SURFACE_ATTRIB_USAGE_HINT_DISPLAY
@@ -78,10 +78,11 @@ vars=(
 join() { local IFS='|'; echo "$*"; }
 
 # `--dynamic-loading` emits a `Va` struct of function pointers that libloading
-# resolves at runtime, rather than link-time externs, so libva is dlopen'd. A
-# symbol a system libva older than these headers lacks errors only when called,
-# not when the library loads. Freestanding, so the host's C library cannot
-# change the output.
+# resolves at runtime, rather than link-time externs, so libva is dlopen'd.
+# `--dynamic-link-require-all` resolves every symbol at load, so a system libva
+# older than these headers fails to load rather than panicking on the first
+# call to a symbol it lacks. Freestanding, so the host's C library cannot change
+# the output.
 generate() {
     bindgen libva-wrapper.h \
         --rust-target 1.85 \
@@ -94,6 +95,7 @@ generate() {
         --allowlist-type "$(join "${types[@]}")" \
         --allowlist-var "$(join "${vars[@]}")" \
         --dynamic-loading Va \
+        --dynamic-link-require-all \
         --output "$2" \
         -- -I"$libva" -I"$work" -ffreestanding --target="$1"
 }

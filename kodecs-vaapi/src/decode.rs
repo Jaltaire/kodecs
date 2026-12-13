@@ -1137,7 +1137,9 @@ impl Sequence {
 			pool: SurfacePool::new(
 				display,
 				(coded_width, coded_height),
-				UsageHint::USAGE_HINT_DECODER,
+				// Decoded pictures leave as exported DMA-BUFs, which some drivers lay out
+				// differently, or refuse, for a surface not allocated to be exported.
+				UsageHint::USAGE_HINT_DECODER | UsageHint::USAGE_HINT_EXPORT,
 				capacity,
 			),
 			format,
@@ -1332,8 +1334,15 @@ fn copy_plane(
 	if rows == 0 {
 		return Ok(());
 	}
-	let end = offset + pitch * (rows - 1) + width;
-	if pitch < width || src.len() < end {
+	// The driver picks the offset and pitch, so they may be anything: the last row needs only
+	// `width` bytes, and a sum past `usize` holds nothing.
+	let end = (rows - 1)
+		.checked_mul(pitch)
+		.and_then(|start| start.checked_add(offset)?.checked_add(width));
+	if pitch < width
+		|| end.is_none_or(|end| end > src.len())
+		|| rows.checked_mul(width).is_none_or(|len| len > dst.len())
+	{
 		bail!("VA image plane (offset {offset}, pitch {pitch}) does not hold {rows} rows of {width} bytes");
 	}
 
@@ -1863,6 +1872,9 @@ fn next_nalu<'a>(stream: &mut &'a [u8], max_bytes: usize) -> anyhow::Result<Opti
 		}
 	}
 }
+
+#[cfg(test)]
+mod test;
 
 #[cfg(test)]
 mod tests {

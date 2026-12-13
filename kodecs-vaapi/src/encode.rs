@@ -398,7 +398,7 @@ impl Encoder {
 			.map_err(|e| anyhow::anyhow!("create VA context: {e:?}"))?;
 
 		let coded = context
-			.create_enc_coded(coded_size(size))
+			.create_enc_coded(coded_size(size)?)
 			.map_err(|e| anyhow::anyhow!("create coded buffer: {e:?}"))?;
 
 		let input = make_surface(&display, (config.width, config.height))?;
@@ -454,11 +454,11 @@ impl Encoder {
 		let format = self
 			.nv12
 			.ok_or_else(|| anyhow::anyhow!("driver has no NV12 image format"))?;
-		let mut input = self.input.take().expect("input surface present");
-		let result = upload_nv12(format, &mut input, self.config.width, self.config.height, nv12)
-			.and_then(|()| self.encode_surface(&input, keyframe));
-		self.input = Some(input);
-		result
+		let mut lent = self.lend_input();
+		let Lent { encoder, input } = &mut lent;
+		let input = input.as_mut().expect("input surface present");
+		upload_nv12(format, input, encoder.config.width, encoder.config.height, nv12)
+			.and_then(|()| encoder.encode_surface(input, keyframe))
 	}
 
 	/// Encodes one frame held in a DMA-BUF, returning Annex-B like
@@ -513,13 +513,13 @@ impl Encoder {
 			false => Some(buffer.color.unwrap_or(color)),
 		};
 		let source = buffer.import(&self.display, Some(UsageHint::USAGE_HINT_VPP_READ))?;
-		let input = self.input.take().expect("input surface present");
-		let result = self
+		let mut lent = self.lend_input();
+		let Lent { encoder, input } = &mut lent;
+		let input = input.as_ref().expect("input surface present");
+		encoder
 			.processor()
-			.and_then(|processor| processor.blit(&source, &input, input_color, Some(color)))
-			.and_then(|()| self.encode_surface(&input, keyframe));
-		self.input = Some(input);
-		result
+			.and_then(|processor| processor.blit(&source, input, input_color, Some(color)))
+			.and_then(|()| encoder.encode_surface(input, keyframe))
 	}
 
 	/// Changes [`Config::bitrate`], in bits per second, from the next frame on.
@@ -554,6 +554,15 @@ impl Encoder {
 	/// Returns the configuration in effect, including a bitrate changed since opening and the render node picked when none was named.
 	pub fn config(&self) -> &Config {
 		&self.config
+	}
+
+	/// Lends out the input surface for one frame, which comes back when the loan drops, so a
+	/// panic in the frame leaves the encoder whole.
+	fn lend_input(&mut self) -> Lent<'_> {
+		Lent {
+			input: self.input.take(),
+			encoder: self,
+		}
 	}
 
 	/// Returns the video processor, opening it on first use.
@@ -664,9 +673,21 @@ impl Encoder {
 			.map_err(|e| anyhow::anyhow!("create VA buffer: {e:?}"))
 	}
 
-	fn read_coded(&self) -> anyhow::Result<Vec<u8>> {
-		let mapped = MappedCodedBuffer::new(&self.coded).map_err(|e| anyhow::anyhow!("map coded buffer: {e:?}"))?;
+	fn read_coded(&mut self) -> anyhow::Result<Vec<u8>> {
+		let mapped = MappedCodedBuffer::new(&mut self.coded).map_err(|e| anyhow::anyhow!("map coded buffer: {e:?}"))?;
 		concat_coded(mapped.iter().map(|segment| (segment.status, segment.buf)))
+	}
+}
+
+/// An [`Encoder`] with its input surface lent out, put back on drop.
+struct Lent<'a> {
+	encoder: &'a mut Encoder,
+	input: Option<Surface<()>>,
+}
+
+impl Drop for Lent<'_> {
+	fn drop(&mut self) {
+		self.encoder.input = self.input.take();
 	}
 }
 
@@ -867,12 +888,16 @@ fn hrd_size(bitrate: u32, framerate: u32) -> u32 {
 /// that runs out of buffer can return the truncated picture as if whole, as
 /// radeonsi does. A 4K noise keyframe at QP 8 codes to about 15 MB, inside
 /// this 25 MB.
-fn coded_size(size: (u32, u32)) -> usize {
-	let (width, height) = (
-		size.0.next_multiple_of(16) as usize,
-		size.1.next_multiple_of(16) as usize,
-	);
-	3 * width * height + (1 << 16)
+///
+/// # Errors
+///
+/// Fails when the size does not fit a `usize`.
+fn coded_size(size: (u32, u32)) -> anyhow::Result<usize> {
+	let macroblocks = |n: u32| n.checked_next_multiple_of(16).and_then(|n| usize::try_from(n).ok());
+	macroblocks(size.0)
+		.zip(macroblocks(size.1))
+		.and_then(|(width, height)| width.checked_mul(height)?.checked_mul(3)?.checked_add(1 << 16))
+		.ok_or_else(|| anyhow::anyhow!("no coded buffer holds a {}x{} picture", size.0, size.1))
 }
 
 /// Returns whether the VA fourcc `fourcc` is packed RGB, which has no YUV matrix of its own.
@@ -1281,6 +1306,9 @@ fn packed_header(kind: EncPackedHeaderType, data: &[u8], bits: usize) -> [Buffer
 	let payload = BufferType::EncPackedHeaderData(data.to_vec());
 	[param, payload]
 }
+
+#[cfg(test)]
+mod test;
 
 #[cfg(test)]
 mod tests {

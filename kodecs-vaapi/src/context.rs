@@ -10,6 +10,7 @@ use crate::bindings;
 use crate::buffer::Buffer;
 use crate::buffer::BufferType;
 use crate::display::Display;
+use crate::ffi_int;
 use crate::va_check;
 use crate::Config;
 use crate::EncCodedBuffer;
@@ -50,14 +51,14 @@ impl Context {
 		// and ntargets are properly initialized. Note that render_targets==NULL
 		// is valid so long as ntargets==0.
 		va_check(unsafe {
-			bindings::va().vaCreateContext(
+			display.api().vaCreateContext(
 				display.handle(),
 				config.id(),
-				coded_width as i32,
-				coded_height as i32,
+				ffi_int(coded_width)?,
+				ffi_int(coded_height)?,
 				flags,
 				render_targets.as_mut_ptr(),
-				render_targets.len() as i32,
+				ffi_int(render_targets.len())?,
 				&mut context_id,
 			)
 		})?;
@@ -92,7 +93,7 @@ impl Context {
 impl Drop for Context {
 	fn drop(&mut self) {
 		// Safe because `self` represents a valid VAContext.
-		let status = va_check(unsafe { bindings::va().vaDestroyContext(self.display.handle(), self.id) });
+		let status = va_check(unsafe { self.display.api().vaDestroyContext(self.display.handle(), self.id) });
 
 		if let Err(e) = status {
 			error!("vaDestroyContext failed: {e}");

@@ -98,13 +98,7 @@ impl PictureParameterBufferH264 {
 		pic_fields: &H264PicFields,
 		frame_num: u16,
 	) -> Self {
-		let reference_frames = (0..16usize)
-			.map(|i| reference_frames[i].0)
-			.collect::<Vec<_>>()
-			.try_into()
-			// try_into is guaranteed to work because the iterator and target array have the same
-			// size.
-			.unwrap();
+		let reference_frames = reference_frames.map(|picture| picture.0);
 
 		let seq_fields = seq_fields.0;
 		let pic_fields = pic_fields.0;
@@ -493,13 +487,7 @@ impl EncPictureParameterBufferH264 {
 		second_chroma_qp_index_offset: i8,
 		pic_fields: &H264EncPicFields,
 	) -> Self {
-		let reference_frames = (0..16usize)
-			.map(|i| reference_frames[i].0)
-			.collect::<Vec<_>>()
-			.try_into()
-			// try_into is guaranteed to work because the iterator and target array have the same
-			// size.
-			.unwrap();
+		let reference_frames = reference_frames.map(|picture| picture.0);
 
 		let pic_fields = pic_fields.0;
 

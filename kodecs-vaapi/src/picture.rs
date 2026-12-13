@@ -6,9 +6,9 @@ use std::borrow::Borrow;
 use std::marker::PhantomData;
 use std::rc::Rc;
 
-use crate::bindings;
 use crate::buffer::Buffer;
 use crate::context::Context;
+use crate::ffi_int;
 use crate::surface::Surface;
 use crate::va_check;
 use crate::SurfaceMemoryDescriptor;
@@ -122,7 +122,7 @@ impl<T> Picture<PictureNew, T> {
 		// Safe because `self.inner.context` represents a valid VAContext and
 		// `self.inner.surface` represents a valid VASurface.
 		let res = va_check(unsafe {
-			bindings::va().vaBeginPicture(
+			self.inner.context.display().api().vaBeginPicture(
 				self.inner.context.display().handle(),
 				self.inner.context.id(),
 				self.surface().id(),
@@ -144,11 +144,11 @@ impl<T> Picture<PictureBegin, T> {
 		// passed to the C function, so it is impossible to write past the end of the vector's
 		// storage by mistake.
 		va_check(unsafe {
-			bindings::va().vaRenderPicture(
+			self.inner.context.display().api().vaRenderPicture(
 				self.inner.context.display().handle(),
 				self.inner.context.id(),
 				Buffer::as_id_vec(&self.inner.buffers).as_mut_ptr(),
-				self.inner.buffers.len() as i32,
+				ffi_int(self.inner.buffers.len())?,
 			)
 		})
 		.map(|()| Picture {
@@ -162,11 +162,17 @@ impl<T> Picture<PictureRender, T> {
 	/// Wrapper around `vaEndPicture`.
 	pub fn end(self) -> Result<Picture<PictureEnd, T>, VaError> {
 		// Safe because `self.inner.context` represents a valid `VAContext`.
-		va_check(unsafe { bindings::va().vaEndPicture(self.inner.context.display().handle(), self.inner.context.id()) })
-			.map(|()| Picture {
-				inner: self.inner,
-				phantom: PhantomData,
-			})
+		va_check(unsafe {
+			self.inner
+				.context
+				.display()
+				.api()
+				.vaEndPicture(self.inner.context.display().handle(), self.inner.context.id())
+		})
+		.map(|()| Picture {
+			inner: self.inner,
+			phantom: PhantomData,
+		})
 	}
 }
 

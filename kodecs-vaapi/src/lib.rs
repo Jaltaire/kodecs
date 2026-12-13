@@ -18,6 +18,7 @@
 )]
 #![cfg(target_os = "linux")]
 
+mod api;
 mod bindings;
 mod buffer;
 mod config;
@@ -45,6 +46,10 @@ pub mod dmabuf;
 pub mod vpp;
 
 #[cfg(test)]
+mod mock;
+#[cfg(test)]
+mod test;
+#[cfg(test)]
 mod testing;
 
 // The vendored modules name each other's items through these crate-root globs,
@@ -58,8 +63,8 @@ use picture::*;
 use surface::*;
 
 pub use bindings::{
-	VAEntrypoint, VAImage, VAImageFormat, VAProfile, VA_FOURCC_BGRA, VA_FOURCC_BGRX, VA_FOURCC_I420, VA_FOURCC_NV12,
-	VA_FOURCC_RGBA, VA_FOURCC_RGBX, VA_RT_FORMAT_RGB32, VA_RT_FORMAT_YUV420,
+	LoadError, VAEntrypoint, VAImage, VAImageFormat, VAProfile, VA_FOURCC_BGRA, VA_FOURCC_BGRX, VA_FOURCC_I420,
+	VA_FOURCC_NV12, VA_FOURCC_RGBA, VA_FOURCC_RGBX, VA_RT_FORMAT_RGB32, VA_RT_FORMAT_YUV420,
 };
 pub use codec::Codec;
 pub use color::{Color, Matrix};
@@ -91,14 +96,20 @@ impl VaError {
 
 impl std::fmt::Display for VaError {
 	fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-		use std::ffi::CStr;
+		// An error from a driver means libva loaded; one made up without it has only its code.
+		f.write_str(&describe(self.0.get(), bindings::loaded()))
+	}
+}
 
-		// Safe because `vaErrorStr` will return a pointer to a statically allocated, null
-		// terminated C string. The pointer is guaranteed to never be null.
-		let err_str = unsafe { CStr::from_ptr(bindings::va().vaErrorStr(self.0.get())) }
-			.to_str()
-			.unwrap();
-		f.write_str(err_str)
+/// Describes `status` with `vaErrorStr` from `va`, or by its code without libva.
+fn describe(status: VAStatus, va: Option<&bindings::Va>) -> std::borrow::Cow<'static, str> {
+	// Safe because `vaErrorStr` returns a statically allocated, NUL-terminated string for any
+	// status, an unknown one included.
+	let text = va.map_or(std::ptr::null(), |va| unsafe { va.vaErrorStr(status) });
+	match text.is_null() {
+		true => format!("VA-API status {status:#x}").into(),
+		// Safe because the string is non-null, NUL-terminated, and never freed.
+		false => unsafe { std::ffi::CStr::from_ptr(text) }.to_string_lossy(),
 	}
 }
 
@@ -111,6 +122,13 @@ impl std::error::Error for VaError {}
 fn va_check(code: VAStatus) -> Result<(), VaError> {
 	match code as u32 {
 		bindings::VA_STATUS_SUCCESS => Ok(()),
+		// Safe because every status but `VA_STATUS_SUCCESS`, which is zero, is nonzero.
 		_ => Err(VaError(unsafe { NonZeroI32::new_unchecked(code) })),
 	}
+}
+
+/// Converts `value` to the integer type a libva parameter takes, failing as an invalid
+/// parameter when it does not fit rather than passing libva a wrapped one.
+fn ffi_int<T: TryFrom<U>, U>(value: U) -> Result<T, VaError> {
+	T::try_from(value).map_err(|_| VaError::status(bindings::VA_STATUS_ERROR_INVALID_PARAMETER))
 }

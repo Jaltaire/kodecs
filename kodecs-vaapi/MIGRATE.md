@@ -1,5 +1,15 @@
 # Migrating kodecs-vaapi
 
+## kodecs-vaapi 0.4 -> 0.5
+
+`OpenDrmDisplayError::LibvaUnavailable` holds a `kodecs_vaapi::LoadError`
+instead of a `&'static str`. Format it with `Display` as before; it names the
+library or symbol that failed to load.
+
+`Surface` no longer implements `AsMut<D>`. Read the descriptor through
+`AsRef`; a surface's descriptor cannot change while the surface lives, so build
+a new surface to import different memory.
+
 ## kodecs-vaapi 0.3 -> 0.4
 
 `encode::Config` is a plain struct again, without `Config::new`. Name every

@@ -124,13 +124,7 @@ impl PictureParameterBufferHEVC {
 		num_extra_slice_header_bits: u8,
 		st_rps_bits: u32,
 	) -> Self {
-		let reference_frames = (0..15usize)
-			.map(|i| reference_frames[i].0)
-			.collect::<Vec<_>>()
-			.try_into()
-			// try_into is guaranteed to work because the iterator and target array have the same
-			// size.
-			.unwrap();
+		let reference_frames = reference_frames.map(|picture| picture.0);
 
 		let pic_fields = pic_fields.0;
 		let slice_parsing_fields = slice_parsing_fields.0;
@@ -505,13 +499,7 @@ impl EncPictureParameterBufferHEVC {
 		scc_fields: &HevcEncPicSccFields,
 	) -> Self {
 		let decoded_curr_pic = decoded_curr_pic.0;
-		let reference_frames = (0..15usize)
-			.map(|i| reference_frames[i].0)
-			.collect::<Vec<_>>()
-			.try_into()
-			// try_into is guaranteed to work because the iterator and target array have the same
-			// size.
-			.unwrap();
+		let reference_frames = reference_frames.map(|picture| picture.0);
 
 		let pic_fields = pic_fields.0;
 		let scc_fields = scc_fields.0;
@@ -603,21 +591,9 @@ impl EncSliceParameterBufferHEVC {
 		pred_weight_table_bit_offset: u32,
 		pred_weight_table_bit_length: u32,
 	) -> Self {
-		let ref_pic_list0 = (0..15usize)
-			.map(|i| ref_pic_list0[i].0)
-			.collect::<Vec<_>>()
-			.try_into()
-			// try_into is guaranteed to work because the iterator and target array have the same
-			// size.
-			.unwrap();
+		let ref_pic_list0 = ref_pic_list0.map(|picture| picture.0);
 
-		let ref_pic_list1 = (0..15usize)
-			.map(|i| ref_pic_list1[i].0)
-			.collect::<Vec<_>>()
-			.try_into()
-			// try_into is guaranteed to work because the iterator and target array have the same
-			// size.
-			.unwrap();
+		let ref_pic_list1 = ref_pic_list1.map(|picture| picture.0);
 
 		let slice_fields = slice_fields.0;
 

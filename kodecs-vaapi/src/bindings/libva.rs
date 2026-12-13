@@ -171,6 +171,7 @@ pub const VA_STATUS_SUCCESS: u32 = 0;
 pub const VA_STATUS_ERROR_OPERATION_FAILED: u32 = 1;
 pub const VA_STATUS_ERROR_INVALID_BUFFER: u32 = 7;
 pub const VA_STATUS_ERROR_INVALID_IMAGE: u32 = 8;
+pub const VA_STATUS_ERROR_INVALID_PARAMETER: u32 = 18;
 pub const VA_STATUS_ERROR_DECODING_ERROR: u32 = 23;
 #[doc = "< YUV 4:2:0 8-bit."]
 pub const VA_RT_FORMAT_YUV420: u32 = 1;
@@ -10043,207 +10044,143 @@ pub struct _VADRMPRIMESurfaceDescriptor__bindgen_ty_2 {
 pub type VADRMPRIMESurfaceDescriptor = _VADRMPRIMESurfaceDescriptor;
 pub struct Va {
 	__library: ::libloading::Library,
-	pub vaErrorStr:
-		Result<unsafe extern "C" fn(error_status: VAStatus) -> *const ::std::os::raw::c_char, ::libloading::Error>,
-	pub vaInitialize: Result<
-		unsafe extern "C" fn(
-			dpy: VADisplay,
-			major_version: *mut ::std::os::raw::c_int,
-			minor_version: *mut ::std::os::raw::c_int,
-		) -> VAStatus,
-		::libloading::Error,
-	>,
-	pub vaTerminate: Result<unsafe extern "C" fn(dpy: VADisplay) -> VAStatus, ::libloading::Error>,
-	pub vaQueryVendorString:
-		Result<unsafe extern "C" fn(dpy: VADisplay) -> *const ::std::os::raw::c_char, ::libloading::Error>,
-	pub vaMaxNumProfiles: Result<unsafe extern "C" fn(dpy: VADisplay) -> ::std::os::raw::c_int, ::libloading::Error>,
-	pub vaMaxNumEntrypoints: Result<unsafe extern "C" fn(dpy: VADisplay) -> ::std::os::raw::c_int, ::libloading::Error>,
-	pub vaQueryConfigProfiles: Result<
-		unsafe extern "C" fn(
-			dpy: VADisplay,
-			profile_list: *mut VAProfile::Type,
-			num_profiles: *mut ::std::os::raw::c_int,
-		) -> VAStatus,
-		::libloading::Error,
-	>,
-	pub vaQueryConfigEntrypoints: Result<
-		unsafe extern "C" fn(
-			dpy: VADisplay,
-			profile: VAProfile::Type,
-			entrypoint_list: *mut VAEntrypoint::Type,
-			num_entrypoints: *mut ::std::os::raw::c_int,
-		) -> VAStatus,
-		::libloading::Error,
-	>,
-	pub vaGetConfigAttributes: Result<
-		unsafe extern "C" fn(
-			dpy: VADisplay,
-			profile: VAProfile::Type,
-			entrypoint: VAEntrypoint::Type,
-			attrib_list: *mut VAConfigAttrib,
-			num_attribs: ::std::os::raw::c_int,
-		) -> VAStatus,
-		::libloading::Error,
-	>,
-	pub vaCreateConfig: Result<
-		unsafe extern "C" fn(
-			dpy: VADisplay,
-			profile: VAProfile::Type,
-			entrypoint: VAEntrypoint::Type,
-			attrib_list: *mut VAConfigAttrib,
-			num_attribs: ::std::os::raw::c_int,
-			config_id: *mut VAConfigID,
-		) -> VAStatus,
-		::libloading::Error,
-	>,
-	pub vaDestroyConfig:
-		Result<unsafe extern "C" fn(dpy: VADisplay, config_id: VAConfigID) -> VAStatus, ::libloading::Error>,
-	pub vaQuerySurfaceAttributes: Result<
-		unsafe extern "C" fn(
-			dpy: VADisplay,
-			config: VAConfigID,
-			attrib_list: *mut VASurfaceAttrib,
-			num_attribs: *mut ::std::os::raw::c_uint,
-		) -> VAStatus,
-		::libloading::Error,
-	>,
-	pub vaCreateSurfaces: Result<
-		unsafe extern "C" fn(
-			dpy: VADisplay,
-			format: ::std::os::raw::c_uint,
-			width: ::std::os::raw::c_uint,
-			height: ::std::os::raw::c_uint,
-			surfaces: *mut VASurfaceID,
-			num_surfaces: ::std::os::raw::c_uint,
-			attrib_list: *mut VASurfaceAttrib,
-			num_attribs: ::std::os::raw::c_uint,
-		) -> VAStatus,
-		::libloading::Error,
-	>,
-	pub vaDestroySurfaces: Result<
-		unsafe extern "C" fn(
-			dpy: VADisplay,
-			surfaces: *mut VASurfaceID,
-			num_surfaces: ::std::os::raw::c_int,
-		) -> VAStatus,
-		::libloading::Error,
-	>,
-	pub vaCreateContext: Result<
-		unsafe extern "C" fn(
-			dpy: VADisplay,
-			config_id: VAConfigID,
-			picture_width: ::std::os::raw::c_int,
-			picture_height: ::std::os::raw::c_int,
-			flag: ::std::os::raw::c_int,
-			render_targets: *mut VASurfaceID,
-			num_render_targets: ::std::os::raw::c_int,
-			context: *mut VAContextID,
-		) -> VAStatus,
-		::libloading::Error,
-	>,
-	pub vaDestroyContext:
-		Result<unsafe extern "C" fn(dpy: VADisplay, context: VAContextID) -> VAStatus, ::libloading::Error>,
-	pub vaCreateBuffer: Result<
-		unsafe extern "C" fn(
-			dpy: VADisplay,
-			context: VAContextID,
-			type_: VABufferType::Type,
-			size: ::std::os::raw::c_uint,
-			num_elements: ::std::os::raw::c_uint,
-			data: *mut ::std::os::raw::c_void,
-			buf_id: *mut VABufferID,
-		) -> VAStatus,
-		::libloading::Error,
-	>,
-	pub vaMapBuffer: Result<
+	pub vaErrorStr: unsafe extern "C" fn(error_status: VAStatus) -> *const ::std::os::raw::c_char,
+	pub vaInitialize: unsafe extern "C" fn(
+		dpy: VADisplay,
+		major_version: *mut ::std::os::raw::c_int,
+		minor_version: *mut ::std::os::raw::c_int,
+	) -> VAStatus,
+	pub vaTerminate: unsafe extern "C" fn(dpy: VADisplay) -> VAStatus,
+	pub vaQueryVendorString: unsafe extern "C" fn(dpy: VADisplay) -> *const ::std::os::raw::c_char,
+	pub vaMaxNumProfiles: unsafe extern "C" fn(dpy: VADisplay) -> ::std::os::raw::c_int,
+	pub vaMaxNumEntrypoints: unsafe extern "C" fn(dpy: VADisplay) -> ::std::os::raw::c_int,
+	pub vaQueryConfigProfiles: unsafe extern "C" fn(
+		dpy: VADisplay,
+		profile_list: *mut VAProfile::Type,
+		num_profiles: *mut ::std::os::raw::c_int,
+	) -> VAStatus,
+	pub vaQueryConfigEntrypoints: unsafe extern "C" fn(
+		dpy: VADisplay,
+		profile: VAProfile::Type,
+		entrypoint_list: *mut VAEntrypoint::Type,
+		num_entrypoints: *mut ::std::os::raw::c_int,
+	) -> VAStatus,
+	pub vaGetConfigAttributes: unsafe extern "C" fn(
+		dpy: VADisplay,
+		profile: VAProfile::Type,
+		entrypoint: VAEntrypoint::Type,
+		attrib_list: *mut VAConfigAttrib,
+		num_attribs: ::std::os::raw::c_int,
+	) -> VAStatus,
+	pub vaCreateConfig: unsafe extern "C" fn(
+		dpy: VADisplay,
+		profile: VAProfile::Type,
+		entrypoint: VAEntrypoint::Type,
+		attrib_list: *mut VAConfigAttrib,
+		num_attribs: ::std::os::raw::c_int,
+		config_id: *mut VAConfigID,
+	) -> VAStatus,
+	pub vaDestroyConfig: unsafe extern "C" fn(dpy: VADisplay, config_id: VAConfigID) -> VAStatus,
+	pub vaQuerySurfaceAttributes: unsafe extern "C" fn(
+		dpy: VADisplay,
+		config: VAConfigID,
+		attrib_list: *mut VASurfaceAttrib,
+		num_attribs: *mut ::std::os::raw::c_uint,
+	) -> VAStatus,
+	pub vaCreateSurfaces: unsafe extern "C" fn(
+		dpy: VADisplay,
+		format: ::std::os::raw::c_uint,
+		width: ::std::os::raw::c_uint,
+		height: ::std::os::raw::c_uint,
+		surfaces: *mut VASurfaceID,
+		num_surfaces: ::std::os::raw::c_uint,
+		attrib_list: *mut VASurfaceAttrib,
+		num_attribs: ::std::os::raw::c_uint,
+	) -> VAStatus,
+	pub vaDestroySurfaces: unsafe extern "C" fn(
+		dpy: VADisplay,
+		surfaces: *mut VASurfaceID,
+		num_surfaces: ::std::os::raw::c_int,
+	) -> VAStatus,
+	pub vaCreateContext: unsafe extern "C" fn(
+		dpy: VADisplay,
+		config_id: VAConfigID,
+		picture_width: ::std::os::raw::c_int,
+		picture_height: ::std::os::raw::c_int,
+		flag: ::std::os::raw::c_int,
+		render_targets: *mut VASurfaceID,
+		num_render_targets: ::std::os::raw::c_int,
+		context: *mut VAContextID,
+	) -> VAStatus,
+	pub vaDestroyContext: unsafe extern "C" fn(dpy: VADisplay, context: VAContextID) -> VAStatus,
+	pub vaCreateBuffer: unsafe extern "C" fn(
+		dpy: VADisplay,
+		context: VAContextID,
+		type_: VABufferType::Type,
+		size: ::std::os::raw::c_uint,
+		num_elements: ::std::os::raw::c_uint,
+		data: *mut ::std::os::raw::c_void,
+		buf_id: *mut VABufferID,
+	) -> VAStatus,
+	pub vaMapBuffer:
 		unsafe extern "C" fn(dpy: VADisplay, buf_id: VABufferID, pbuf: *mut *mut ::std::os::raw::c_void) -> VAStatus,
-		::libloading::Error,
-	>,
-	pub vaUnmapBuffer:
-		Result<unsafe extern "C" fn(dpy: VADisplay, buf_id: VABufferID) -> VAStatus, ::libloading::Error>,
-	pub vaDestroyBuffer:
-		Result<unsafe extern "C" fn(dpy: VADisplay, buffer_id: VABufferID) -> VAStatus, ::libloading::Error>,
-	pub vaExportSurfaceHandle: Result<
-		unsafe extern "C" fn(
-			dpy: VADisplay,
-			surface_id: VASurfaceID,
-			mem_type: u32,
-			flags: u32,
-			descriptor: *mut ::std::os::raw::c_void,
-		) -> VAStatus,
-		::libloading::Error,
-	>,
-	pub vaBeginPicture: Result<
+	pub vaUnmapBuffer: unsafe extern "C" fn(dpy: VADisplay, buf_id: VABufferID) -> VAStatus,
+	pub vaDestroyBuffer: unsafe extern "C" fn(dpy: VADisplay, buffer_id: VABufferID) -> VAStatus,
+	pub vaExportSurfaceHandle: unsafe extern "C" fn(
+		dpy: VADisplay,
+		surface_id: VASurfaceID,
+		mem_type: u32,
+		flags: u32,
+		descriptor: *mut ::std::os::raw::c_void,
+	) -> VAStatus,
+	pub vaBeginPicture:
 		unsafe extern "C" fn(dpy: VADisplay, context: VAContextID, render_target: VASurfaceID) -> VAStatus,
-		::libloading::Error,
-	>,
-	pub vaRenderPicture: Result<
-		unsafe extern "C" fn(
-			dpy: VADisplay,
-			context: VAContextID,
-			buffers: *mut VABufferID,
-			num_buffers: ::std::os::raw::c_int,
-		) -> VAStatus,
-		::libloading::Error,
-	>,
-	pub vaEndPicture:
-		Result<unsafe extern "C" fn(dpy: VADisplay, context: VAContextID) -> VAStatus, ::libloading::Error>,
-	pub vaSyncSurface:
-		Result<unsafe extern "C" fn(dpy: VADisplay, render_target: VASurfaceID) -> VAStatus, ::libloading::Error>,
-	pub vaMaxNumImageFormats:
-		Result<unsafe extern "C" fn(dpy: VADisplay) -> ::std::os::raw::c_int, ::libloading::Error>,
-	pub vaQueryImageFormats: Result<
-		unsafe extern "C" fn(
-			dpy: VADisplay,
-			format_list: *mut VAImageFormat,
-			num_formats: *mut ::std::os::raw::c_int,
-		) -> VAStatus,
-		::libloading::Error,
-	>,
-	pub vaCreateImage: Result<
-		unsafe extern "C" fn(
-			dpy: VADisplay,
-			format: *mut VAImageFormat,
-			width: ::std::os::raw::c_int,
-			height: ::std::os::raw::c_int,
-			image: *mut VAImage,
-		) -> VAStatus,
-		::libloading::Error,
-	>,
-	pub vaDestroyImage: Result<unsafe extern "C" fn(dpy: VADisplay, image: VAImageID) -> VAStatus, ::libloading::Error>,
-	pub vaGetImage: Result<
-		unsafe extern "C" fn(
-			dpy: VADisplay,
-			surface: VASurfaceID,
-			x: ::std::os::raw::c_int,
-			y: ::std::os::raw::c_int,
-			width: ::std::os::raw::c_uint,
-			height: ::std::os::raw::c_uint,
-			image: VAImageID,
-		) -> VAStatus,
-		::libloading::Error,
-	>,
-	pub vaPutImage: Result<
-		unsafe extern "C" fn(
-			dpy: VADisplay,
-			surface: VASurfaceID,
-			image: VAImageID,
-			src_x: ::std::os::raw::c_int,
-			src_y: ::std::os::raw::c_int,
-			src_width: ::std::os::raw::c_uint,
-			src_height: ::std::os::raw::c_uint,
-			dest_x: ::std::os::raw::c_int,
-			dest_y: ::std::os::raw::c_int,
-			dest_width: ::std::os::raw::c_uint,
-			dest_height: ::std::os::raw::c_uint,
-		) -> VAStatus,
-		::libloading::Error,
-	>,
-	pub vaDeriveImage: Result<
-		unsafe extern "C" fn(dpy: VADisplay, surface: VASurfaceID, image: *mut VAImage) -> VAStatus,
-		::libloading::Error,
-	>,
-	pub vaGetDisplayDRM: Result<unsafe extern "C" fn(fd: ::std::os::raw::c_int) -> VADisplay, ::libloading::Error>,
+	pub vaRenderPicture: unsafe extern "C" fn(
+		dpy: VADisplay,
+		context: VAContextID,
+		buffers: *mut VABufferID,
+		num_buffers: ::std::os::raw::c_int,
+	) -> VAStatus,
+	pub vaEndPicture: unsafe extern "C" fn(dpy: VADisplay, context: VAContextID) -> VAStatus,
+	pub vaSyncSurface: unsafe extern "C" fn(dpy: VADisplay, render_target: VASurfaceID) -> VAStatus,
+	pub vaMaxNumImageFormats: unsafe extern "C" fn(dpy: VADisplay) -> ::std::os::raw::c_int,
+	pub vaQueryImageFormats: unsafe extern "C" fn(
+		dpy: VADisplay,
+		format_list: *mut VAImageFormat,
+		num_formats: *mut ::std::os::raw::c_int,
+	) -> VAStatus,
+	pub vaCreateImage: unsafe extern "C" fn(
+		dpy: VADisplay,
+		format: *mut VAImageFormat,
+		width: ::std::os::raw::c_int,
+		height: ::std::os::raw::c_int,
+		image: *mut VAImage,
+	) -> VAStatus,
+	pub vaDestroyImage: unsafe extern "C" fn(dpy: VADisplay, image: VAImageID) -> VAStatus,
+	pub vaGetImage: unsafe extern "C" fn(
+		dpy: VADisplay,
+		surface: VASurfaceID,
+		x: ::std::os::raw::c_int,
+		y: ::std::os::raw::c_int,
+		width: ::std::os::raw::c_uint,
+		height: ::std::os::raw::c_uint,
+		image: VAImageID,
+	) -> VAStatus,
+	pub vaPutImage: unsafe extern "C" fn(
+		dpy: VADisplay,
+		surface: VASurfaceID,
+		image: VAImageID,
+		src_x: ::std::os::raw::c_int,
+		src_y: ::std::os::raw::c_int,
+		src_width: ::std::os::raw::c_uint,
+		src_height: ::std::os::raw::c_uint,
+		dest_x: ::std::os::raw::c_int,
+		dest_y: ::std::os::raw::c_int,
+		dest_width: ::std::os::raw::c_uint,
+		dest_height: ::std::os::raw::c_uint,
+	) -> VAStatus,
+	pub vaDeriveImage: unsafe extern "C" fn(dpy: VADisplay, surface: VASurfaceID, image: *mut VAImage) -> VAStatus,
+	pub vaGetDisplayDRM: unsafe extern "C" fn(fd: ::std::os::raw::c_int) -> VADisplay,
 }
 impl Va {
 	pub unsafe fn new<P>(path: P) -> Result<Self, ::libloading::Error>
@@ -10258,39 +10195,39 @@ impl Va {
 		L: Into<::libloading::Library>,
 	{
 		let __library = library.into();
-		let vaErrorStr = __library.get(b"vaErrorStr\0").map(|sym| *sym);
-		let vaInitialize = __library.get(b"vaInitialize\0").map(|sym| *sym);
-		let vaTerminate = __library.get(b"vaTerminate\0").map(|sym| *sym);
-		let vaQueryVendorString = __library.get(b"vaQueryVendorString\0").map(|sym| *sym);
-		let vaMaxNumProfiles = __library.get(b"vaMaxNumProfiles\0").map(|sym| *sym);
-		let vaMaxNumEntrypoints = __library.get(b"vaMaxNumEntrypoints\0").map(|sym| *sym);
-		let vaQueryConfigProfiles = __library.get(b"vaQueryConfigProfiles\0").map(|sym| *sym);
-		let vaQueryConfigEntrypoints = __library.get(b"vaQueryConfigEntrypoints\0").map(|sym| *sym);
-		let vaGetConfigAttributes = __library.get(b"vaGetConfigAttributes\0").map(|sym| *sym);
-		let vaCreateConfig = __library.get(b"vaCreateConfig\0").map(|sym| *sym);
-		let vaDestroyConfig = __library.get(b"vaDestroyConfig\0").map(|sym| *sym);
-		let vaQuerySurfaceAttributes = __library.get(b"vaQuerySurfaceAttributes\0").map(|sym| *sym);
-		let vaCreateSurfaces = __library.get(b"vaCreateSurfaces\0").map(|sym| *sym);
-		let vaDestroySurfaces = __library.get(b"vaDestroySurfaces\0").map(|sym| *sym);
-		let vaCreateContext = __library.get(b"vaCreateContext\0").map(|sym| *sym);
-		let vaDestroyContext = __library.get(b"vaDestroyContext\0").map(|sym| *sym);
-		let vaCreateBuffer = __library.get(b"vaCreateBuffer\0").map(|sym| *sym);
-		let vaMapBuffer = __library.get(b"vaMapBuffer\0").map(|sym| *sym);
-		let vaUnmapBuffer = __library.get(b"vaUnmapBuffer\0").map(|sym| *sym);
-		let vaDestroyBuffer = __library.get(b"vaDestroyBuffer\0").map(|sym| *sym);
-		let vaExportSurfaceHandle = __library.get(b"vaExportSurfaceHandle\0").map(|sym| *sym);
-		let vaBeginPicture = __library.get(b"vaBeginPicture\0").map(|sym| *sym);
-		let vaRenderPicture = __library.get(b"vaRenderPicture\0").map(|sym| *sym);
-		let vaEndPicture = __library.get(b"vaEndPicture\0").map(|sym| *sym);
-		let vaSyncSurface = __library.get(b"vaSyncSurface\0").map(|sym| *sym);
-		let vaMaxNumImageFormats = __library.get(b"vaMaxNumImageFormats\0").map(|sym| *sym);
-		let vaQueryImageFormats = __library.get(b"vaQueryImageFormats\0").map(|sym| *sym);
-		let vaCreateImage = __library.get(b"vaCreateImage\0").map(|sym| *sym);
-		let vaDestroyImage = __library.get(b"vaDestroyImage\0").map(|sym| *sym);
-		let vaGetImage = __library.get(b"vaGetImage\0").map(|sym| *sym);
-		let vaPutImage = __library.get(b"vaPutImage\0").map(|sym| *sym);
-		let vaDeriveImage = __library.get(b"vaDeriveImage\0").map(|sym| *sym);
-		let vaGetDisplayDRM = __library.get(b"vaGetDisplayDRM\0").map(|sym| *sym);
+		let vaErrorStr = __library.get(b"vaErrorStr\0").map(|sym| *sym)?;
+		let vaInitialize = __library.get(b"vaInitialize\0").map(|sym| *sym)?;
+		let vaTerminate = __library.get(b"vaTerminate\0").map(|sym| *sym)?;
+		let vaQueryVendorString = __library.get(b"vaQueryVendorString\0").map(|sym| *sym)?;
+		let vaMaxNumProfiles = __library.get(b"vaMaxNumProfiles\0").map(|sym| *sym)?;
+		let vaMaxNumEntrypoints = __library.get(b"vaMaxNumEntrypoints\0").map(|sym| *sym)?;
+		let vaQueryConfigProfiles = __library.get(b"vaQueryConfigProfiles\0").map(|sym| *sym)?;
+		let vaQueryConfigEntrypoints = __library.get(b"vaQueryConfigEntrypoints\0").map(|sym| *sym)?;
+		let vaGetConfigAttributes = __library.get(b"vaGetConfigAttributes\0").map(|sym| *sym)?;
+		let vaCreateConfig = __library.get(b"vaCreateConfig\0").map(|sym| *sym)?;
+		let vaDestroyConfig = __library.get(b"vaDestroyConfig\0").map(|sym| *sym)?;
+		let vaQuerySurfaceAttributes = __library.get(b"vaQuerySurfaceAttributes\0").map(|sym| *sym)?;
+		let vaCreateSurfaces = __library.get(b"vaCreateSurfaces\0").map(|sym| *sym)?;
+		let vaDestroySurfaces = __library.get(b"vaDestroySurfaces\0").map(|sym| *sym)?;
+		let vaCreateContext = __library.get(b"vaCreateContext\0").map(|sym| *sym)?;
+		let vaDestroyContext = __library.get(b"vaDestroyContext\0").map(|sym| *sym)?;
+		let vaCreateBuffer = __library.get(b"vaCreateBuffer\0").map(|sym| *sym)?;
+		let vaMapBuffer = __library.get(b"vaMapBuffer\0").map(|sym| *sym)?;
+		let vaUnmapBuffer = __library.get(b"vaUnmapBuffer\0").map(|sym| *sym)?;
+		let vaDestroyBuffer = __library.get(b"vaDestroyBuffer\0").map(|sym| *sym)?;
+		let vaExportSurfaceHandle = __library.get(b"vaExportSurfaceHandle\0").map(|sym| *sym)?;
+		let vaBeginPicture = __library.get(b"vaBeginPicture\0").map(|sym| *sym)?;
+		let vaRenderPicture = __library.get(b"vaRenderPicture\0").map(|sym| *sym)?;
+		let vaEndPicture = __library.get(b"vaEndPicture\0").map(|sym| *sym)?;
+		let vaSyncSurface = __library.get(b"vaSyncSurface\0").map(|sym| *sym)?;
+		let vaMaxNumImageFormats = __library.get(b"vaMaxNumImageFormats\0").map(|sym| *sym)?;
+		let vaQueryImageFormats = __library.get(b"vaQueryImageFormats\0").map(|sym| *sym)?;
+		let vaCreateImage = __library.get(b"vaCreateImage\0").map(|sym| *sym)?;
+		let vaDestroyImage = __library.get(b"vaDestroyImage\0").map(|sym| *sym)?;
+		let vaGetImage = __library.get(b"vaGetImage\0").map(|sym| *sym)?;
+		let vaPutImage = __library.get(b"vaPutImage\0").map(|sym| *sym)?;
+		let vaDeriveImage = __library.get(b"vaDeriveImage\0").map(|sym| *sym)?;
+		let vaGetDisplayDRM = __library.get(b"vaGetDisplayDRM\0").map(|sym| *sym)?;
 		Ok(Va {
 			__library,
 			vaErrorStr,
@@ -10330,7 +10267,7 @@ impl Va {
 	}
 	#[doc = " Returns a short english description of error_status"]
 	pub unsafe fn vaErrorStr(&self, error_status: VAStatus) -> *const ::std::os::raw::c_char {
-		(self.vaErrorStr.as_ref().expect("Expected function, got error."))(error_status)
+		(self.vaErrorStr)(error_status)
 	}
 	#[doc = " Initialize the library"]
 	pub unsafe fn vaInitialize(
@@ -10339,29 +10276,23 @@ impl Va {
 		major_version: *mut ::std::os::raw::c_int,
 		minor_version: *mut ::std::os::raw::c_int,
 	) -> VAStatus {
-		(self.vaInitialize.as_ref().expect("Expected function, got error."))(dpy, major_version, minor_version)
+		(self.vaInitialize)(dpy, major_version, minor_version)
 	}
 	#[doc = " After this call, all library internal resources will be cleaned up"]
 	pub unsafe fn vaTerminate(&self, dpy: VADisplay) -> VAStatus {
-		(self.vaTerminate.as_ref().expect("Expected function, got error."))(dpy)
+		(self.vaTerminate)(dpy)
 	}
 	#[doc = " vaQueryVendorString returns a pointer to a zero-terminated string\n describing some aspects of the VA implemenation on a specific\n hardware accelerator. The format of the returned string is vendor\n specific and at the discretion of the implementer.\n e.g. for the Intel GMA500 implementation, an example would be:\n \"Intel GMA500 - 2.0.0.32L.0005\""]
 	pub unsafe fn vaQueryVendorString(&self, dpy: VADisplay) -> *const ::std::os::raw::c_char {
-		(self
-			.vaQueryVendorString
-			.as_ref()
-			.expect("Expected function, got error."))(dpy)
+		(self.vaQueryVendorString)(dpy)
 	}
 	#[doc = " Get maximum number of profiles supported by the implementation"]
 	pub unsafe fn vaMaxNumProfiles(&self, dpy: VADisplay) -> ::std::os::raw::c_int {
-		(self.vaMaxNumProfiles.as_ref().expect("Expected function, got error."))(dpy)
+		(self.vaMaxNumProfiles)(dpy)
 	}
 	#[doc = " Get maximum number of entrypoints supported by the implementation"]
 	pub unsafe fn vaMaxNumEntrypoints(&self, dpy: VADisplay) -> ::std::os::raw::c_int {
-		(self
-			.vaMaxNumEntrypoints
-			.as_ref()
-			.expect("Expected function, got error."))(dpy)
+		(self.vaMaxNumEntrypoints)(dpy)
 	}
 	#[doc = " Query supported profiles\n The caller must provide a \"profile_list\" array that can hold at\n least vaMaxNumProfile() entries. The actual number of profiles\n returned in \"profile_list\" is returned in \"num_profile\"."]
 	pub unsafe fn vaQueryConfigProfiles(
@@ -10370,10 +10301,7 @@ impl Va {
 		profile_list: *mut VAProfile::Type,
 		num_profiles: *mut ::std::os::raw::c_int,
 	) -> VAStatus {
-		(self
-			.vaQueryConfigProfiles
-			.as_ref()
-			.expect("Expected function, got error."))(dpy, profile_list, num_profiles)
+		(self.vaQueryConfigProfiles)(dpy, profile_list, num_profiles)
 	}
 	#[doc = " Query supported entrypoints for a given profile\n The caller must provide an \"entrypoint_list\" array that can hold at\n least vaMaxNumEntrypoints() entries. The actual number of entrypoints\n returned in \"entrypoint_list\" is returned in \"num_entrypoints\"."]
 	pub unsafe fn vaQueryConfigEntrypoints(
@@ -10383,10 +10311,7 @@ impl Va {
 		entrypoint_list: *mut VAEntrypoint::Type,
 		num_entrypoints: *mut ::std::os::raw::c_int,
 	) -> VAStatus {
-		(self
-			.vaQueryConfigEntrypoints
-			.as_ref()
-			.expect("Expected function, got error."))(dpy, profile, entrypoint_list, num_entrypoints)
+		(self.vaQueryConfigEntrypoints)(dpy, profile, entrypoint_list, num_entrypoints)
 	}
 	#[doc = " Get attributes for a given profile/entrypoint pair\n The caller must provide an \"attrib_list\" with all attributes to be\n retrieved.  Upon return, the attributes in \"attrib_list\" have been\n updated with their value.  Unknown attributes or attributes that are\n not supported for the given profile/entrypoint pair will have their\n value set to VA_ATTRIB_NOT_SUPPORTED"]
 	pub unsafe fn vaGetConfigAttributes(
@@ -10397,10 +10322,7 @@ impl Va {
 		attrib_list: *mut VAConfigAttrib,
 		num_attribs: ::std::os::raw::c_int,
 	) -> VAStatus {
-		(self
-			.vaGetConfigAttributes
-			.as_ref()
-			.expect("Expected function, got error."))(dpy, profile, entrypoint, attrib_list, num_attribs)
+		(self.vaGetConfigAttributes)(dpy, profile, entrypoint, attrib_list, num_attribs)
 	}
 	#[doc = " Create a configuration for the video decode/encode/processing pipeline\n it passes in the attribute list that specifies the attributes it cares\n about, with the rest taking default values."]
 	pub unsafe fn vaCreateConfig(
@@ -10412,18 +10334,11 @@ impl Va {
 		num_attribs: ::std::os::raw::c_int,
 		config_id: *mut VAConfigID,
 	) -> VAStatus {
-		(self.vaCreateConfig.as_ref().expect("Expected function, got error."))(
-			dpy,
-			profile,
-			entrypoint,
-			attrib_list,
-			num_attribs,
-			config_id,
-		)
+		(self.vaCreateConfig)(dpy, profile, entrypoint, attrib_list, num_attribs, config_id)
 	}
 	#[doc = " Free resources associdated with a given config"]
 	pub unsafe fn vaDestroyConfig(&self, dpy: VADisplay, config_id: VAConfigID) -> VAStatus {
-		(self.vaDestroyConfig.as_ref().expect("Expected function, got error."))(dpy, config_id)
+		(self.vaDestroyConfig)(dpy, config_id)
 	}
 	#[doc = " \\brief Queries surface attributes for the supplied config.\n\n This function queries for all supported attributes for the\n supplied VA \\c config. In particular, if the underlying hardware\n supports the creation of VA surfaces in various formats, then\n this function will enumerate all pixel formats that are supported.\n\n The \\c attrib_list array is allocated by the user and \\c\n num_attribs shall be initialized to the number of allocated\n elements in that array. Upon successful return, the actual number\n of attributes will be overwritten into \\c num_attribs. Otherwise,\n \\c VA_STATUS_ERROR_MAX_NUM_EXCEEDED is returned and \\c num_attribs\n is adjusted to the number of elements that would be returned if\n enough space was available.\n\n Note: it is perfectly valid to pass NULL to the \\c attrib_list\n argument when vaQuerySurfaceAttributes() is used to determine the\n actual number of elements that need to be allocated.\n\n @param[in] dpy               the VA display\n @param[in] config            the config identifying a codec or a video\n     processing pipeline\n @param[out] attrib_list      the output array of #VASurfaceAttrib elements\n @param[in,out] num_attribs   the number of elements allocated on\n      input, the number of elements actually filled in output"]
 	pub unsafe fn vaQuerySurfaceAttributes(
@@ -10433,10 +10348,7 @@ impl Va {
 		attrib_list: *mut VASurfaceAttrib,
 		num_attribs: *mut ::std::os::raw::c_uint,
 	) -> VAStatus {
-		(self
-			.vaQuerySurfaceAttributes
-			.as_ref()
-			.expect("Expected function, got error."))(dpy, config, attrib_list, num_attribs)
+		(self.vaQuerySurfaceAttributes)(dpy, config, attrib_list, num_attribs)
 	}
 	#[doc = " \\brief Creates an array of surfaces\n\n Creates an array of surfaces. The optional list of attributes shall\n be constructed based on what the underlying hardware could expose\n through vaQuerySurfaceAttributes().\n\n @param[in] dpy               the VA display\n @param[in] format            the desired surface format. See \\c VA_RT_FORMAT_*\n @param[in] width             the surface width\n @param[in] height            the surface height\n @param[out] surfaces         the array of newly created surfaces\n @param[in] num_surfaces      the number of surfaces to create\n @param[in] attrib_list       the list of (optional) attributes, or \\c NULL\n @param[in] num_attribs       the number of attributes supplied in\n     \\c attrib_list, or zero"]
 	pub unsafe fn vaCreateSurfaces(
@@ -10450,7 +10362,7 @@ impl Va {
 		attrib_list: *mut VASurfaceAttrib,
 		num_attribs: ::std::os::raw::c_uint,
 	) -> VAStatus {
-		(self.vaCreateSurfaces.as_ref().expect("Expected function, got error."))(
+		(self.vaCreateSurfaces)(
 			dpy,
 			format,
 			width,
@@ -10468,7 +10380,7 @@ impl Va {
 		surfaces: *mut VASurfaceID,
 		num_surfaces: ::std::os::raw::c_int,
 	) -> VAStatus {
-		(self.vaDestroySurfaces.as_ref().expect("Expected function, got error."))(dpy, surfaces, num_surfaces)
+		(self.vaDestroySurfaces)(dpy, surfaces, num_surfaces)
 	}
 	#[doc = " vaCreateContext - Create a context\n  dpy: display\n  config_id: configuration for the context\n  picture_width: coded picture width\n  picture_height: coded picture height\n  flag: any combination of the following:\n    VA_PROGRESSIVE (only progressive frame pictures in the sequence when set)\n  render_targets: a hint for render targets (surfaces) tied to the context\n  num_render_targets: number of render targets in the above array\n  context: created context id upon return"]
 	pub unsafe fn vaCreateContext(
@@ -10482,7 +10394,7 @@ impl Va {
 		num_render_targets: ::std::os::raw::c_int,
 		context: *mut VAContextID,
 	) -> VAStatus {
-		(self.vaCreateContext.as_ref().expect("Expected function, got error."))(
+		(self.vaCreateContext)(
 			dpy,
 			config_id,
 			picture_width,
@@ -10495,7 +10407,7 @@ impl Va {
 	}
 	#[doc = " vaDestroyContext - Destroy a context\n  dpy: display\n  context: context to be destroyed"]
 	pub unsafe fn vaDestroyContext(&self, dpy: VADisplay, context: VAContextID) -> VAStatus {
-		(self.vaDestroyContext.as_ref().expect("Expected function, got error."))(dpy, context)
+		(self.vaDestroyContext)(dpy, context)
 	}
 	#[doc = " Creates a buffer for \"num_elements\" elements of \"size\" bytes and\n initalize with \"data\".\n if \"data\" is null, then the contents of the buffer data store\n are undefined.\n Basically there are two ways to get buffer data to the server side. One is\n to call vaCreateBuffer() with a non-null \"data\", which results the data being\n copied to the data store on the server side.  A different method that\n eliminates this copy is to pass null as \"data\" when calling vaCreateBuffer(),\n and then use vaMapBuffer() to map the data store from the server side to the\n client address space for access.\n The user must call vaDestroyBuffer() to destroy a buffer.\n  Note: image buffers are created by the library, not the client. Please see\n        vaCreateImage on how image buffers are managed."]
 	pub unsafe fn vaCreateBuffer(
@@ -10508,15 +10420,7 @@ impl Va {
 		data: *mut ::std::os::raw::c_void,
 		buf_id: *mut VABufferID,
 	) -> VAStatus {
-		(self.vaCreateBuffer.as_ref().expect("Expected function, got error."))(
-			dpy,
-			context,
-			type_,
-			size,
-			num_elements,
-			data,
-			buf_id,
-		)
+		(self.vaCreateBuffer)(dpy, context, type_, size, num_elements, data, buf_id)
 	}
 	#[doc = " Map data store of the buffer into the client's address space\n vaCreateBuffer() needs to be called with \"data\" set to NULL before\n calling vaMapBuffer()\n\n if buffer type is VAEncCodedBufferType, pbuf points to link-list of\n VACodedBufferSegment, and the list is terminated if \"next\" is NULL"]
 	pub unsafe fn vaMapBuffer(
@@ -10525,15 +10429,15 @@ impl Va {
 		buf_id: VABufferID,
 		pbuf: *mut *mut ::std::os::raw::c_void,
 	) -> VAStatus {
-		(self.vaMapBuffer.as_ref().expect("Expected function, got error."))(dpy, buf_id, pbuf)
+		(self.vaMapBuffer)(dpy, buf_id, pbuf)
 	}
 	#[doc = " After client making changes to a mapped data store, it needs to\n \"Unmap\" it to let the server know that the data is ready to be\n consumed by the server"]
 	pub unsafe fn vaUnmapBuffer(&self, dpy: VADisplay, buf_id: VABufferID) -> VAStatus {
-		(self.vaUnmapBuffer.as_ref().expect("Expected function, got error."))(dpy, buf_id)
+		(self.vaUnmapBuffer)(dpy, buf_id)
 	}
 	#[doc = " After this call, the buffer is deleted and this buffer_id is no longer valid\n\n A buffer can be re-used and sent to the server by another Begin/Render/End\n sequence if vaDestroyBuffer() is not called with this buffer.\n\n Note re-using a shared buffer (e.g. a slice data buffer) between the host and the\n hardware accelerator can result in performance dropping."]
 	pub unsafe fn vaDestroyBuffer(&self, dpy: VADisplay, buffer_id: VABufferID) -> VAStatus {
-		(self.vaDestroyBuffer.as_ref().expect("Expected function, got error."))(dpy, buffer_id)
+		(self.vaDestroyBuffer)(dpy, buffer_id)
 	}
 	#[doc = " \\brief Export a handle to a surface for use with an external API\n\n The exported handles are owned by the caller, and the caller is\n responsible for freeing them when no longer needed (e.g. by closing\n DRM PRIME file descriptors).\n\n This does not perform any synchronisation.  If the contents of the\n surface will be read, vaSyncSurface() must be called before doing so.\n If the contents of the surface are written, then all operations must\n be completed externally before using the surface again by via VA-API\n functions.\n\n @param[in] dpy          VA display.\n @param[in] surface_id   Surface to export.\n @param[in] mem_type     Memory type to export to.\n @param[in] flags        Combination of flags to apply\n   (VA_EXPORT_SURFACE_*).\n @param[out] descriptor  Pointer to the descriptor structure to fill\n   with the handle details.  The type of this structure depends on\n   the value of mem_type.\n\n @return Status code:\n - VA_STATUS_SUCCESS:    Success.\n - VA_STATUS_ERROR_INVALID_DISPLAY:  The display is not valid.\n - VA_STATUS_ERROR_UNIMPLEMENTED:  The driver does not implement\n     this interface.\n - VA_STATUS_ERROR_INVALID_SURFACE:  The surface is not valid, or\n     the surface is not exportable in the specified way.\n - VA_STATUS_ERROR_UNSUPPORTED_MEMORY_TYPE:  The driver does not\n     support exporting surfaces to the specified memory type."]
 	pub unsafe fn vaExportSurfaceHandle(
@@ -10544,14 +10448,11 @@ impl Va {
 		flags: u32,
 		descriptor: *mut ::std::os::raw::c_void,
 	) -> VAStatus {
-		(self
-			.vaExportSurfaceHandle
-			.as_ref()
-			.expect("Expected function, got error."))(dpy, surface_id, mem_type, flags, descriptor)
+		(self.vaExportSurfaceHandle)(dpy, surface_id, mem_type, flags, descriptor)
 	}
 	#[doc = " Get ready for a video pipeline\n - decode a picture to a target surface\n - encode a picture from a target surface\n - process a picture to a target surface"]
 	pub unsafe fn vaBeginPicture(&self, dpy: VADisplay, context: VAContextID, render_target: VASurfaceID) -> VAStatus {
-		(self.vaBeginPicture.as_ref().expect("Expected function, got error."))(dpy, context, render_target)
+		(self.vaBeginPicture)(dpy, context, render_target)
 	}
 	#[doc = " Send video decode, encode or processing buffers to the server."]
 	pub unsafe fn vaRenderPicture(
@@ -10561,22 +10462,19 @@ impl Va {
 		buffers: *mut VABufferID,
 		num_buffers: ::std::os::raw::c_int,
 	) -> VAStatus {
-		(self.vaRenderPicture.as_ref().expect("Expected function, got error."))(dpy, context, buffers, num_buffers)
+		(self.vaRenderPicture)(dpy, context, buffers, num_buffers)
 	}
 	#[doc = " Make the end of rendering for a picture.\n The server should start processing all pending operations for this\n surface. This call is non-blocking. The client can start another\n Begin/Render/End sequence on a different render target.\n if VAContextID used in this function previously successfully passed\n vaMFAddContext call, real processing will be started during vaMFSubmit"]
 	pub unsafe fn vaEndPicture(&self, dpy: VADisplay, context: VAContextID) -> VAStatus {
-		(self.vaEndPicture.as_ref().expect("Expected function, got error."))(dpy, context)
+		(self.vaEndPicture)(dpy, context)
 	}
 	#[doc = " This function blocks until all pending operations on the render target\n have been completed.  Upon return it is safe to use the render target for a\n different picture."]
 	pub unsafe fn vaSyncSurface(&self, dpy: VADisplay, render_target: VASurfaceID) -> VAStatus {
-		(self.vaSyncSurface.as_ref().expect("Expected function, got error."))(dpy, render_target)
+		(self.vaSyncSurface)(dpy, render_target)
 	}
 	#[doc = " Get maximum number of image formats supported by the implementation"]
 	pub unsafe fn vaMaxNumImageFormats(&self, dpy: VADisplay) -> ::std::os::raw::c_int {
-		(self
-			.vaMaxNumImageFormats
-			.as_ref()
-			.expect("Expected function, got error."))(dpy)
+		(self.vaMaxNumImageFormats)(dpy)
 	}
 	#[doc = " Query supported image formats\n The caller must provide a \"format_list\" array that can hold at\n least vaMaxNumImageFormats() entries. The actual number of formats\n returned in \"format_list\" is returned in \"num_formats\"."]
 	pub unsafe fn vaQueryImageFormats(
@@ -10585,10 +10483,7 @@ impl Va {
 		format_list: *mut VAImageFormat,
 		num_formats: *mut ::std::os::raw::c_int,
 	) -> VAStatus {
-		(self
-			.vaQueryImageFormats
-			.as_ref()
-			.expect("Expected function, got error."))(dpy, format_list, num_formats)
+		(self.vaQueryImageFormats)(dpy, format_list, num_formats)
 	}
 	#[doc = " Create a VAImage structure\n The width and height fields returned in the VAImage structure may get\n enlarged for some YUV formats. Upon return from this function,\n image->buf has been created and proper storage allocated by the library.\n The client can access the image through the Map/Unmap calls."]
 	pub unsafe fn vaCreateImage(
@@ -10599,11 +10494,11 @@ impl Va {
 		height: ::std::os::raw::c_int,
 		image: *mut VAImage,
 	) -> VAStatus {
-		(self.vaCreateImage.as_ref().expect("Expected function, got error."))(dpy, format, width, height, image)
+		(self.vaCreateImage)(dpy, format, width, height, image)
 	}
 	#[doc = " Should call DestroyImage before destroying the surface it is bound to"]
 	pub unsafe fn vaDestroyImage(&self, dpy: VADisplay, image: VAImageID) -> VAStatus {
-		(self.vaDestroyImage.as_ref().expect("Expected function, got error."))(dpy, image)
+		(self.vaDestroyImage)(dpy, image)
 	}
 	#[doc = " Retrive surface data into a VAImage\n Image must be in a format supported by the implementation"]
 	pub unsafe fn vaGetImage(
@@ -10616,7 +10511,7 @@ impl Va {
 		height: ::std::os::raw::c_uint,
 		image: VAImageID,
 	) -> VAStatus {
-		(self.vaGetImage.as_ref().expect("Expected function, got error."))(dpy, surface, x, y, width, height, image)
+		(self.vaGetImage)(dpy, surface, x, y, width, height, image)
 	}
 	#[doc = " Copy data from a VAImage to a surface\n Image must be in a format supported by the implementation\n Returns a VA_STATUS_ERROR_SURFACE_BUSY if the surface\n shouldn't be rendered into when this is called"]
 	pub unsafe fn vaPutImage(
@@ -10633,7 +10528,7 @@ impl Va {
 		dest_width: ::std::os::raw::c_uint,
 		dest_height: ::std::os::raw::c_uint,
 	) -> VAStatus {
-		(self.vaPutImage.as_ref().expect("Expected function, got error."))(
+		(self.vaPutImage)(
 			dpy,
 			surface,
 			image,
@@ -10649,10 +10544,10 @@ impl Va {
 	}
 	#[doc = " Derive an VAImage from an existing surface.\n This interface will derive a VAImage and corresponding image buffer from\n an existing VA Surface. The image buffer can then be mapped/unmapped for\n direct CPU access. This operation is only possible on implementations with\n direct rendering capabilities and internal surface formats that can be\n represented with a VAImage. When the operation is not possible this interface\n will return VA_STATUS_ERROR_OPERATION_FAILED. Clients should then fall back\n to using vaCreateImage + vaPutImage to accomplish the same task in an\n indirect manner.\n\n Implementations should only return success when the resulting image buffer\n would be useable with vaMap/Unmap.\n\n When directly accessing a surface special care must be taken to insure\n proper synchronization with the graphics hardware. Clients should call\n vaQuerySurfaceStatus to insure that a surface is not the target of concurrent\n rendering or currently being displayed by an overlay.\n\n Additionally nothing about the contents of a surface should be assumed\n following a vaPutSurface. Implementations are free to modify the surface for\n scaling or subpicture blending within a call to vaPutImage.\n\n Calls to vaPutImage or vaGetImage using the same surface from which the image\n has been derived will return VA_STATUS_ERROR_SURFACE_BUSY. vaPutImage or\n vaGetImage with other surfaces is supported.\n\n An image created with vaDeriveImage should be freed with vaDestroyImage. The\n image and image buffer structures will be destroyed; however, the underlying\n surface will remain unchanged until freed with vaDestroySurfaces."]
 	pub unsafe fn vaDeriveImage(&self, dpy: VADisplay, surface: VASurfaceID, image: *mut VAImage) -> VAStatus {
-		(self.vaDeriveImage.as_ref().expect("Expected function, got error."))(dpy, surface, image)
+		(self.vaDeriveImage)(dpy, surface, image)
 	}
 	#[doc = " \\brief Returns a VA display derived from the specified DRM connection.\n\n This function returns a (possibly cached) VA display from the\n specified DRM connection @fd.\n\n @param[in]   fd      the DRM connection descriptor\n @return the VA display"]
 	pub unsafe fn vaGetDisplayDRM(&self, fd: ::std::os::raw::c_int) -> VADisplay {
-		(self.vaGetDisplayDRM.as_ref().expect("Expected function, got error."))(fd)
+		(self.vaGetDisplayDRM)(fd)
 	}
 }

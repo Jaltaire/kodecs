@@ -7,8 +7,7 @@ real H.264 and H.265 `Dpb<u8>` state machines using `kla::history` inside
 `just test` / `just ci` on Linux (without GPU hardware), catching buffer-limit,
 bumping, POC-ordering, and surface-handle leaks without refactoring H.265's
 `Rc<RefCell<PictureData>>`. Non-goals: re-proving `kodecs-h264`'s Verus-verified
-DPB or modeling libva FFI calls (covered by the offline `VaApi` mock in
-[kodecs-vaapi-soundness-and-mock](/quest/m1/kodecs-vaapi-soundness-and-mock.md)).
+DPB or modeling libva FFI calls (covered by the offline `VaApi` mock in `kodecs-vaapi/src/mock.rs`).
 
 ## Plan
 
@@ -61,7 +60,3 @@ Implementation:
 ## Waiting
 
 - kixel-ai/kla: release `kla` with the bounded `History` API (`https://github.com/kixel-ai/kla/blob/main/quest/m1/history/serial.md`); verify with `cargo info kla` and `https://docs.rs/kla`
-
-## Related
-
-- [VA-API soundness and mock](/quest/m1/kodecs-vaapi-soundness-and-mock.md) - moves `kodecs-vaapi`'s Linux-only dependencies under target cfg and adds the offline `VaApi` mock

@@ -70,8 +70,13 @@ It lived in [moq-dev/vaapi](https://github.com/moq-dev/vaapi) through 0.2.1.
 - **Loads system libva at runtime on Linux.** The generated `Va` function table
   loads `libva` / `libva-drm` with `libloading`. Building needs no system libva,
   and a binary can start without it; opening a display reports a missing driver
-  or library. Off Linux the crate compiles empty (`#![cfg(target_os = "linux")]`),
-  so its tests run only on Linux.
+  or library, or a libva too old to have every symbol the crate calls. Off Linux
+  the crate compiles empty (`#![cfg(target_os = "linux")]`) and pulls in no
+  dependencies, so its tests run only on Linux.
+- **Tested offline against a fake driver.** Every libva call goes through the
+  display's `VaApi` table, which unit tests replace with a fake (`src/mock.rs`),
+  so drop order, error paths, and what the driver reads through each pointer run
+  in `just ci` without a GPU.
 
 ## Upstream
 

@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- **Breaking:** `OpenDrmDisplayError::LibvaUnavailable` carries a `LoadError` naming the file or symbol the loader could not find, rather than a `&'static str`. A libva missing any symbol the crate calls now fails to load instead of panicking on the first call to it. See [MIGRATE.md](MIGRATE.md).
+- **Breaking:** `Surface` no longer implements `AsMut` for its memory descriptor, which let safe code replace or close a DMA-BUF's descriptors while the surface still read them.
+
+### Fixed
+
+- A render node whose `vaInitialize` fails no longer leaks libva's display context, so probing every node no longer leaks one per node that is not VA-API's.
+- Decoder surfaces are allocated with the export usage hint, since decoded pictures leave as DMA-BUFs.
+- Stacked Borrows violations in DMA-BUF import, the video processor's pipeline parameters, and buffer creation, a coded buffer that could be mapped twice or read after its unmap, sizes and lengths that wrapped when cast for libva, a panic formatting a non-UTF-8 libva error, and an encoder left without its input surface after a panic mid-frame.
+
 ## [0.4.2](https://github.com/moq-dev/kodecs/compare/kodecs-vaapi-v0.4.1...kodecs-vaapi-v0.4.2) - 2026-12-13
 
 ### Other

@@ -135,3 +135,6 @@ impl Drop for PooledSurface {
 		}
 	}
 }
+
+#[cfg(test)]
+mod test;

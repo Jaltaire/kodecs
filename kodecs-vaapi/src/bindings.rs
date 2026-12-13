@@ -24,27 +24,54 @@ include!("bindings/libva.rs");
 
 use std::sync::OnceLock;
 
+/// Failure to open libva or resolve a symbol the crate calls.
+#[derive(Debug, Clone, thiserror::Error)]
+#[error("{reason}")]
+pub struct LoadError {
+	reason: String,
+}
+
+type Table = Result<Va, LoadError>;
+
 /// The dlopen'd libva symbol table, resolved once on first use. The result is
 /// cached (success or failure) so a missing libva is probed at most once.
-static VA: OnceLock<Result<Va, String>> = OnceLock::new();
+static VA: OnceLock<Table> = OnceLock::new();
+
+fn load_error(error: libloading::Error) -> LoadError {
+	// libloading's Display says only "dlopen failed" or "dlsym failed"; the loader's message,
+	// which names the file or symbol, is its source.
+	let reason = match std::error::Error::source(&error) {
+		Some(source) => format!("{error}: {source}"),
+		None => error.to_string(),
+	};
+	LoadError { reason }
+}
+
+fn load_with<'a>(slot: &'a OnceLock<Table>, path: &str) -> Result<&'a Va, LoadError> {
+	slot.get_or_init(|| {
+		// Safe because the path names libva, whose initializers have no preconditions, and the
+		// table owns the library for as long as its symbols are reachable.
+		unsafe { Va::new(path) }.map_err(load_error)
+	})
+	.as_ref()
+	.map_err(Clone::clone)
+}
 
 /// Loads libva (via `libva-drm.so.2`) on first call and returns the symbol table.
 ///
 /// `libva-drm.so.2` is linked against `libva.so.2`, so a single dlopen exposes
 /// both `vaGetDisplayDRM` and the core `va*` symbols (dlsym on the handle searches
-/// its dependencies). Returns `Err` if the library is absent, so a caller on a
-/// libva-less host can fall back to another encoder instead of aborting.
-pub(crate) fn load() -> Result<&'static Va, &'static str> {
-	VA.get_or_init(|| unsafe { Va::new("libva-drm.so.2") }.map_err(|e| e.to_string()))
-		.as_ref()
-		.map_err(String::as_str)
+/// its dependencies). Every symbol the crate calls resolves here, so an older libva
+/// that lacks one fails now, and a caller on a libva-less host can fall back to
+/// another encoder instead of aborting.
+pub(crate) fn load() -> Result<&'static Va, LoadError> {
+	load_with(&VA, "libva-drm.so.2")
 }
 
-/// Accessor for the loaded libva symbols.
-///
-/// Panics if libva has not loaded. Every entry point that reaches libva goes
-/// through a [`crate::Display`], whose constructor calls [`load`] and bails out on
-/// failure, so by the time any other `va*` call runs the library is present.
-pub(crate) fn va() -> &'static Va {
-	load().expect("libva not loaded; open a Display first")
+/// Returns the symbol table if an earlier [`load`] succeeded, without loading it.
+pub(crate) fn loaded() -> Option<&'static Va> {
+	VA.get()?.as_ref().ok()
 }
+
+#[cfg(test)]
+mod test;

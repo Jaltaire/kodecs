@@ -5,6 +5,7 @@
 use std::marker::PhantomData;
 
 use crate::bindings;
+use crate::ffi_int;
 use crate::va_check;
 use crate::Display;
 use crate::Surface;
@@ -21,7 +22,9 @@ impl Drop for Created {
 	fn drop(&mut self) {
 		// Safe since `self.image` is a valid `VAImage` of `self.display`.
 		unsafe {
-			bindings::va().vaDestroyImage(self.display.handle(), self.image.image_id);
+			self.display
+				.api()
+				.vaDestroyImage(self.display.handle(), self.image.image_id);
 		}
 	}
 }
@@ -47,7 +50,12 @@ impl Mapping {
 	fn new(created: Created, display_resolution: (u32, u32)) -> Result<Self, VaError> {
 		let mut addr = std::ptr::null_mut();
 		// Safe since `created.image` is a valid `VAImage` of `created.display`.
-		va_check(unsafe { bindings::va().vaMapBuffer(created.display.handle(), created.image.buf, &mut addr) })?;
+		va_check(unsafe {
+			created
+				.display
+				.api()
+				.vaMapBuffer(created.display.handle(), created.image.buf, &mut addr)
+		})?;
 		let mapping = Self {
 			created,
 			data: addr.cast(),
@@ -78,7 +86,12 @@ impl Mapping {
 	fn unmap(&mut self) -> Result<(), VaError> {
 		self.mapped = false;
 		// Safe since the buffer was mapped in `new` and not unmapped since.
-		va_check(unsafe { bindings::va().vaUnmapBuffer(self.created.display.handle(), self.created.image.buf) })
+		va_check(unsafe {
+			self.created
+				.display
+				.api()
+				.vaUnmapBuffer(self.created.display.handle(), self.created.image.buf)
+		})
 	}
 }
 
@@ -101,11 +114,11 @@ fn create(
 	let mut image: bindings::VAImage = Default::default();
 	// Safe because `display` is a valid display handle.
 	va_check(unsafe {
-		bindings::va().vaCreateImage(
+		display.api().vaCreateImage(
 			display.handle(),
 			&mut format,
-			coded_resolution.0 as i32,
-			coded_resolution.1 as i32,
+			ffi_int(coded_resolution.0)?,
+			ffi_int(coded_resolution.1)?,
 			&mut image,
 		)
 	})?;
@@ -176,7 +189,12 @@ impl<'a> Image<'a> {
 		let mut image: bindings::VAImage = Default::default();
 
 		// Safe because `surface` has a valid display handle and ID.
-		va_check(unsafe { bindings::va().vaDeriveImage(surface.display().handle(), surface.id(), &mut image) })?;
+		va_check(unsafe {
+			surface
+				.display()
+				.api()
+				.vaDeriveImage(surface.display().handle(), surface.id(), &mut image)
+		})?;
 		let created = Created {
 			display: surface.display().clone(),
 			image,
@@ -203,7 +221,7 @@ impl<'a> Image<'a> {
 		// Safe because the display handle is valid, `surface` is a valid VASurface and
 		// `created.image` is a valid `VAImage`.
 		va_check(unsafe {
-			bindings::va().vaGetImage(
+			surface.display().api().vaGetImage(
 				surface.display().handle(),
 				surface.id(),
 				0,
@@ -340,13 +358,13 @@ impl<'a> ImageMut<'a> {
 	pub fn put(mut self) -> Result<(), VaError> {
 		// libva requires the buffer unmapped before the driver reads it.
 		self.mapping.unmap()?;
-		let display = self.mapping.created.display.handle();
+		let display = &self.mapping.created.display;
 		let (width, height) = self.size;
 		// Safe because the display handle is valid, `self.surface_id` is a surface we
 		// borrow, and the image is a valid, unmapped `VAImage` at least this large.
 		va_check(unsafe {
-			bindings::va().vaPutImage(
-				display,
+			display.api().vaPutImage(
+				display.handle(),
 				self.surface_id,
 				self.mapping.image().image_id,
 				0,
@@ -362,7 +380,7 @@ impl<'a> ImageMut<'a> {
 		// The copy may still be in flight, and the borrow ends with `self`, so
 		// nothing after would know to wait for it.
 		// Safe for the same reasons as above.
-		va_check(unsafe { bindings::va().vaSyncSurface(display, self.surface_id) })
+		va_check(unsafe { display.api().vaSyncSurface(display.handle(), self.surface_id) })
 	}
 }
 

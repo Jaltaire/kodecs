@@ -386,24 +386,10 @@ fn pipeline(
 	let (output_standard, output_properties) = side(output_color);
 	ProcPipelineParameterBuffer::new(
 		surface,
-		None,
 		input_standard,
-		None,
-		0,
 		output_standard,
-		0,
-		0,
-		None,
-		None,
-		None,
-		0,
-		0,
-		None,
-		0,
-		0,
 		input_properties,
 		output_properties,
-		0,
 	)
 }
 
