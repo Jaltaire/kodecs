@@ -13,6 +13,12 @@
 - Match `Action::RejectConnection(id, reason, (packet, to))`: send `packet` without
   unwrapping an `Option`, and read why the caller was refused from `reason` instead of
   parsing the refusal's handshake type.
+- Remove match arms for `OptionsError::{LocalPortRequiredToListen, MismatchedAddressFamilies,
+  InvalidRemoteAddress, InvalidLocalAddress, InvalidStreamId}` and
+  `PacketParseError::BadFilter`; nothing returned them. The first four were socket-address
+  checks, and the driver owns the socket addresses now. A handshake filter extension is
+  still refused as `CoreRejectReason::Filter`, and a standalone one with
+  `UnsupportedSrtExtensionType`.
 - Pass the current time to `Connect<ConclusionWait>::retransmit(now)`, the same clock you
   pass to `handle_packet`. `Connect<InductionWait>::retransmit()` is unchanged.
 

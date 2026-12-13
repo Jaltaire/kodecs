@@ -13,6 +13,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   (`&mut impl CryptoRng`), which seeds every socket id, starting sequence number, SYN
   cookie key, and encryption key, so a seeded driver replays a session exactly. See
   [MIGRATE.md](MIGRATE.md).
+- **Breaking:** `OptionsError::{LocalPortRequiredToListen, MismatchedAddressFamilies,
+  InvalidRemoteAddress, InvalidLocalAddress, InvalidStreamId}` and
+  `PacketParseError::BadFilter` are gone: nothing returned them. See
+  [MIGRATE.md](MIGRATE.md).
 - **Breaking:** a sender buffer below 46592 bytes fails validation with
   `OptionsError::SendBufferMin`.
 - **Breaking:** `listener::Action::RejectConnection` is

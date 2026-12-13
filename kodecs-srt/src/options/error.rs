@@ -1,4 +1,4 @@
-use std::{io, io::ErrorKind, net::IpAddr, time::Duration};
+use std::{io, io::ErrorKind, time::Duration};
 
 use thiserror::Error;
 
@@ -43,26 +43,6 @@ pub enum OptionsError {
 	/// Flow window smaller than 32 packets.
 	#[error("Sender flow_control_window_size {0} is less than the minimum 32 packets")]
 	FlowControlWindowMin(PacketCount),
-
-	/// The listener has no specific local port.
-	#[error("A specific local port is required to listen for incoming callers.")]
-	LocalPortRequiredToListen,
-
-	/// Remote and local IP addresses use different families.
-	#[error("Mismatched remote address and local address family. remote: {0} local {1}")]
-	MismatchedAddressFamilies(IpAddr, IpAddr),
-
-	/// The peer address is invalid.
-	#[error("Invalid remote address")]
-	InvalidRemoteAddress,
-
-	/// The local bind address is invalid.
-	#[error("Invalid local address")]
-	InvalidLocalAddress,
-
-	/// The caller's stream identifier is invalid.
-	#[error("Invalid Stream Id {0}")]
-	InvalidStreamId(StreamIdError),
 
 	/// Connection statistics interval below 200 milliseconds.
 	#[error("Statistics interval is out of range: {0:?}. The minimum interval is 200ms.")]

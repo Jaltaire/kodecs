@@ -38,8 +38,6 @@ pub enum PacketParseError {
 	StreamTypeNotUtf8(Utf8Error),
 	/// An acknowledgement sequence number that must be nonzero was zero.
 	ZeroAckSequenceNumber,
-	/// Invalid packet filter specification.
-	BadFilter(String),
 	/// An ACK reporting a negative round-trip time or variance, in microseconds.
 	NegativeRtt {
 		/// Reported round-trip time in microseconds.
