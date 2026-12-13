@@ -5,6 +5,7 @@
 use kodecs_alsa::pcm::*;
 
 #[test]
+#[cfg_attr(miri, ignore = "loads libasound, which Miri cannot run")]
 fn null_pcm() {
 	use kodecs_alsa::{Direction, ValueOr, device_name::HintIter, poll, poll::Descriptors};
 	use std::time::Duration;

@@ -1,6 +1,7 @@
 use super::*;
 
 #[test]
+#[cfg_attr(miri, ignore = "calls dlopen, which Miri cannot run")]
 fn missing_library_keeps_the_loader_message() {
 	static SLOT: OnceLock<libloading::Library> = OnceLock::new();
 	let Err(LoadError::Library { reason }) = (unsafe { open(&SLOT, &["/dev/null/missing-libnvidia.so"]) }) else {
@@ -15,6 +16,7 @@ fn missing_library_keeps_the_loader_message() {
 }
 
 #[test]
+#[cfg_attr(miri, ignore = "calls dlopen, which Miri cannot run")]
 fn missing_symbol_keeps_the_loader_message() {
 	static SLOT: OnceLock<libloading::Library> = OnceLock::new();
 	// SAFETY: libc is already loaded and has safe initializers.

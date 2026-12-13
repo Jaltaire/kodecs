@@ -3,7 +3,7 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 include=${1:?pass the PipeWire include directory holding spa-0.2 and pipewire-0.3}
-bindgen --no-prepend-enum-name --no-doc-comments --no-layout-tests --with-derive-eq \
+bindgen --no-prepend-enum-name --no-doc-comments --with-derive-eq \
   --no-partialeq 'spa_(hook|source|loop_(control|utils)_methods|loop_control_hooks)' \
   --blocklist-item 'SPA_TYPE_INFO_.*|SPA_AUDIO_FORMAT_(S|U|F)(16|18|20|24|24_32|32|64)(_OE)?' \
   --blocklist-type timespec --raw-line 'pub use libc::timespec;'  \
@@ -12,7 +12,7 @@ bindgen --no-prepend-enum-name --no-doc-comments --no-layout-tests --with-derive
   --blocklist-function '.*' --generate types,vars -o src/spa/sys.rs wrapper.h -- -I"$include/spa-0.2"
 # The client's table holds only the calls the safe wrappers make; loading requires every entry.
 symbols=$(grep -rhoE '\.pw_[a-z0-9_]+\)?\(' src --exclude sys.rs | tr -d '.()' | sort -u | paste -sd'|')
-bindgen --no-prepend-enum-name --no-doc-comments --no-layout-tests --clang-macro-fallback \
+bindgen --no-prepend-enum-name --no-doc-comments --clang-macro-fallback \
   --allowlist-type 'pw_(buffer|context|core(|_info|_events|_methods)|loop|main_loop|metadata(|_events|_methods)|node(|_info|_events|_methods|_state)|permission|properties|proxy(|_events)|registry(|_events|_methods)|stream(|_control|_events|_flags|_state)|time)' \
   --allowlist-var 'PW_(ID_.*|PERM_.*|VERSION_.*|KEY_.*|TYPE_INTERFACE_.*|(CORE|NODE)_CHANGE_MASK_.*)' \
   --allowlist-function "($symbols)" --dynamic-loading Symbols --dynamic-link-require-all --wrap-unsafe-ops \
@@ -25,4 +25,8 @@ sed -i 's/^\t_unused: \[u8; 0\],$/\t_unused: [u8; 0],\n\t_marker: ::core::marker
 # Keep libloading out of the public API; only the crate's loader uses the table.
 sed -i -e 's/^pub struct Symbols /pub(crate) struct Symbols /' \
   -e 's/^\(\s*\)pub unsafe fn from_library</\1pub(crate) unsafe fn from_library</' src/sys.rs
+# The layout assertions hold the x86_64 Linux ABI the merge queue tests on, so gate them there, in
+# place of an outer allow the workspace lints reject; the module allows those clippy lints.
+sed -i 's/^#\[allow(clippy::unnecessary_operation, clippy::identity_op)\]$/#[cfg(all(test, target_os = "linux", target_arch = "x86_64"))]/' \
+  src/sys.rs src/spa/sys.rs
 rustfmt --edition 2024 src/sys.rs src/spa/sys.rs

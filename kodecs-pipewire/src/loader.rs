@@ -97,6 +97,7 @@ mod tests {
 	use super::*;
 
 	#[test]
+	#[cfg_attr(miri, ignore = "calls dlopen, which Miri cannot run")]
 	fn missing_library() {
 		let table = OnceLock::new();
 		let Err(error) = load_with(&table, OsStr::new("/dev/null/missing-libpipewire-0.3.so.0")) else {

@@ -42,24 +42,52 @@ pub struct spa_rectangle {
 	pub width: u32,
 	pub height: u32,
 }
+#[cfg(all(test, target_os = "linux", target_arch = "x86_64"))]
+const _: () = {
+	["Size of spa_rectangle"][::std::mem::size_of::<spa_rectangle>() - 8usize];
+	["Alignment of spa_rectangle"][::std::mem::align_of::<spa_rectangle>() - 4usize];
+	["Offset of field: spa_rectangle::width"][::std::mem::offset_of!(spa_rectangle, width) - 0usize];
+	["Offset of field: spa_rectangle::height"][::std::mem::offset_of!(spa_rectangle, height) - 4usize];
+};
 #[repr(C)]
 #[derive(Debug, Copy, Clone, PartialEq, Eq)]
 pub struct spa_point {
 	pub x: i32,
 	pub y: i32,
 }
+#[cfg(all(test, target_os = "linux", target_arch = "x86_64"))]
+const _: () = {
+	["Size of spa_point"][::std::mem::size_of::<spa_point>() - 8usize];
+	["Alignment of spa_point"][::std::mem::align_of::<spa_point>() - 4usize];
+	["Offset of field: spa_point::x"][::std::mem::offset_of!(spa_point, x) - 0usize];
+	["Offset of field: spa_point::y"][::std::mem::offset_of!(spa_point, y) - 4usize];
+};
 #[repr(C)]
 #[derive(Debug, Copy, Clone, PartialEq, Eq)]
 pub struct spa_region {
 	pub position: spa_point,
 	pub size: spa_rectangle,
 }
+#[cfg(all(test, target_os = "linux", target_arch = "x86_64"))]
+const _: () = {
+	["Size of spa_region"][::std::mem::size_of::<spa_region>() - 16usize];
+	["Alignment of spa_region"][::std::mem::align_of::<spa_region>() - 4usize];
+	["Offset of field: spa_region::position"][::std::mem::offset_of!(spa_region, position) - 0usize];
+	["Offset of field: spa_region::size"][::std::mem::offset_of!(spa_region, size) - 8usize];
+};
 #[repr(C)]
 #[derive(Debug, Copy, Clone, PartialEq, Eq)]
 pub struct spa_fraction {
 	pub num: u32,
 	pub denom: u32,
 }
+#[cfg(all(test, target_os = "linux", target_arch = "x86_64"))]
+const _: () = {
+	["Size of spa_fraction"][::std::mem::size_of::<spa_fraction>() - 8usize];
+	["Alignment of spa_fraction"][::std::mem::align_of::<spa_fraction>() - 4usize];
+	["Offset of field: spa_fraction::num"][::std::mem::offset_of!(spa_fraction, num) - 0usize];
+	["Offset of field: spa_fraction::denom"][::std::mem::offset_of!(spa_fraction, denom) - 4usize];
+};
 pub const SPA_TYPE_START: _bindgen_ty_10 = 0;
 pub const SPA_TYPE_None: _bindgen_ty_10 = 1;
 pub const SPA_TYPE_Bool: _bindgen_ty_10 = 2;
@@ -121,6 +149,13 @@ pub struct spa_pod {
 	pub size: u32,
 	pub type_: u32,
 }
+#[cfg(all(test, target_os = "linux", target_arch = "x86_64"))]
+const _: () = {
+	["Size of spa_pod"][::std::mem::size_of::<spa_pod>() - 8usize];
+	["Alignment of spa_pod"][::std::mem::align_of::<spa_pod>() - 4usize];
+	["Offset of field: spa_pod::size"][::std::mem::offset_of!(spa_pod, size) - 0usize];
+	["Offset of field: spa_pod::type_"][::std::mem::offset_of!(spa_pod, type_) - 4usize];
+};
 pub const SPA_CHOICE_None: spa_choice_type = 0;
 pub const SPA_CHOICE_Range: spa_choice_type = 1;
 pub const SPA_CHOICE_Step: spa_choice_type = 2;
@@ -134,24 +169,53 @@ pub struct spa_pod_choice_body {
 	pub flags: u32,
 	pub child: spa_pod,
 }
+#[cfg(all(test, target_os = "linux", target_arch = "x86_64"))]
+const _: () = {
+	["Size of spa_pod_choice_body"][::std::mem::size_of::<spa_pod_choice_body>() - 16usize];
+	["Alignment of spa_pod_choice_body"][::std::mem::align_of::<spa_pod_choice_body>() - 4usize];
+	["Offset of field: spa_pod_choice_body::type_"][::std::mem::offset_of!(spa_pod_choice_body, type_) - 0usize];
+	["Offset of field: spa_pod_choice_body::flags"][::std::mem::offset_of!(spa_pod_choice_body, flags) - 4usize];
+	["Offset of field: spa_pod_choice_body::child"][::std::mem::offset_of!(spa_pod_choice_body, child) - 8usize];
+};
 #[repr(C)]
 #[derive(Debug, Copy, Clone, PartialEq, Eq)]
 pub struct spa_pod_choice {
 	pub pod: spa_pod,
 	pub body: spa_pod_choice_body,
 }
+#[cfg(all(test, target_os = "linux", target_arch = "x86_64"))]
+const _: () = {
+	["Size of spa_pod_choice"][::std::mem::size_of::<spa_pod_choice>() - 24usize];
+	["Alignment of spa_pod_choice"][::std::mem::align_of::<spa_pod_choice>() - 4usize];
+	["Offset of field: spa_pod_choice::pod"][::std::mem::offset_of!(spa_pod_choice, pod) - 0usize];
+	["Offset of field: spa_pod_choice::body"][::std::mem::offset_of!(spa_pod_choice, body) - 8usize];
+};
 #[repr(C)]
 #[derive(Debug, Copy, Clone, PartialEq, Eq)]
 pub struct spa_pod_object_body {
 	pub type_: u32,
 	pub id: u32,
 }
+#[cfg(all(test, target_os = "linux", target_arch = "x86_64"))]
+const _: () = {
+	["Size of spa_pod_object_body"][::std::mem::size_of::<spa_pod_object_body>() - 8usize];
+	["Alignment of spa_pod_object_body"][::std::mem::align_of::<spa_pod_object_body>() - 4usize];
+	["Offset of field: spa_pod_object_body::type_"][::std::mem::offset_of!(spa_pod_object_body, type_) - 0usize];
+	["Offset of field: spa_pod_object_body::id"][::std::mem::offset_of!(spa_pod_object_body, id) - 4usize];
+};
 #[repr(C)]
 #[derive(Debug, Copy, Clone, PartialEq, Eq)]
 pub struct spa_pod_object {
 	pub pod: spa_pod,
 	pub body: spa_pod_object_body,
 }
+#[cfg(all(test, target_os = "linux", target_arch = "x86_64"))]
+const _: () = {
+	["Size of spa_pod_object"][::std::mem::size_of::<spa_pod_object>() - 16usize];
+	["Alignment of spa_pod_object"][::std::mem::align_of::<spa_pod_object>() - 4usize];
+	["Offset of field: spa_pod_object::pod"][::std::mem::offset_of!(spa_pod_object, pod) - 0usize];
+	["Offset of field: spa_pod_object::body"][::std::mem::offset_of!(spa_pod_object, body) - 8usize];
+};
 #[repr(C)]
 #[derive(Debug, Copy, Clone, PartialEq, Eq)]
 pub struct spa_pod_prop {
@@ -159,6 +223,14 @@ pub struct spa_pod_prop {
 	pub flags: u32,
 	pub value: spa_pod,
 }
+#[cfg(all(test, target_os = "linux", target_arch = "x86_64"))]
+const _: () = {
+	["Size of spa_pod_prop"][::std::mem::size_of::<spa_pod_prop>() - 16usize];
+	["Alignment of spa_pod_prop"][::std::mem::align_of::<spa_pod_prop>() - 4usize];
+	["Offset of field: spa_pod_prop::key"][::std::mem::offset_of!(spa_pod_prop, key) - 0usize];
+	["Offset of field: spa_pod_prop::flags"][::std::mem::offset_of!(spa_pod_prop, flags) - 4usize];
+	["Offset of field: spa_pod_prop::value"][::std::mem::offset_of!(spa_pod_prop, value) - 8usize];
+};
 pub const SPA_META_Invalid: spa_meta_type = 0;
 pub const SPA_META_Header: spa_meta_type = 1;
 pub const SPA_META_VideoCrop: spa_meta_type = 2;
@@ -180,6 +252,14 @@ pub struct spa_meta {
 	pub size: u32,
 	pub data: *mut ::std::os::raw::c_void,
 }
+#[cfg(all(test, target_os = "linux", target_arch = "x86_64"))]
+const _: () = {
+	["Size of spa_meta"][::std::mem::size_of::<spa_meta>() - 16usize];
+	["Alignment of spa_meta"][::std::mem::align_of::<spa_meta>() - 8usize];
+	["Offset of field: spa_meta::type_"][::std::mem::offset_of!(spa_meta, type_) - 0usize];
+	["Offset of field: spa_meta::size"][::std::mem::offset_of!(spa_meta, size) - 4usize];
+	["Offset of field: spa_meta::data"][::std::mem::offset_of!(spa_meta, data) - 8usize];
+};
 #[repr(C)]
 #[derive(Debug, Copy, Clone, PartialEq, Eq)]
 pub struct spa_meta_header {
@@ -189,11 +269,27 @@ pub struct spa_meta_header {
 	pub dts_offset: i64,
 	pub seq: u64,
 }
+#[cfg(all(test, target_os = "linux", target_arch = "x86_64"))]
+const _: () = {
+	["Size of spa_meta_header"][::std::mem::size_of::<spa_meta_header>() - 32usize];
+	["Alignment of spa_meta_header"][::std::mem::align_of::<spa_meta_header>() - 8usize];
+	["Offset of field: spa_meta_header::flags"][::std::mem::offset_of!(spa_meta_header, flags) - 0usize];
+	["Offset of field: spa_meta_header::offset"][::std::mem::offset_of!(spa_meta_header, offset) - 4usize];
+	["Offset of field: spa_meta_header::pts"][::std::mem::offset_of!(spa_meta_header, pts) - 8usize];
+	["Offset of field: spa_meta_header::dts_offset"][::std::mem::offset_of!(spa_meta_header, dts_offset) - 16usize];
+	["Offset of field: spa_meta_header::seq"][::std::mem::offset_of!(spa_meta_header, seq) - 24usize];
+};
 #[repr(C)]
 #[derive(Debug, Copy, Clone, PartialEq, Eq)]
 pub struct spa_meta_region {
 	pub region: spa_region,
 }
+#[cfg(all(test, target_os = "linux", target_arch = "x86_64"))]
+const _: () = {
+	["Size of spa_meta_region"][::std::mem::size_of::<spa_meta_region>() - 16usize];
+	["Alignment of spa_meta_region"][::std::mem::align_of::<spa_meta_region>() - 4usize];
+	["Offset of field: spa_meta_region::region"][::std::mem::offset_of!(spa_meta_region, region) - 0usize];
+};
 #[repr(C)]
 #[derive(Debug, Copy, Clone, PartialEq, Eq)]
 pub struct spa_meta_bitmap {
@@ -202,6 +298,15 @@ pub struct spa_meta_bitmap {
 	pub stride: i32,
 	pub offset: u32,
 }
+#[cfg(all(test, target_os = "linux", target_arch = "x86_64"))]
+const _: () = {
+	["Size of spa_meta_bitmap"][::std::mem::size_of::<spa_meta_bitmap>() - 20usize];
+	["Alignment of spa_meta_bitmap"][::std::mem::align_of::<spa_meta_bitmap>() - 4usize];
+	["Offset of field: spa_meta_bitmap::format"][::std::mem::offset_of!(spa_meta_bitmap, format) - 0usize];
+	["Offset of field: spa_meta_bitmap::size"][::std::mem::offset_of!(spa_meta_bitmap, size) - 4usize];
+	["Offset of field: spa_meta_bitmap::stride"][::std::mem::offset_of!(spa_meta_bitmap, stride) - 12usize];
+	["Offset of field: spa_meta_bitmap::offset"][::std::mem::offset_of!(spa_meta_bitmap, offset) - 16usize];
+};
 #[repr(C)]
 #[derive(Debug, Copy, Clone, PartialEq, Eq)]
 pub struct spa_meta_cursor {
@@ -211,11 +316,29 @@ pub struct spa_meta_cursor {
 	pub hotspot: spa_point,
 	pub bitmap_offset: u32,
 }
+#[cfg(all(test, target_os = "linux", target_arch = "x86_64"))]
+const _: () = {
+	["Size of spa_meta_cursor"][::std::mem::size_of::<spa_meta_cursor>() - 28usize];
+	["Alignment of spa_meta_cursor"][::std::mem::align_of::<spa_meta_cursor>() - 4usize];
+	["Offset of field: spa_meta_cursor::id"][::std::mem::offset_of!(spa_meta_cursor, id) - 0usize];
+	["Offset of field: spa_meta_cursor::flags"][::std::mem::offset_of!(spa_meta_cursor, flags) - 4usize];
+	["Offset of field: spa_meta_cursor::position"][::std::mem::offset_of!(spa_meta_cursor, position) - 8usize];
+	["Offset of field: spa_meta_cursor::hotspot"][::std::mem::offset_of!(spa_meta_cursor, hotspot) - 16usize];
+	["Offset of field: spa_meta_cursor::bitmap_offset"]
+		[::std::mem::offset_of!(spa_meta_cursor, bitmap_offset) - 24usize];
+};
 #[repr(C)]
 #[derive(Debug, Copy, Clone, PartialEq, Eq)]
 pub struct spa_meta_videotransform {
 	pub transform: u32,
 }
+#[cfg(all(test, target_os = "linux", target_arch = "x86_64"))]
+const _: () = {
+	["Size of spa_meta_videotransform"][::std::mem::size_of::<spa_meta_videotransform>() - 4usize];
+	["Alignment of spa_meta_videotransform"][::std::mem::align_of::<spa_meta_videotransform>() - 4usize];
+	["Offset of field: spa_meta_videotransform::transform"]
+		[::std::mem::offset_of!(spa_meta_videotransform, transform) - 0usize];
+};
 pub const SPA_DATA_Invalid: spa_data_type = 0;
 pub const SPA_DATA_MemPtr: spa_data_type = 1;
 pub const SPA_DATA_MemFd: spa_data_type = 2;
@@ -232,6 +355,15 @@ pub struct spa_chunk {
 	pub stride: i32,
 	pub flags: i32,
 }
+#[cfg(all(test, target_os = "linux", target_arch = "x86_64"))]
+const _: () = {
+	["Size of spa_chunk"][::std::mem::size_of::<spa_chunk>() - 16usize];
+	["Alignment of spa_chunk"][::std::mem::align_of::<spa_chunk>() - 4usize];
+	["Offset of field: spa_chunk::offset"][::std::mem::offset_of!(spa_chunk, offset) - 0usize];
+	["Offset of field: spa_chunk::size"][::std::mem::offset_of!(spa_chunk, size) - 4usize];
+	["Offset of field: spa_chunk::stride"][::std::mem::offset_of!(spa_chunk, stride) - 8usize];
+	["Offset of field: spa_chunk::flags"][::std::mem::offset_of!(spa_chunk, flags) - 12usize];
+};
 #[repr(C)]
 #[derive(Debug, Copy, Clone, PartialEq, Eq)]
 pub struct spa_data {
@@ -243,6 +375,18 @@ pub struct spa_data {
 	pub data: *mut ::std::os::raw::c_void,
 	pub chunk: *mut spa_chunk,
 }
+#[cfg(all(test, target_os = "linux", target_arch = "x86_64"))]
+const _: () = {
+	["Size of spa_data"][::std::mem::size_of::<spa_data>() - 40usize];
+	["Alignment of spa_data"][::std::mem::align_of::<spa_data>() - 8usize];
+	["Offset of field: spa_data::type_"][::std::mem::offset_of!(spa_data, type_) - 0usize];
+	["Offset of field: spa_data::flags"][::std::mem::offset_of!(spa_data, flags) - 4usize];
+	["Offset of field: spa_data::fd"][::std::mem::offset_of!(spa_data, fd) - 8usize];
+	["Offset of field: spa_data::mapoffset"][::std::mem::offset_of!(spa_data, mapoffset) - 16usize];
+	["Offset of field: spa_data::maxsize"][::std::mem::offset_of!(spa_data, maxsize) - 20usize];
+	["Offset of field: spa_data::data"][::std::mem::offset_of!(spa_data, data) - 24usize];
+	["Offset of field: spa_data::chunk"][::std::mem::offset_of!(spa_data, chunk) - 32usize];
+};
 #[repr(C)]
 #[derive(Debug, Copy, Clone, PartialEq, Eq)]
 pub struct spa_buffer {
@@ -251,6 +395,15 @@ pub struct spa_buffer {
 	pub metas: *mut spa_meta,
 	pub datas: *mut spa_data,
 }
+#[cfg(all(test, target_os = "linux", target_arch = "x86_64"))]
+const _: () = {
+	["Size of spa_buffer"][::std::mem::size_of::<spa_buffer>() - 24usize];
+	["Alignment of spa_buffer"][::std::mem::align_of::<spa_buffer>() - 8usize];
+	["Offset of field: spa_buffer::n_metas"][::std::mem::offset_of!(spa_buffer, n_metas) - 0usize];
+	["Offset of field: spa_buffer::n_datas"][::std::mem::offset_of!(spa_buffer, n_datas) - 4usize];
+	["Offset of field: spa_buffer::metas"][::std::mem::offset_of!(spa_buffer, metas) - 8usize];
+	["Offset of field: spa_buffer::datas"][::std::mem::offset_of!(spa_buffer, datas) - 16usize];
+};
 pub const SPA_AUDIO_FORMAT_UNKNOWN: spa_audio_format = 0;
 pub const SPA_AUDIO_FORMAT_ENCODED: spa_audio_format = 1;
 pub const SPA_AUDIO_FORMAT_START_Interleaved: spa_audio_format = 256;
@@ -443,6 +596,16 @@ pub struct spa_audio_info_raw {
 	pub channels: u32,
 	pub position: [u32; 64usize],
 }
+#[cfg(all(test, target_os = "linux", target_arch = "x86_64"))]
+const _: () = {
+	["Size of spa_audio_info_raw"][::std::mem::size_of::<spa_audio_info_raw>() - 272usize];
+	["Alignment of spa_audio_info_raw"][::std::mem::align_of::<spa_audio_info_raw>() - 4usize];
+	["Offset of field: spa_audio_info_raw::format"][::std::mem::offset_of!(spa_audio_info_raw, format) - 0usize];
+	["Offset of field: spa_audio_info_raw::flags"][::std::mem::offset_of!(spa_audio_info_raw, flags) - 4usize];
+	["Offset of field: spa_audio_info_raw::rate"][::std::mem::offset_of!(spa_audio_info_raw, rate) - 8usize];
+	["Offset of field: spa_audio_info_raw::channels"][::std::mem::offset_of!(spa_audio_info_raw, channels) - 12usize];
+	["Offset of field: spa_audio_info_raw::position"][::std::mem::offset_of!(spa_audio_info_raw, position) - 16usize];
+};
 pub const SPA_PARAM_Invalid: spa_param_type = 0;
 pub const SPA_PARAM_PropInfo: spa_param_type = 1;
 pub const SPA_PARAM_Props: spa_param_type = 2;
@@ -474,6 +637,16 @@ pub struct spa_param_info {
 	pub seq: i32,
 	pub padding: [u32; 4usize],
 }
+#[cfg(all(test, target_os = "linux", target_arch = "x86_64"))]
+const _: () = {
+	["Size of spa_param_info"][::std::mem::size_of::<spa_param_info>() - 32usize];
+	["Alignment of spa_param_info"][::std::mem::align_of::<spa_param_info>() - 4usize];
+	["Offset of field: spa_param_info::id"][::std::mem::offset_of!(spa_param_info, id) - 0usize];
+	["Offset of field: spa_param_info::flags"][::std::mem::offset_of!(spa_param_info, flags) - 4usize];
+	["Offset of field: spa_param_info::user"][::std::mem::offset_of!(spa_param_info, user) - 8usize];
+	["Offset of field: spa_param_info::seq"][::std::mem::offset_of!(spa_param_info, seq) - 12usize];
+	["Offset of field: spa_param_info::padding"][::std::mem::offset_of!(spa_param_info, padding) - 16usize];
+};
 pub const SPA_PARAM_BUFFERS_START: spa_param_buffers = 0;
 pub const SPA_PARAM_BUFFERS_buffers: spa_param_buffers = 1;
 pub const SPA_PARAM_BUFFERS_blocks: spa_param_buffers = 2;
@@ -787,6 +960,37 @@ pub struct spa_video_info_raw {
 	pub transfer_function: spa_video_transfer_function,
 	pub color_primaries: spa_video_color_primaries,
 }
+#[cfg(all(test, target_os = "linux", target_arch = "x86_64"))]
+const _: () = {
+	["Size of spa_video_info_raw"][::std::mem::size_of::<spa_video_info_raw>() - 88usize];
+	["Alignment of spa_video_info_raw"][::std::mem::align_of::<spa_video_info_raw>() - 8usize];
+	["Offset of field: spa_video_info_raw::format"][::std::mem::offset_of!(spa_video_info_raw, format) - 0usize];
+	["Offset of field: spa_video_info_raw::flags"][::std::mem::offset_of!(spa_video_info_raw, flags) - 4usize];
+	["Offset of field: spa_video_info_raw::modifier"][::std::mem::offset_of!(spa_video_info_raw, modifier) - 8usize];
+	["Offset of field: spa_video_info_raw::size"][::std::mem::offset_of!(spa_video_info_raw, size) - 16usize];
+	["Offset of field: spa_video_info_raw::framerate"][::std::mem::offset_of!(spa_video_info_raw, framerate) - 24usize];
+	["Offset of field: spa_video_info_raw::max_framerate"]
+		[::std::mem::offset_of!(spa_video_info_raw, max_framerate) - 32usize];
+	["Offset of field: spa_video_info_raw::views"][::std::mem::offset_of!(spa_video_info_raw, views) - 40usize];
+	["Offset of field: spa_video_info_raw::interlace_mode"]
+		[::std::mem::offset_of!(spa_video_info_raw, interlace_mode) - 44usize];
+	["Offset of field: spa_video_info_raw::pixel_aspect_ratio"]
+		[::std::mem::offset_of!(spa_video_info_raw, pixel_aspect_ratio) - 48usize];
+	["Offset of field: spa_video_info_raw::multiview_mode"]
+		[::std::mem::offset_of!(spa_video_info_raw, multiview_mode) - 56usize];
+	["Offset of field: spa_video_info_raw::multiview_flags"]
+		[::std::mem::offset_of!(spa_video_info_raw, multiview_flags) - 60usize];
+	["Offset of field: spa_video_info_raw::chroma_site"]
+		[::std::mem::offset_of!(spa_video_info_raw, chroma_site) - 64usize];
+	["Offset of field: spa_video_info_raw::color_range"]
+		[::std::mem::offset_of!(spa_video_info_raw, color_range) - 68usize];
+	["Offset of field: spa_video_info_raw::color_matrix"]
+		[::std::mem::offset_of!(spa_video_info_raw, color_matrix) - 72usize];
+	["Offset of field: spa_video_info_raw::transfer_function"]
+		[::std::mem::offset_of!(spa_video_info_raw, transfer_function) - 76usize];
+	["Offset of field: spa_video_info_raw::color_primaries"]
+		[::std::mem::offset_of!(spa_video_info_raw, color_primaries) - 80usize];
+};
 #[repr(C)]
 #[derive(Debug, Copy, Clone, PartialEq, Eq)]
 pub struct spa_video_info_dsp {
@@ -794,6 +998,14 @@ pub struct spa_video_info_dsp {
 	pub flags: u32,
 	pub modifier: u64,
 }
+#[cfg(all(test, target_os = "linux", target_arch = "x86_64"))]
+const _: () = {
+	["Size of spa_video_info_dsp"][::std::mem::size_of::<spa_video_info_dsp>() - 16usize];
+	["Alignment of spa_video_info_dsp"][::std::mem::align_of::<spa_video_info_dsp>() - 8usize];
+	["Offset of field: spa_video_info_dsp::format"][::std::mem::offset_of!(spa_video_info_dsp, format) - 0usize];
+	["Offset of field: spa_video_info_dsp::flags"][::std::mem::offset_of!(spa_video_info_dsp, flags) - 4usize];
+	["Offset of field: spa_video_info_dsp::modifier"][::std::mem::offset_of!(spa_video_info_dsp, modifier) - 8usize];
+};
 pub const SPA_H264_STREAM_FORMAT_UNKNOWN: spa_h264_stream_format = 0;
 pub const SPA_H264_STREAM_FORMAT_AVC: spa_h264_stream_format = 1;
 pub const SPA_H264_STREAM_FORMAT_AVC3: spa_h264_stream_format = 2;
@@ -812,6 +1024,20 @@ pub struct spa_video_info_h264 {
 	pub stream_format: spa_h264_stream_format,
 	pub alignment: spa_h264_alignment,
 }
+#[cfg(all(test, target_os = "linux", target_arch = "x86_64"))]
+const _: () = {
+	["Size of spa_video_info_h264"][::std::mem::size_of::<spa_video_info_h264>() - 32usize];
+	["Alignment of spa_video_info_h264"][::std::mem::align_of::<spa_video_info_h264>() - 4usize];
+	["Offset of field: spa_video_info_h264::size"][::std::mem::offset_of!(spa_video_info_h264, size) - 0usize];
+	["Offset of field: spa_video_info_h264::framerate"]
+		[::std::mem::offset_of!(spa_video_info_h264, framerate) - 8usize];
+	["Offset of field: spa_video_info_h264::max_framerate"]
+		[::std::mem::offset_of!(spa_video_info_h264, max_framerate) - 16usize];
+	["Offset of field: spa_video_info_h264::stream_format"]
+		[::std::mem::offset_of!(spa_video_info_h264, stream_format) - 24usize];
+	["Offset of field: spa_video_info_h264::alignment"]
+		[::std::mem::offset_of!(spa_video_info_h264, alignment) - 28usize];
+};
 #[repr(C)]
 #[derive(Debug, Copy, Clone, PartialEq, Eq)]
 pub struct spa_video_info_mjpg {
@@ -819,6 +1045,16 @@ pub struct spa_video_info_mjpg {
 	pub framerate: spa_fraction,
 	pub max_framerate: spa_fraction,
 }
+#[cfg(all(test, target_os = "linux", target_arch = "x86_64"))]
+const _: () = {
+	["Size of spa_video_info_mjpg"][::std::mem::size_of::<spa_video_info_mjpg>() - 24usize];
+	["Alignment of spa_video_info_mjpg"][::std::mem::align_of::<spa_video_info_mjpg>() - 4usize];
+	["Offset of field: spa_video_info_mjpg::size"][::std::mem::offset_of!(spa_video_info_mjpg, size) - 0usize];
+	["Offset of field: spa_video_info_mjpg::framerate"]
+		[::std::mem::offset_of!(spa_video_info_mjpg, framerate) - 8usize];
+	["Offset of field: spa_video_info_mjpg::max_framerate"]
+		[::std::mem::offset_of!(spa_video_info_mjpg, max_framerate) - 16usize];
+};
 #[repr(C)]
 #[derive(Copy, Clone)]
 pub struct spa_video_info {
@@ -834,18 +1070,53 @@ pub union spa_video_info__bindgen_ty_1 {
 	pub h264: spa_video_info_h264,
 	pub mjpg: spa_video_info_mjpg,
 }
+#[cfg(all(test, target_os = "linux", target_arch = "x86_64"))]
+const _: () = {
+	["Size of spa_video_info__bindgen_ty_1"][::std::mem::size_of::<spa_video_info__bindgen_ty_1>() - 88usize];
+	["Alignment of spa_video_info__bindgen_ty_1"][::std::mem::align_of::<spa_video_info__bindgen_ty_1>() - 8usize];
+	["Offset of field: spa_video_info__bindgen_ty_1::raw"]
+		[::std::mem::offset_of!(spa_video_info__bindgen_ty_1, raw) - 0usize];
+	["Offset of field: spa_video_info__bindgen_ty_1::dsp"]
+		[::std::mem::offset_of!(spa_video_info__bindgen_ty_1, dsp) - 0usize];
+	["Offset of field: spa_video_info__bindgen_ty_1::h264"]
+		[::std::mem::offset_of!(spa_video_info__bindgen_ty_1, h264) - 0usize];
+	["Offset of field: spa_video_info__bindgen_ty_1::mjpg"]
+		[::std::mem::offset_of!(spa_video_info__bindgen_ty_1, mjpg) - 0usize];
+};
+#[cfg(all(test, target_os = "linux", target_arch = "x86_64"))]
+const _: () = {
+	["Size of spa_video_info"][::std::mem::size_of::<spa_video_info>() - 96usize];
+	["Alignment of spa_video_info"][::std::mem::align_of::<spa_video_info>() - 8usize];
+	["Offset of field: spa_video_info::media_type"][::std::mem::offset_of!(spa_video_info, media_type) - 0usize];
+	["Offset of field: spa_video_info::media_subtype"][::std::mem::offset_of!(spa_video_info, media_subtype) - 4usize];
+	["Offset of field: spa_video_info::info"][::std::mem::offset_of!(spa_video_info, info) - 8usize];
+};
 #[repr(C)]
 #[derive(Debug, Copy, Clone, PartialEq, Eq)]
 pub struct spa_list {
 	pub next: *mut spa_list,
 	pub prev: *mut spa_list,
 }
+#[cfg(all(test, target_os = "linux", target_arch = "x86_64"))]
+const _: () = {
+	["Size of spa_list"][::std::mem::size_of::<spa_list>() - 16usize];
+	["Alignment of spa_list"][::std::mem::align_of::<spa_list>() - 8usize];
+	["Offset of field: spa_list::next"][::std::mem::offset_of!(spa_list, next) - 0usize];
+	["Offset of field: spa_list::prev"][::std::mem::offset_of!(spa_list, prev) - 8usize];
+};
 #[repr(C)]
 #[derive(Debug, Copy, Clone, PartialEq, Eq)]
 pub struct spa_callbacks {
 	pub funcs: *const ::std::os::raw::c_void,
 	pub data: *mut ::std::os::raw::c_void,
 }
+#[cfg(all(test, target_os = "linux", target_arch = "x86_64"))]
+const _: () = {
+	["Size of spa_callbacks"][::std::mem::size_of::<spa_callbacks>() - 16usize];
+	["Alignment of spa_callbacks"][::std::mem::align_of::<spa_callbacks>() - 8usize];
+	["Offset of field: spa_callbacks::funcs"][::std::mem::offset_of!(spa_callbacks, funcs) - 0usize];
+	["Offset of field: spa_callbacks::data"][::std::mem::offset_of!(spa_callbacks, data) - 8usize];
+};
 #[repr(C)]
 #[derive(Debug, Copy, Clone, PartialEq, Eq)]
 pub struct spa_interface {
@@ -853,11 +1124,25 @@ pub struct spa_interface {
 	pub version: u32,
 	pub cb: spa_callbacks,
 }
+#[cfg(all(test, target_os = "linux", target_arch = "x86_64"))]
+const _: () = {
+	["Size of spa_interface"][::std::mem::size_of::<spa_interface>() - 32usize];
+	["Alignment of spa_interface"][::std::mem::align_of::<spa_interface>() - 8usize];
+	["Offset of field: spa_interface::type_"][::std::mem::offset_of!(spa_interface, type_) - 0usize];
+	["Offset of field: spa_interface::version"][::std::mem::offset_of!(spa_interface, version) - 8usize];
+	["Offset of field: spa_interface::cb"][::std::mem::offset_of!(spa_interface, cb) - 16usize];
+};
 #[repr(C)]
 #[derive(Debug, Copy, Clone, PartialEq, Eq)]
 pub struct spa_hook_list {
 	pub list: spa_list,
 }
+#[cfg(all(test, target_os = "linux", target_arch = "x86_64"))]
+const _: () = {
+	["Size of spa_hook_list"][::std::mem::size_of::<spa_hook_list>() - 16usize];
+	["Alignment of spa_hook_list"][::std::mem::align_of::<spa_hook_list>() - 8usize];
+	["Offset of field: spa_hook_list::list"][::std::mem::offset_of!(spa_hook_list, list) - 0usize];
+};
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct spa_hook {
@@ -866,6 +1151,15 @@ pub struct spa_hook {
 	pub removed: ::std::option::Option<unsafe extern "C" fn(hook: *mut spa_hook)>,
 	pub priv_: *mut ::std::os::raw::c_void,
 }
+#[cfg(all(test, target_os = "linux", target_arch = "x86_64"))]
+const _: () = {
+	["Size of spa_hook"][::std::mem::size_of::<spa_hook>() - 48usize];
+	["Alignment of spa_hook"][::std::mem::align_of::<spa_hook>() - 8usize];
+	["Offset of field: spa_hook::link"][::std::mem::offset_of!(spa_hook, link) - 0usize];
+	["Offset of field: spa_hook::cb"][::std::mem::offset_of!(spa_hook, cb) - 16usize];
+	["Offset of field: spa_hook::removed"][::std::mem::offset_of!(spa_hook, removed) - 32usize];
+	["Offset of field: spa_hook::priv_"][::std::mem::offset_of!(spa_hook, priv_) - 40usize];
+};
 #[repr(C)]
 #[derive(Debug, Copy, Clone, PartialEq, Eq)]
 pub struct spa_pod_frame {
@@ -874,6 +1168,15 @@ pub struct spa_pod_frame {
 	pub offset: u32,
 	pub flags: u32,
 }
+#[cfg(all(test, target_os = "linux", target_arch = "x86_64"))]
+const _: () = {
+	["Size of spa_pod_frame"][::std::mem::size_of::<spa_pod_frame>() - 24usize];
+	["Alignment of spa_pod_frame"][::std::mem::align_of::<spa_pod_frame>() - 8usize];
+	["Offset of field: spa_pod_frame::pod"][::std::mem::offset_of!(spa_pod_frame, pod) - 0usize];
+	["Offset of field: spa_pod_frame::parent"][::std::mem::offset_of!(spa_pod_frame, parent) - 8usize];
+	["Offset of field: spa_pod_frame::offset"][::std::mem::offset_of!(spa_pod_frame, offset) - 16usize];
+	["Offset of field: spa_pod_frame::flags"][::std::mem::offset_of!(spa_pod_frame, flags) - 20usize];
+};
 #[repr(C)]
 #[derive(Debug, Copy, Clone, PartialEq, Eq)]
 pub struct spa_pod_builder_state {
@@ -881,6 +1184,14 @@ pub struct spa_pod_builder_state {
 	pub flags: u32,
 	pub frame: *mut spa_pod_frame,
 }
+#[cfg(all(test, target_os = "linux", target_arch = "x86_64"))]
+const _: () = {
+	["Size of spa_pod_builder_state"][::std::mem::size_of::<spa_pod_builder_state>() - 16usize];
+	["Alignment of spa_pod_builder_state"][::std::mem::align_of::<spa_pod_builder_state>() - 8usize];
+	["Offset of field: spa_pod_builder_state::offset"][::std::mem::offset_of!(spa_pod_builder_state, offset) - 0usize];
+	["Offset of field: spa_pod_builder_state::flags"][::std::mem::offset_of!(spa_pod_builder_state, flags) - 4usize];
+	["Offset of field: spa_pod_builder_state::frame"][::std::mem::offset_of!(spa_pod_builder_state, frame) - 8usize];
+};
 #[repr(C)]
 #[derive(Debug, Copy, Clone, PartialEq, Eq)]
 pub struct spa_pod_builder {
@@ -890,6 +1201,16 @@ pub struct spa_pod_builder {
 	pub state: spa_pod_builder_state,
 	pub callbacks: spa_callbacks,
 }
+#[cfg(all(test, target_os = "linux", target_arch = "x86_64"))]
+const _: () = {
+	["Size of spa_pod_builder"][::std::mem::size_of::<spa_pod_builder>() - 48usize];
+	["Alignment of spa_pod_builder"][::std::mem::align_of::<spa_pod_builder>() - 8usize];
+	["Offset of field: spa_pod_builder::data"][::std::mem::offset_of!(spa_pod_builder, data) - 0usize];
+	["Offset of field: spa_pod_builder::size"][::std::mem::offset_of!(spa_pod_builder, size) - 8usize];
+	["Offset of field: spa_pod_builder::_padding"][::std::mem::offset_of!(spa_pod_builder, _padding) - 12usize];
+	["Offset of field: spa_pod_builder::state"][::std::mem::offset_of!(spa_pod_builder, state) - 16usize];
+	["Offset of field: spa_pod_builder::callbacks"][::std::mem::offset_of!(spa_pod_builder, callbacks) - 32usize];
+};
 #[repr(C)]
 #[derive(Debug, Copy, Clone, PartialEq, Eq)]
 pub struct spa_pod_parser_state {
@@ -897,6 +1218,14 @@ pub struct spa_pod_parser_state {
 	pub flags: u32,
 	pub frame: *mut spa_pod_frame,
 }
+#[cfg(all(test, target_os = "linux", target_arch = "x86_64"))]
+const _: () = {
+	["Size of spa_pod_parser_state"][::std::mem::size_of::<spa_pod_parser_state>() - 16usize];
+	["Alignment of spa_pod_parser_state"][::std::mem::align_of::<spa_pod_parser_state>() - 8usize];
+	["Offset of field: spa_pod_parser_state::offset"][::std::mem::offset_of!(spa_pod_parser_state, offset) - 0usize];
+	["Offset of field: spa_pod_parser_state::flags"][::std::mem::offset_of!(spa_pod_parser_state, flags) - 4usize];
+	["Offset of field: spa_pod_parser_state::frame"][::std::mem::offset_of!(spa_pod_parser_state, frame) - 8usize];
+};
 #[repr(C)]
 #[derive(Debug, Copy, Clone, PartialEq, Eq)]
 pub struct spa_pod_parser {
@@ -905,26 +1234,59 @@ pub struct spa_pod_parser {
 	pub _padding: u32,
 	pub state: spa_pod_parser_state,
 }
+#[cfg(all(test, target_os = "linux", target_arch = "x86_64"))]
+const _: () = {
+	["Size of spa_pod_parser"][::std::mem::size_of::<spa_pod_parser>() - 32usize];
+	["Alignment of spa_pod_parser"][::std::mem::align_of::<spa_pod_parser>() - 8usize];
+	["Offset of field: spa_pod_parser::data"][::std::mem::offset_of!(spa_pod_parser, data) - 0usize];
+	["Offset of field: spa_pod_parser::size"][::std::mem::offset_of!(spa_pod_parser, size) - 8usize];
+	["Offset of field: spa_pod_parser::_padding"][::std::mem::offset_of!(spa_pod_parser, _padding) - 12usize];
+	["Offset of field: spa_pod_parser::state"][::std::mem::offset_of!(spa_pod_parser, state) - 16usize];
+};
 #[repr(C)]
 #[derive(Debug, Copy, Clone, PartialEq, Eq)]
 pub struct spa_system {
 	pub iface: spa_interface,
 }
+#[cfg(all(test, target_os = "linux", target_arch = "x86_64"))]
+const _: () = {
+	["Size of spa_system"][::std::mem::size_of::<spa_system>() - 32usize];
+	["Alignment of spa_system"][::std::mem::align_of::<spa_system>() - 8usize];
+	["Offset of field: spa_system::iface"][::std::mem::offset_of!(spa_system, iface) - 0usize];
+};
 #[repr(C)]
 #[derive(Debug, Copy, Clone, PartialEq, Eq)]
 pub struct spa_loop {
 	pub iface: spa_interface,
 }
+#[cfg(all(test, target_os = "linux", target_arch = "x86_64"))]
+const _: () = {
+	["Size of spa_loop"][::std::mem::size_of::<spa_loop>() - 32usize];
+	["Alignment of spa_loop"][::std::mem::align_of::<spa_loop>() - 8usize];
+	["Offset of field: spa_loop::iface"][::std::mem::offset_of!(spa_loop, iface) - 0usize];
+};
 #[repr(C)]
 #[derive(Debug, Copy, Clone, PartialEq, Eq)]
 pub struct spa_loop_control {
 	pub iface: spa_interface,
 }
+#[cfg(all(test, target_os = "linux", target_arch = "x86_64"))]
+const _: () = {
+	["Size of spa_loop_control"][::std::mem::size_of::<spa_loop_control>() - 32usize];
+	["Alignment of spa_loop_control"][::std::mem::align_of::<spa_loop_control>() - 8usize];
+	["Offset of field: spa_loop_control::iface"][::std::mem::offset_of!(spa_loop_control, iface) - 0usize];
+};
 #[repr(C)]
 #[derive(Debug, Copy, Clone, PartialEq, Eq)]
 pub struct spa_loop_utils {
 	pub iface: spa_interface,
 }
+#[cfg(all(test, target_os = "linux", target_arch = "x86_64"))]
+const _: () = {
+	["Size of spa_loop_utils"][::std::mem::size_of::<spa_loop_utils>() - 32usize];
+	["Alignment of spa_loop_utils"][::std::mem::align_of::<spa_loop_utils>() - 8usize];
+	["Offset of field: spa_loop_utils::iface"][::std::mem::offset_of!(spa_loop_utils, iface) - 0usize];
+};
 pub type spa_source_func_t = ::std::option::Option<unsafe extern "C" fn(source: *mut spa_source)>;
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
@@ -937,6 +1299,18 @@ pub struct spa_source {
 	pub rmask: u32,
 	pub priv_: *mut ::std::os::raw::c_void,
 }
+#[cfg(all(test, target_os = "linux", target_arch = "x86_64"))]
+const _: () = {
+	["Size of spa_source"][::std::mem::size_of::<spa_source>() - 48usize];
+	["Alignment of spa_source"][::std::mem::align_of::<spa_source>() - 8usize];
+	["Offset of field: spa_source::loop_"][::std::mem::offset_of!(spa_source, loop_) - 0usize];
+	["Offset of field: spa_source::func"][::std::mem::offset_of!(spa_source, func) - 8usize];
+	["Offset of field: spa_source::data"][::std::mem::offset_of!(spa_source, data) - 16usize];
+	["Offset of field: spa_source::fd"][::std::mem::offset_of!(spa_source, fd) - 24usize];
+	["Offset of field: spa_source::mask"][::std::mem::offset_of!(spa_source, mask) - 28usize];
+	["Offset of field: spa_source::rmask"][::std::mem::offset_of!(spa_source, rmask) - 32usize];
+	["Offset of field: spa_source::priv_"][::std::mem::offset_of!(spa_source, priv_) - 40usize];
+};
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct spa_loop_control_hooks {
@@ -944,6 +1318,16 @@ pub struct spa_loop_control_hooks {
 	pub before: ::std::option::Option<unsafe extern "C" fn(data: *mut ::std::os::raw::c_void)>,
 	pub after: ::std::option::Option<unsafe extern "C" fn(data: *mut ::std::os::raw::c_void)>,
 }
+#[cfg(all(test, target_os = "linux", target_arch = "x86_64"))]
+const _: () = {
+	["Size of spa_loop_control_hooks"][::std::mem::size_of::<spa_loop_control_hooks>() - 24usize];
+	["Alignment of spa_loop_control_hooks"][::std::mem::align_of::<spa_loop_control_hooks>() - 8usize];
+	["Offset of field: spa_loop_control_hooks::version"]
+		[::std::mem::offset_of!(spa_loop_control_hooks, version) - 0usize];
+	["Offset of field: spa_loop_control_hooks::before"]
+		[::std::mem::offset_of!(spa_loop_control_hooks, before) - 8usize];
+	["Offset of field: spa_loop_control_hooks::after"][::std::mem::offset_of!(spa_loop_control_hooks, after) - 16usize];
+};
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct spa_loop_control_methods {
@@ -987,6 +1371,37 @@ pub struct spa_loop_control_methods {
 	pub accept:
 		::std::option::Option<unsafe extern "C" fn(object: *mut ::std::os::raw::c_void) -> ::std::os::raw::c_int>,
 }
+#[cfg(all(test, target_os = "linux", target_arch = "x86_64"))]
+const _: () = {
+	["Size of spa_loop_control_methods"][::std::mem::size_of::<spa_loop_control_methods>() - 104usize];
+	["Alignment of spa_loop_control_methods"][::std::mem::align_of::<spa_loop_control_methods>() - 8usize];
+	["Offset of field: spa_loop_control_methods::version"]
+		[::std::mem::offset_of!(spa_loop_control_methods, version) - 0usize];
+	["Offset of field: spa_loop_control_methods::get_fd"]
+		[::std::mem::offset_of!(spa_loop_control_methods, get_fd) - 8usize];
+	["Offset of field: spa_loop_control_methods::add_hook"]
+		[::std::mem::offset_of!(spa_loop_control_methods, add_hook) - 16usize];
+	["Offset of field: spa_loop_control_methods::enter"]
+		[::std::mem::offset_of!(spa_loop_control_methods, enter) - 24usize];
+	["Offset of field: spa_loop_control_methods::leave"]
+		[::std::mem::offset_of!(spa_loop_control_methods, leave) - 32usize];
+	["Offset of field: spa_loop_control_methods::iterate"]
+		[::std::mem::offset_of!(spa_loop_control_methods, iterate) - 40usize];
+	["Offset of field: spa_loop_control_methods::check"]
+		[::std::mem::offset_of!(spa_loop_control_methods, check) - 48usize];
+	["Offset of field: spa_loop_control_methods::lock"]
+		[::std::mem::offset_of!(spa_loop_control_methods, lock) - 56usize];
+	["Offset of field: spa_loop_control_methods::unlock"]
+		[::std::mem::offset_of!(spa_loop_control_methods, unlock) - 64usize];
+	["Offset of field: spa_loop_control_methods::get_time"]
+		[::std::mem::offset_of!(spa_loop_control_methods, get_time) - 72usize];
+	["Offset of field: spa_loop_control_methods::wait"]
+		[::std::mem::offset_of!(spa_loop_control_methods, wait) - 80usize];
+	["Offset of field: spa_loop_control_methods::signal"]
+		[::std::mem::offset_of!(spa_loop_control_methods, signal) - 88usize];
+	["Offset of field: spa_loop_control_methods::accept"]
+		[::std::mem::offset_of!(spa_loop_control_methods, accept) - 96usize];
+};
 pub type spa_source_io_func_t = ::std::option::Option<
 	unsafe extern "C" fn(data: *mut ::std::os::raw::c_void, fd: ::std::os::raw::c_int, mask: u32),
 >;
@@ -1071,12 +1486,46 @@ pub struct spa_loop_utils_methods {
 	pub destroy_source:
 		::std::option::Option<unsafe extern "C" fn(object: *mut ::std::os::raw::c_void, source: *mut spa_source)>,
 }
+#[cfg(all(test, target_os = "linux", target_arch = "x86_64"))]
+const _: () = {
+	["Size of spa_loop_utils_methods"][::std::mem::size_of::<spa_loop_utils_methods>() - 88usize];
+	["Alignment of spa_loop_utils_methods"][::std::mem::align_of::<spa_loop_utils_methods>() - 8usize];
+	["Offset of field: spa_loop_utils_methods::version"]
+		[::std::mem::offset_of!(spa_loop_utils_methods, version) - 0usize];
+	["Offset of field: spa_loop_utils_methods::add_io"]
+		[::std::mem::offset_of!(spa_loop_utils_methods, add_io) - 8usize];
+	["Offset of field: spa_loop_utils_methods::update_io"]
+		[::std::mem::offset_of!(spa_loop_utils_methods, update_io) - 16usize];
+	["Offset of field: spa_loop_utils_methods::add_idle"]
+		[::std::mem::offset_of!(spa_loop_utils_methods, add_idle) - 24usize];
+	["Offset of field: spa_loop_utils_methods::enable_idle"]
+		[::std::mem::offset_of!(spa_loop_utils_methods, enable_idle) - 32usize];
+	["Offset of field: spa_loop_utils_methods::add_event"]
+		[::std::mem::offset_of!(spa_loop_utils_methods, add_event) - 40usize];
+	["Offset of field: spa_loop_utils_methods::signal_event"]
+		[::std::mem::offset_of!(spa_loop_utils_methods, signal_event) - 48usize];
+	["Offset of field: spa_loop_utils_methods::add_timer"]
+		[::std::mem::offset_of!(spa_loop_utils_methods, add_timer) - 56usize];
+	["Offset of field: spa_loop_utils_methods::update_timer"]
+		[::std::mem::offset_of!(spa_loop_utils_methods, update_timer) - 64usize];
+	["Offset of field: spa_loop_utils_methods::add_signal"]
+		[::std::mem::offset_of!(spa_loop_utils_methods, add_signal) - 72usize];
+	["Offset of field: spa_loop_utils_methods::destroy_source"]
+		[::std::mem::offset_of!(spa_loop_utils_methods, destroy_source) - 80usize];
+};
 #[repr(C)]
 #[derive(Debug, Copy, Clone, PartialEq, Eq)]
 pub struct spa_dict_item {
 	pub key: *const ::std::os::raw::c_char,
 	pub value: *const ::std::os::raw::c_char,
 }
+#[cfg(all(test, target_os = "linux", target_arch = "x86_64"))]
+const _: () = {
+	["Size of spa_dict_item"][::std::mem::size_of::<spa_dict_item>() - 16usize];
+	["Alignment of spa_dict_item"][::std::mem::align_of::<spa_dict_item>() - 8usize];
+	["Offset of field: spa_dict_item::key"][::std::mem::offset_of!(spa_dict_item, key) - 0usize];
+	["Offset of field: spa_dict_item::value"][::std::mem::offset_of!(spa_dict_item, value) - 8usize];
+};
 #[repr(C)]
 #[derive(Debug, Copy, Clone, PartialEq, Eq)]
 pub struct spa_dict {
@@ -1084,6 +1533,14 @@ pub struct spa_dict {
 	pub n_items: u32,
 	pub items: *const spa_dict_item,
 }
+#[cfg(all(test, target_os = "linux", target_arch = "x86_64"))]
+const _: () = {
+	["Size of spa_dict"][::std::mem::size_of::<spa_dict>() - 16usize];
+	["Alignment of spa_dict"][::std::mem::align_of::<spa_dict>() - 8usize];
+	["Offset of field: spa_dict::flags"][::std::mem::offset_of!(spa_dict, flags) - 0usize];
+	["Offset of field: spa_dict::n_items"][::std::mem::offset_of!(spa_dict, n_items) - 4usize];
+	["Offset of field: spa_dict::items"][::std::mem::offset_of!(spa_dict, items) - 8usize];
+};
 pub const SPA_IO_Invalid: spa_io_type = 0;
 pub const SPA_IO_Buffers: spa_io_type = 1;
 pub const SPA_IO_Range: spa_io_type = 2;
@@ -1115,14 +1572,48 @@ pub struct spa_io_clock {
 	pub cycle: u32,
 	pub xrun: u64,
 }
+#[cfg(all(test, target_os = "linux", target_arch = "x86_64"))]
+const _: () = {
+	["Size of spa_io_clock"][::std::mem::size_of::<spa_io_clock>() - 160usize];
+	["Alignment of spa_io_clock"][::std::mem::align_of::<spa_io_clock>() - 8usize];
+	["Offset of field: spa_io_clock::flags"][::std::mem::offset_of!(spa_io_clock, flags) - 0usize];
+	["Offset of field: spa_io_clock::id"][::std::mem::offset_of!(spa_io_clock, id) - 4usize];
+	["Offset of field: spa_io_clock::name"][::std::mem::offset_of!(spa_io_clock, name) - 8usize];
+	["Offset of field: spa_io_clock::nsec"][::std::mem::offset_of!(spa_io_clock, nsec) - 72usize];
+	["Offset of field: spa_io_clock::rate"][::std::mem::offset_of!(spa_io_clock, rate) - 80usize];
+	["Offset of field: spa_io_clock::position"][::std::mem::offset_of!(spa_io_clock, position) - 88usize];
+	["Offset of field: spa_io_clock::duration"][::std::mem::offset_of!(spa_io_clock, duration) - 96usize];
+	["Offset of field: spa_io_clock::delay"][::std::mem::offset_of!(spa_io_clock, delay) - 104usize];
+	["Offset of field: spa_io_clock::rate_diff"][::std::mem::offset_of!(spa_io_clock, rate_diff) - 112usize];
+	["Offset of field: spa_io_clock::next_nsec"][::std::mem::offset_of!(spa_io_clock, next_nsec) - 120usize];
+	["Offset of field: spa_io_clock::target_rate"][::std::mem::offset_of!(spa_io_clock, target_rate) - 128usize];
+	["Offset of field: spa_io_clock::target_duration"]
+		[::std::mem::offset_of!(spa_io_clock, target_duration) - 136usize];
+	["Offset of field: spa_io_clock::target_seq"][::std::mem::offset_of!(spa_io_clock, target_seq) - 144usize];
+	["Offset of field: spa_io_clock::cycle"][::std::mem::offset_of!(spa_io_clock, cycle) - 148usize];
+	["Offset of field: spa_io_clock::xrun"][::std::mem::offset_of!(spa_io_clock, xrun) - 152usize];
+};
 #[repr(C)]
 #[derive(Debug, Copy, Clone, PartialEq, Eq)]
 pub struct spa_command_body {
 	pub body: spa_pod_object_body,
 }
+#[cfg(all(test, target_os = "linux", target_arch = "x86_64"))]
+const _: () = {
+	["Size of spa_command_body"][::std::mem::size_of::<spa_command_body>() - 8usize];
+	["Alignment of spa_command_body"][::std::mem::align_of::<spa_command_body>() - 4usize];
+	["Offset of field: spa_command_body::body"][::std::mem::offset_of!(spa_command_body, body) - 0usize];
+};
 #[repr(C)]
 #[derive(Debug, Copy, Clone, PartialEq, Eq)]
 pub struct spa_command {
 	pub pod: spa_pod,
 	pub body: spa_command_body,
 }
+#[cfg(all(test, target_os = "linux", target_arch = "x86_64"))]
+const _: () = {
+	["Size of spa_command"][::std::mem::size_of::<spa_command>() - 16usize];
+	["Alignment of spa_command"][::std::mem::align_of::<spa_command>() - 4usize];
+	["Offset of field: spa_command::pod"][::std::mem::offset_of!(spa_command, pod) - 0usize];
+	["Offset of field: spa_command::body"][::std::mem::offset_of!(spa_command, body) - 8usize];
+};

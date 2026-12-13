@@ -1,6 +1,7 @@
 #![cfg(target_os = "linux")]
 
 #[test]
+#[cfg_attr(miri, ignore = "spawns readelf, which Miri cannot run")]
 fn no_asound_needed() {
 	// Reference the public loader so the binary includes the library dispatch.
 	std::hint::black_box(kodecs_alsa::load as fn() -> _);

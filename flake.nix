@@ -86,6 +86,13 @@
           mesonBuildType = "release";
         };
 
+        # Tests load these absolute paths: the shell sets no LD_LIBRARY_PATH and
+        # NixOS runners have no /usr/lib for a soname lookup.
+        ffi-env = pkgs.lib.optionalAttrs pkgs.stdenv.hostPlatform.isLinux {
+          KODECS_LIBASOUND = "${pkgs.lib.getLib pkgs.alsa-lib}/lib/libasound.so.2";
+          KODECS_LIBPIPEWIRE = "${pkgs.lib.getLib pkgs.pipewire}/lib/libpipewire-0.3.so.0";
+        };
+
         dev-shell =
           extraPackages:
           pkgs.mkShell {
@@ -107,12 +114,7 @@
             ++ pkgs.lib.optional pkgs.stdenv.hostPlatform.isLinux pkgs.pipewire
             ++ extraPackages;
 
-            # Tests load these absolute paths: the shell sets no LD_LIBRARY_PATH and
-            # NixOS runners have no /usr/lib for a soname lookup.
-            env = pkgs.lib.optionalAttrs pkgs.stdenv.hostPlatform.isLinux {
-              KODECS_LIBASOUND = "${pkgs.lib.getLib pkgs.alsa-lib}/lib/libasound.so.2";
-              KODECS_LIBPIPEWIRE = "${pkgs.lib.getLib pkgs.pipewire}/lib/libpipewire-0.3.so.0";
-            };
+            env = ffi-env;
 
             # The pinned toolchain goes on PATH ahead of the Cargo shim `mbx setup`
             # installs, so put the shim back in front: a bare `cargo` here then
@@ -179,6 +181,26 @@
             pkgs.rust-bin.nightly."2026-11-22".minimal
             pkgs.cargo-fuzz
           ];
+        };
+
+        # `just miri` and `just sanitize`, on the fuzz shell's nightly so the three share one
+        # toolchain. Miri builds its own sysroot from rust-src, as -Zbuild-std does to instrument std.
+        # The live tests load the dev shell's libraries and start its PipeWire daemon.
+        devShells.nightly = pkgs.mkShell {
+          packages = [
+            (pkgs.rust-bin.nightly."2026-11-22".minimal.override {
+              extensions = [
+                "miri"
+                "rust-src"
+              ];
+            })
+          ]
+          ++ pkgs.lib.optionals pkgs.stdenv.hostPlatform.isLinux [
+            pkgs.pipewire
+            # The llvm-symbolizer sanitizer reports name their frames with.
+            pkgs.llvm
+          ];
+          env = ffi-env;
         };
 
         # `just verify`'s Verus, on its own pinned toolchain (nix/verus.nix), so the

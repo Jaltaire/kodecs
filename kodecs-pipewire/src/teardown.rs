@@ -108,3 +108,6 @@ pub(crate) unsafe fn remove_hook(hook: NonNull<spa_hook>) {
 		drop(Box::from_raw(hook.as_ptr()));
 	}
 }
+
+#[cfg(test)]
+mod test;

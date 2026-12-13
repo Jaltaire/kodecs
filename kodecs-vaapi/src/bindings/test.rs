@@ -3,6 +3,7 @@ use std::sync::OnceLock;
 use super::*;
 
 #[test]
+#[cfg_attr(miri, ignore = "calls dlopen, which Miri cannot run")]
 fn a_missing_library_names_itself() {
 	let message = load_with(&OnceLock::new(), "/dev/null/missing-libva-drm.so.2")
 		.err()
@@ -14,6 +15,7 @@ fn a_missing_library_names_itself() {
 
 /// A library lacking a symbol the crate calls fails to load, rather than when the symbol is first called.
 #[test]
+#[cfg_attr(miri, ignore = "calls dlopen, which Miri cannot run")]
 fn a_missing_symbol_fails_the_load() {
 	// The test binary itself exports none of libva's symbols.
 	let library = libloading::os::unix::Library::this();

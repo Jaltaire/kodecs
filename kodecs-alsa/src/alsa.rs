@@ -285,6 +285,11 @@ pub struct _snd_pcm_audio_tstamp_config {
 	pub _bitfield_1: __BindgenBitfieldUnit<[u8; 1usize]>,
 	pub __bindgen_padding_0: [u8; 3usize],
 }
+#[cfg(all(test, target_os = "linux", target_arch = "x86_64"))]
+const _: () = {
+	["Size of _snd_pcm_audio_tstamp_config"][::std::mem::size_of::<_snd_pcm_audio_tstamp_config>() - 4usize];
+	["Alignment of _snd_pcm_audio_tstamp_config"][::std::mem::align_of::<_snd_pcm_audio_tstamp_config>() - 4usize];
+};
 impl _snd_pcm_audio_tstamp_config {
 	#[inline]
 	pub fn type_requested(&self) -> ::std::os::raw::c_uint {

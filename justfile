@@ -222,6 +222,109 @@ v4l2:
 	[ "$(uname -s)" = Linux ] || { echo "just v4l2 needs Linux" >&2; exit 1; }
 	cargo test -p kodecs-v4l --lib --locked -- --ignored --test-threads=1 vivid::
 
+# Interpret the FFI crates' offline tests under Miri, in the flake's .#nightly shell, to catch the
+# undefined behavior in their unsafe code that a native run misses. Tests that dlopen a library or
+# spawn a process are `cfg_attr(miri, ignore)`. The Nightly runs it.
+miri:
+	#!/usr/bin/env bash
+	set -euo pipefail
+	# The crates are empty elsewhere, so the tests would pass by running none.
+	[ "$(uname -s)" = Linux ] || { echo "just miri needs Linux" >&2; exit 1; }
+	miri() { nix develop .#nightly --command cargo miri test --locked "$@"; }
+	miri -p kodecs-alsa
+	miri -p kodecs-pipewire
+	# The mocked display opens /dev/null, which isolation refuses.
+	MIRIFLAGS=-Zmiri-disable-isolation miri -p kodecs-vaapi
+	# These keep an allocation the driver may still read alive by leaking it, and assert they do.
+	# Only they run without leak checks; a renamed one then fails the first run's.
+	leaky=(
+		safe::buffer::test::a_forgotten_mapping_retains_the_owner
+		safe::buffer::test::a_mapping_never_unmapped_refuses_the_next
+		safe::buffer::test::an_abandoned_mapping_retains_the_owner
+		safe::buffer::test::failed_unmap_retains_the_owner
+		safe::buffer::test::failed_unregister_on_drop_retains_the_owner
+		safe::session::test::failed_wait_abandons_without_waiting_again
+		safe::session::test::held_mapping_outlives_its_registration
+	)
+	miri -p kodecs-nvenc -- --exact "${leaky[@]/#/--skip=}"
+	MIRIFLAGS=-Zmiri-ignore-leaks miri -p kodecs-nvenc --lib -- --exact "${leaky[@]}"
+
+# Run the FFI crates' live tests under AddressSanitizer and LeakSanitizer, in the flake's .#nightly
+# shell: kodecs-pipewire's against a private PipeWire daemon, kodecs-alsa's against libasound's
+# `null` PCM, and kodecs-v4l's against the kernel's vivid camera (`sudo modprobe vivid` first;
+# without one they fail). Only the Rust side is instrumented, so ASan catches the crates' own bad
+# accesses, callbacks C makes included, and bad frees of C memory, but not a bad access made
+# entirely inside the C libraries; LSan catches leaks on either side. The Nightly runs it.
+sanitize:
+	#!/usr/bin/env bash
+	set -euo pipefail
+	# The crates are empty elsewhere, so the tests would pass by running none.
+	[ "$(uname -s)" = Linux ] || { echo "just sanitize needs Linux" >&2; exit 1; }
+	# PipeWire unloads its plugins by default, taking the globals that still reach their
+	# allocations with them, so LSan reports those allocations as leaks.
+	export PIPEWIRE_DLCLOSE=false
+	export LSAN_OPTIONS="suppressions=$PWD/lsan.supp:print_suppressions=0"
+	sanitize() {
+		# --target keeps the instrumentation off build scripts and proc-macros, and -Zbuild-std
+		# instruments std too.
+		nix develop .#nightly --command bash -c '
+			host=$(rustc -vV | sed -n "s/^host: //p")
+			export RUSTFLAGS=-Zsanitizer=address RUSTDOCFLAGS=-Zsanitizer=address
+			exec cargo test -Zbuild-std --target "$host" --target-dir "${CARGO_TARGET_DIR:-target}/sanitize" \
+				--locked "$@"' sanitize "$@"
+	}
+	sanitize -p kodecs-pipewire -p kodecs-alsa --lib --tests
+	# One thread, as in `just v4l2`.
+	sanitize -p kodecs-v4l --lib -- --ignored --test-threads=1 vivid::
+
+# Check every crate release-plz publishes against its last release on crates.io, by its default
+# features (the others, such as kodecs-h264's `internals`, carry no semver promise). A breaking
+# change fails it unless a breaking commit (`!` or a `BREAKING CHANGE` footer) since that release
+# announces one, when it only warns. The Nightly runs it.
+semver:
+	#!/usr/bin/env bash
+	set -euo pipefail
+	# release-plz has not published these yet, so they have no baseline.
+	unreleased=$(awk '/^\[\[package\]\]/ { name = "" } /^name = / { gsub(/"/, "", $3); name = $3 }
+		/^release = false/ { print name }' .release-plz.toml)
+	# Assigned apart from the loop, so a failure stops the recipe.
+	crates=$(cargo metadata --no-deps --format-version 1 --locked | jq -r '.packages[]
+		| select(.publish != [])
+		| "\(.name) \(.version) \(.manifest_path | sub("/Cargo.toml$"; "") | ltrimstr("'"$PWD"'/"))"')
+	strict=()
+	announced=()
+	while read -r name version dir; do
+		if grep -qxF "$name" <<< "$unreleased"; then
+			continue
+		fi
+		tag=$name-v$version
+		# A version published by hand, as a crate's first is, has no tag to scan from.
+		if ! git rev-parse --quiet --verify "$tag^{commit}" > /dev/null; then
+			echo "just semver: no tag $tag, so any breaking change in $name fails" >&2
+			strict+=(--package "$name")
+		elif [[ -n $(git log -1 -E --format=%h --grep='^[a-z]+(\([^)]*\))?!:' --grep='^BREAKING[ -]CHANGE:' \
+			"$tag..HEAD" -- "$dir") ]]; then
+			announced+=(--package "$name")
+		else
+			strict+=(--package "$name")
+		fi
+	done <<< "$crates"
+	check() { cargo semver-checks check-release --default-features "$@"; }
+	if [[ ${#announced[@]} -gt 0 ]]; then
+		# cargo-semver-checks exits 100 on a breaking change, and otherwise on an error.
+		status=0
+		check "${announced[@]}" || status=$?
+		if [[ $status -eq 100 ]]; then
+			message="just semver: breaking changes above, in crates a breaking commit since their release announces"
+			[[ -n ${GITHUB_ACTIONS:-} ]] && echo "::warning::$message" || echo "$message" >&2
+		elif [[ $status -ne 0 ]]; then
+			exit "$status"
+		fi
+	fi
+	if [[ ${#strict[@]} -gt 0 ]]; then
+		check "${strict[@]}"
+	fi
+
 # Run the ignored live interop tests of kodecs-rtmp and kodecs-srt against FFmpeg and libsrt's
 # srt-live-transmit over loopback, in the `.#interop` shell that has both. One thread: each test
 # runs its peers one at a time on host time.

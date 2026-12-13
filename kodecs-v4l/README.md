@@ -18,10 +18,11 @@ Each mapped buffer unmaps itself, `v4l2::open` returns an `OwnedFd` in place of
 upstream's `close`, and dropping a stream or device never panics, even after
 the device is unplugged.
 
-The bindings are arch-independent: layout tests are off, integer types are
-fixed-width, and `timeval` / `timespec` come from `libc`. Regenerate them on a
-64-bit Linux host with `bindgen-cli`, libclang, and the kernel UAPI headers
-installed by running [`src/sys/bindgen.sh`](src/sys/bindgen.sh).
+The bindings are arch-independent: integer types are fixed-width, and
+`timeval` / `timespec` come from `libc`. Their layout assertions hold the
+x86_64 Linux ABI, so they compile only in that target's tests. Regenerate them
+from Linux 6.12's UAPI headers with `bindgen-cli` and libclang by running
+[`src/sys/bindgen.sh`](src/sys/bindgen.sh), which says how to build the headers.
 
 ## Upstream
 

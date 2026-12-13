@@ -9,10 +9,13 @@ use crate::spa::sys::spa_hook;
 /// Dropping it unlinks the hook, whether its object is alive or already destroyed: a proxy
 /// object is held by a reference so its hook list outlives the hook, and an object that cleans
 /// its list on destroy, such as a stream, marks the hook unlinked through `removed`.
+///
+/// The hook and events are heap allocations owned through raw pointers, freed in `Drop`: PipeWire
+/// keeps pointers into both, which moving a `Box` would invalidate by asserting unique access.
 pub(crate) struct Registration<E, C> {
-	hook: Box<Hook>,
+	hook: NonNull<Hook>,
 	// Read by PipeWire through the hook until it is unlinked.
-	_events: Box<E>,
+	events: NonNull<E>,
 	// Shared with every dispatch in progress, so a callback dropping its own listener keeps running.
 	_callbacks: Rc<C>,
 	proxy: Option<NonNull<crate::sys::pw_proxy>>,
@@ -34,26 +37,35 @@ impl<E, C> Registration<E, C> {
 		add: impl FnOnce(*mut spa_hook, *const E, *mut c_void),
 	) -> Self {
 		// SAFETY: a zeroed hook is an unlinked one, and `add` links it at its stable heap address.
-		let mut hook = Box::new(Hook {
+		let hook = NonNull::from(Box::leak(Box::new(Hook {
 			hook: unsafe { mem::zeroed() },
 			owner_removed: None,
 			owner_priv: std::ptr::null_mut(),
-		});
-		let events = Box::new(events);
+		})));
+		let events = NonNull::from(Box::leak(Box::new(events)));
 		let callbacks = Rc::new(callbacks);
 		if let Some(proxy) = proxy {
 			// SAFETY: the caller passes a live proxy, released in `Drop`.
 			unsafe { crate::loaded().pw_proxy_ref(proxy.as_ptr()) };
 		}
-		add(&mut hook.hook, &*events, Rc::as_ptr(&callbacks).cast_mut().cast());
+		let raw = hook.as_ptr();
+		// SAFETY: `hook` is the live, unaliased allocation above.
+		add(
+			unsafe { &raw mut (*raw).hook },
+			events.as_ptr(),
+			Rc::as_ptr(&callbacks).cast_mut().cast(),
+		);
 		// Linking zeroes the hook, so set this afterward. PipeWire calls it when an owner cleans its
 		// list. An owner can set its own first, as a stream does to forget a cached `process`
 		// callback, so `unlinked` calls that one too.
-		hook.owner_removed = hook.hook.removed.replace(unlinked);
-		hook.owner_priv = hook.hook.priv_;
+		// SAFETY: as above; nothing dispatches during `new`, so nothing else touches the hook.
+		unsafe {
+			(*raw).owner_removed = (*raw).hook.removed.replace(unlinked);
+			(*raw).owner_priv = (*raw).hook.priv_;
+		}
 		Self {
 			hook,
-			_events: events,
+			events,
 			_callbacks: callbacks,
 			proxy,
 		}
@@ -62,7 +74,8 @@ impl<E, C> Registration<E, C> {
 	/// Whether the hook is still in its object's list.
 	#[cfg(test)]
 	pub(crate) fn linked(&self) -> bool {
-		!self.hook.hook.link.prev.is_null()
+		// SAFETY: the hook lives until `Drop`, and only this thread touches it.
+		unsafe { !(*self.hook.as_ptr()).hook.link.prev.is_null() }
 	}
 }
 
@@ -70,10 +83,15 @@ impl<E, C> Drop for Registration<E, C> {
 	fn drop(&mut self) {
 		// SAFETY: the hook is either unlinked and zeroed by `unlinked`, or linked into a list kept
 		// alive by the proxy reference or by its live owner on this thread. Drop runs once.
-		unsafe { crate::spa::utils::hook::remove(&mut self.hook.hook) };
+		unsafe { crate::spa::utils::hook::remove(&raw mut (*self.hook.as_ptr()).hook) };
 		if let Some(proxy) = self.proxy {
 			// SAFETY: the reference taken in `new`; the proxy frees only once every reference is gone.
 			unsafe { crate::loaded().pw_proxy_unref(proxy.as_ptr()) };
+		}
+		// SAFETY: allocated by `new` and, now the hook is unlinked, no longer reachable from PipeWire.
+		unsafe {
+			drop(Box::from_raw(self.hook.as_ptr()));
+			drop(Box::from_raw(self.events.as_ptr()));
 		}
 	}
 }
@@ -121,3 +139,6 @@ pub(crate) unsafe fn dispatch<C, R>(data: *mut c_void, f: impl FnOnce(&C) -> R) 
 	};
 	f(&callbacks)
 }
+
+#[cfg(test)]
+mod test;

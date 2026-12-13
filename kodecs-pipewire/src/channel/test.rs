@@ -18,6 +18,7 @@ fn send_fails_after_receiver_drops() {
 }
 
 #[test]
+#[cfg_attr(miri, ignore = "loads libpipewire, which Miri cannot run")]
 fn burst_from_threads_arrives_in_order() {
 	const SENDERS: usize = 4;
 	const MESSAGES: usize = 10_000;
@@ -47,6 +48,7 @@ fn burst_from_threads_arrives_in_order() {
 }
 
 #[test]
+#[cfg_attr(miri, ignore = "loads libpipewire, which Miri cannot run")]
 fn spurious_wakeup_delivers_nothing() {
 	let mainloop = mainloop();
 	let (tx, rx) = channel::<u8>();
@@ -76,6 +78,7 @@ fn spurious_wakeup_delivers_nothing() {
 }
 
 #[test]
+#[cfg_attr(miri, ignore = "loads libpipewire, which Miri cannot run")]
 fn callback_sends_to_its_own_channel() {
 	let mainloop = mainloop();
 	let (tx, rx) = channel::<u32>();
@@ -96,6 +99,7 @@ fn callback_sends_to_its_own_channel() {
 }
 
 #[test]
+#[cfg_attr(miri, ignore = "loads libpipewire, which Miri cannot run")]
 fn detached_receiver_keeps_messages() {
 	let mainloop = mainloop();
 	let (tx, rx) = channel::<u8>();

@@ -12,7 +12,9 @@ pub mod utils;
 	non_upper_case_globals,
 	non_camel_case_types,
 	non_snake_case,
-	reason = "names from the C headers"
+	clippy::unnecessary_operation,
+	clippy::identity_op,
+	reason = "names from the C headers, and layout assertions"
 )]
 pub mod sys;
 

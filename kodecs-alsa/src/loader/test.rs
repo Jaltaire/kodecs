@@ -14,6 +14,7 @@ fn failure(result: Result<&Symbols, LoadError>) -> String {
 }
 
 #[test]
+#[cfg_attr(miri, ignore = "calls dlopen, which Miri cannot run")]
 fn missing_library() {
 	let slot = OnceLock::new();
 	let message = failure(load_with(&slot, OsStr::new("/dev/null/missing-libasound.so.2")));
@@ -25,6 +26,7 @@ fn missing_library() {
 }
 
 #[test]
+#[cfg_attr(miri, ignore = "calls dlopen, which Miri cannot run")]
 fn failed_selection_is_cached() {
 	let slot = OnceLock::new();
 	let missing = OsStr::new("/dev/null/missing-libasound.so.2");
@@ -40,6 +42,7 @@ fn failed_selection_is_cached() {
 }
 
 #[test]
+#[cfg_attr(miri, ignore = "calls dlopen, which Miri cannot run")]
 fn conflicting_path_is_rejected() {
 	let slot = OnceLock::new();
 	let path = real_path();
@@ -53,6 +56,7 @@ fn conflicting_path_is_rejected() {
 }
 
 #[test]
+#[cfg_attr(miri, ignore = "calls dlopen, which Miri cannot run")]
 fn implicit_load_selects_the_default() {
 	let slot = OnceLock::new();
 	let _ = current(&slot);

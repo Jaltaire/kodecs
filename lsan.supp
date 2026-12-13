@@ -1,0 +1,7 @@
+# LeakSanitizer suppressions for `just sanitize`: leaks a test makes on purpose.
+
+# A borrowed Proxy view of the registry, which never destroys it, keeps a CoreRc. Its allocation
+# happens in the test's own connect call, so only the test's name can scope this.
+leak:kodecs_pipewire::tests::proxy_and_registry_drop_in_their_own_callbacks
+# A leaked MainLoopRc lets a timer own its source for 'static.
+leak:kodecs_pipewire::tests::leak_main_loop

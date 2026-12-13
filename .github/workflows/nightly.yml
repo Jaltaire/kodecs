@@ -39,20 +39,8 @@ jobs:
             accept-flake-config = true
             max-jobs = auto
 
-      # kodecs-v4l's vivid tests stream from the kernel's virtual camera, a module load
-      # no merge queue runner should make. Azure kernels from 7.0 ship vivid in
-      # the base modules package and have no linux-modules-extra; older ones
-      # split it out there.
       - name: Load the vivid virtual camera
-        run: |
-          if ! modinfo vivid > /dev/null 2>&1; then
-            sudo apt-get update
-            sudo apt-get install -y "linux-modules-extra-$(uname -r)"
-          fi
-          sudo modprobe vivid
-          sudo udevadm settle
-          # The runner user is not in the video group.
-          sudo chmod a+rw /dev/video*
+        run: .github/load-vivid.sh
 
       # Trades the job's OIDC token for a key to Kixel Quest's shared mbx cache, which decides
       # whether the job writes (only a schedule on main), and puts mbx's Cargo shim on PATH. The
@@ -64,6 +52,86 @@ jobs:
 
       - name: Test
         run: exec nix develop --command just v4l2
+
+  # Undefined behavior in the FFI crates' unsafe code, interpreted under Miri, which nightly Rust
+  # alone has; its shell takes no mbx cache, so this job sets none up.
+  miri:
+    name: Miri
+    runs-on: ubuntu-latest
+    if: github.repository == 'moq-dev/kodecs'
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: cachix/install-nix-action@382a9ed9481c7c1f94f68b72ef105b3417c73877 # v32.1.0
+        with:
+          extra_nix_config: |
+            accept-flake-config = true
+            max-jobs = auto
+
+      - name: Test
+        run: exec nix develop --command just miri
+
+  # The FFI crates' live tests under AddressSanitizer and LeakSanitizer, against PipeWire, ALSA's
+  # null PCM, and vivid. Nightly Rust's shell takes no mbx cache, as for Miri.
+  sanitize:
+    name: Sanitizers
+    runs-on: ubuntu-latest
+    if: github.repository == 'moq-dev/kodecs'
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: cachix/install-nix-action@382a9ed9481c7c1f94f68b72ef105b3417c73877 # v32.1.0
+        with:
+          extra_nix_config: |
+            accept-flake-config = true
+            max-jobs = auto
+
+      - name: Load the vivid virtual camera
+        run: .github/load-vivid.sh
+
+      - name: Test
+        run: exec nix develop --command just sanitize
+
+  # Breaking API changes since each crate's last release, failing on any no breaking commit
+  # announces, which release-plz would otherwise ship in a release PR's version bump alone.
+  semver:
+    name: Semver
+    runs-on: ubuntu-latest
+    if: github.repository == 'moq-dev/kodecs'
+    timeout-minutes: 30
+    # id-token: write is for setup-mbx.
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      # The release tags bound the scan for breaking commits (crates.io holds the baselines), and a
+      # scheduled run on main may come out an mbx cache writer, which needs Git history to seed a new
+      # Cargo.lock's task manifest.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+          filter: blob:none
+
+      - uses: cachix/install-nix-action@382a9ed9481c7c1f94f68b72ef105b3417c73877 # v32.1.0
+        with:
+          extra_nix_config: |
+            accept-flake-config = true
+            max-jobs = auto
+
+      # Kixel Quest's shared mbx cache, as in the V4L2 job.
+      - uses: kixel-ai/quest/.github/actions/setup-mbx@5cdea3ba73435dfb88a6cbab10e19c82443719ca # v0.39.9
+        with:
+          auth: oidc
+
+      - name: Check
+        run: exec nix develop --command just semver
 
   interop:
     name: RTMP and SRT interop

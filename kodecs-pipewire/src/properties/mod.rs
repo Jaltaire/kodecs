@@ -85,6 +85,7 @@ mod tests {
 	use super::*;
 
 	#[test]
+	#[cfg_attr(miri, ignore = "loads libpipewire, which Miri cannot run")]
 	fn edit_and_copy() {
 		crate::loader::load_test();
 		let mut props = properties! { "K0" => "V0" };

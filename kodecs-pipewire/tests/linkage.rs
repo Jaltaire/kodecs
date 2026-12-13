@@ -1,6 +1,7 @@
 #![cfg(target_os = "linux")]
 
 #[test]
+#[cfg_attr(miri, ignore = "spawns readelf, which Miri cannot run")]
 fn no_pipewire_needed() {
 	// Reference the public loader so the binary includes the library dispatch.
 	std::hint::black_box(kodecs_pipewire::load as fn() -> _);
