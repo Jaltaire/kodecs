@@ -135,7 +135,7 @@ impl ConnectEntity {
 				(CallerPhase::Induction(c), pack)
 			}
 			CallerPhase::Conclusion(c) => {
-				let pack = c.retransmit();
+				let pack = c.retransmit(now);
 				(CallerPhase::Conclusion(c), pack)
 			}
 		};

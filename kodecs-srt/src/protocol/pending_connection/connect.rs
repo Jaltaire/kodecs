@@ -53,7 +53,9 @@ impl ConnectState for InductionWait {}
 /// Waiting for the listener's conclusion response; retains the conclusion packet and HSv5 initiator.
 #[derive(Debug)]
 pub struct ConclusionWait {
-	packet: Packet,
+	packet: ControlPacket,
+	/// When the first conclusion was sent, which starts this side's clock.
+	sent: Instant,
 	syn_cookie: i32,
 	init_seq_num: SeqNumber,
 	initiator: StartedInitiator,
@@ -194,7 +196,7 @@ impl Connect<InductionWait> {
 						// Send back a packet with the same syn cookie, stamped on this side's clock,
 						// which starts now: libsrt anchors every later timestamp at this one's
 						// arrival, so echoing the listener's clock would skew its playout.
-						let packet = Packet::Control(ControlPacket {
+						let packet = ControlPacket {
 							timestamp: TimeStamp::MIN,
 							dest_sockid: SocketId(0),
 							control_type: ControlTypes::Handshake(HandshakeControlInfo {
@@ -204,14 +206,15 @@ impl Connect<InductionWait> {
 								init_seq_num,
 								..info
 							}),
-						});
+						};
 						let next = self.transition(ConclusionWait {
 							packet: packet.clone(),
+							sent: now,
 							syn_cookie,
 							init_seq_num,
 							initiator,
 						});
-						InductionStep::Concluding(next, (packet, from))
+						InductionStep::Concluding(next, (Packet::Control(packet), from))
 					}
 					(ShakeType::Induction, HandshakeVsInfo::V5 { .. }, from) => {
 						let expected = self.remote;
@@ -236,9 +239,15 @@ impl Connect<InductionWait> {
 }
 
 impl Connect<ConclusionWait> {
-	/// Return the conclusion packet to retransmit on timeout.
-	pub fn retransmit(&self) -> (Packet, SocketAddr) {
-		(self.state.packet.clone(), self.remote)
+	/// Return the conclusion packet to retransmit on timeout at `now`.
+	///
+	/// It is stamped with the time since the first conclusion was sent: libsrt anchors the
+	/// caller's clock at the arrival of whichever conclusion reaches it, so a retransmission
+	/// stamped 0 would delay the caller's playout by however late it arrived.
+	pub fn retransmit(&self, now: Instant) -> (Packet, SocketAddr) {
+		let mut packet = self.state.packet.clone();
+		packet.timestamp = packet.timestamp + now.saturating_duration_since(self.state.sent);
+		(Packet::Control(packet), self.remote)
 	}
 
 	/// Process an incoming packet while waiting for the listener's conclusion response.
@@ -291,6 +300,7 @@ impl Connect<ConclusionWait> {
 								state:
 									ConclusionWait {
 										packet,
+										sent,
 										syn_cookie,
 										init_seq_num,
 										initiator,
@@ -317,6 +327,7 @@ impl Connect<ConclusionWait> {
 												rng,
 												state: ConclusionWait {
 													packet,
+													sent,
 													syn_cookie,
 													init_seq_num,
 													initiator,
@@ -453,6 +464,19 @@ mod test {
 	/// packet sent a second after the conclusion is stamped a second after it.
 	#[test]
 	fn conclusion_carries_the_callers_clock() {
+		assert_listener_anchors_the_callers_clock(None);
+	}
+
+	/// A listener that only receives a retransmitted conclusion anchors the caller's clock at the
+	/// connection's start, not the retransmission's, so the lost first conclusion delays nothing.
+	#[test]
+	fn retransmitted_conclusion_carries_the_callers_clock() {
+		assert_listener_anchors_the_callers_clock(Some(Duration::from_millis(300)));
+	}
+
+	/// Connects with the first conclusion, or with one retransmitted `lost` later, and asserts the
+	/// listener's anchor puts a packet sent a second after that conclusion arrives a second after it.
+	fn assert_listener_anchors_the_callers_clock(lost: Option<Duration>) {
 		use crate::protocol::pending_connection::{
 			AccessControlResponse,
 			listen::{AccessControlOutcome, Listen, ListenPacketOutcome, test::first_data_timestamp},
@@ -481,6 +505,13 @@ mod test {
 		else {
 			panic!("expected conclusion transition");
 		};
+		let (arrived, conclusion) = match lost {
+			None => (sent, conclusion),
+			Some(lost) => {
+				let resent = sent.saturating_add(lost);
+				(resent, c.retransmit(resent).0)
+			}
+		};
 
 		let listener = Listen::concluding(
 			ConnInitSettings::default(),
@@ -491,23 +522,23 @@ mod test {
 			induction,
 		);
 		let ListenPacketOutcome::RequestAccess(listener, _) =
-			listener.handle_packet(sent, (conclusion.clone(), caller))
+			listener.handle_packet(arrived, (conclusion.clone(), caller))
 		else {
 			panic!("expected RequestAccess");
 		};
 		let AccessControlOutcome::Connected((response, _), _) =
-			listener.handle_access_control_response(sent, AccessControlResponse::Accepted(None))
+			listener.handle_access_control_response(arrived, AccessControlResponse::Accepted(None))
 		else {
 			panic!("expected the listener to accept");
 		};
-		let ConclusionStep::Connected(connection) = c.handle_packet(Ok((response, test_remote())), sent) else {
+		let ConclusionStep::Connected(connection) = c.handle_packet(Ok((response, test_remote())), arrived) else {
 			panic!("expected a connection");
 		};
 
 		let Packet::Control(conclusion) = conclusion else {
 			panic!("a conclusion is a control packet");
 		};
-		let later = sent.saturating_add(Duration::from_secs(1));
+		let later = arrived.saturating_add(Duration::from_secs(1));
 		assert_eq!(
 			first_data_timestamp(connection, later),
 			conclusion.timestamp + Duration::from_secs(1)

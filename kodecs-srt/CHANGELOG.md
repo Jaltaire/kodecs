@@ -47,6 +47,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   treating every packet as already late and dropping each loss before its retransmission.
   The listener stamps its response when access control answers, so a slow verdict doesn't
   delay libsrt's playout.
+- **Breaking:** `Connect<ConclusionWait>::retransmit` takes `now` and stamps the
+  retransmitted conclusion with the time since the first, so a lost first conclusion no
+  longer delays libsrt's playout by the retransmission's lateness. See
+  [MIGRATE.md](MIGRATE.md).
 - A retransmission timeout follows the RTT measured since the packet was sent, not the
   handshake's 100 ms guess, so a packet whose NAK was lost is resent within the latency. A
   higher RTT reported after sending, such as libsrt's unmeasured guess, never postpones it.

@@ -64,9 +64,10 @@ their capacity, hold consecutive sequence numbers, and acknowledge and retransmi
 packets they hold, and it sends media only under the keys of its direction. Once a timer
 fires, the listener keeps no session whose peer has gone idle, and remembers no ended caller
 whose cookies have expired nor more than two callers at an address. A caller moves on only
-for the listener it dials, retransmits the same handshake whatever else arrives, echoes the
-induction response's cookie, and either fails cleanly or connects with the keys it asked for
-and sizes and latencies within its own settings.
+for the listener it dials and, whatever else arrives, retransmits its induction unchanged
+and its conclusion with only the timestamp advanced by the time since it was first sent. It
+echoes the induction response's cookie, and either fails cleanly or connects with the keys it
+asked for and sizes and latencies within its own settings.
 Every packet the listener or a connection sends parses back unchanged, and serializing
 a parsed packet reaches a fixed point.
 

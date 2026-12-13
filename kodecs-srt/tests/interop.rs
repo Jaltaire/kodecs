@@ -244,7 +244,7 @@ fn call(
 	loop {
 		assert!(!socket.timed_out(), "no conclusion response");
 		let Some(packet) = socket.recv(Duration::from_millis(100)) else {
-			socket.send(&conclusion.retransmit());
+			socket.send(&conclusion.retransmit(socket.now()));
 			continue;
 		};
 		match conclusion.handle_packet(Ok(packet), socket.now()) {

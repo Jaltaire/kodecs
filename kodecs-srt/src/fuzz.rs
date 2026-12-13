@@ -388,8 +388,10 @@ struct CallerRun {
 	settings: ConnInitSettings,
 	local_sockid: SocketId,
 	init_seq_num: SeqNumber,
-	/// The handshake it last sent, which it retransmits until answered.
+	/// The handshake it last sent, which it retransmits until answered (a conclusion re-stamped).
 	handshake: Packet,
+	/// When it first sent `handshake`.
+	handshake_at: Instant,
 	/// When it sent its induction.
 	started: Instant,
 	now: Instant,
@@ -417,6 +419,7 @@ impl CallerRun {
 			local_sockid,
 			init_seq_num,
 			handshake: induction.clone(),
+			handshake_at: start(),
 			started: start(),
 			now: start(),
 		};
@@ -460,7 +463,7 @@ impl CallerRun {
 		self.dial = match mem::replace(&mut self.dial, Dial::Ended) {
 			Dial::Induction(connect) => {
 				if retransmit {
-					sent.push(self.retransmits(connect.retransmit()));
+					sent.push(self.retransmits(connect.retransmit(), Duration::ZERO));
 				}
 				match connect.handle_packet(packet, now) {
 					InductionStep::Concluding(connect, (conclusion, to)) => {
@@ -485,11 +488,12 @@ impl CallerRun {
 						);
 						wire(&conclusion);
 						self.handshake = conclusion.clone();
+						self.handshake_at = now;
 						sent.push(conclusion);
 						Dial::Conclusion(connect)
 					}
 					InductionStep::Pending(connect) | InductionStep::NotHandled(connect, _) => {
-						self.retransmits(connect.retransmit());
+						self.retransmits(connect.retransmit(), Duration::ZERO);
 						Dial::Induction(connect)
 					}
 					InductionStep::Failure(error) => panic!("a datagram failed it as I/O: {error}"),
@@ -497,7 +501,7 @@ impl CallerRun {
 			}
 			Dial::Conclusion(connect) => {
 				if retransmit {
-					sent.push(self.retransmits(connect.retransmit()));
+					sent.push(self.retransmits(connect.retransmit(now), now - self.handshake_at));
 				}
 				match connect.handle_packet(packet, now) {
 					ConclusionStep::Connected(connection) => {
@@ -523,7 +527,7 @@ impl CallerRun {
 						Dial::Ended
 					}
 					ConclusionStep::Pending(connect) | ConclusionStep::NotHandled(connect, _) => {
-						self.retransmits(connect.retransmit());
+						self.retransmits(connect.retransmit(now), now - self.handshake_at);
 						Dial::Conclusion(connect)
 					}
 				}
@@ -533,12 +537,16 @@ impl CallerRun {
 		sent
 	}
 
-	/// Panics unless `retransmit` repeats the last handshake to the listener; returns it.
-	fn retransmits(&self, (packet, to): (Packet, SocketAddr)) -> Packet {
+	/// Panics unless `retransmit` repeats the last handshake to the listener, stamped `elapsed`
+	/// later; returns it.
+	fn retransmits(&self, (packet, to): (Packet, SocketAddr), elapsed: Duration) -> Packet {
+		let mut expected = self.handshake.clone();
+		if let Packet::Control(control) = &mut expected {
+			control.timestamp = control.timestamp + elapsed;
+		}
 		assert!(
-			packet == self.handshake && to == server(),
-			"retransmits {packet:?} to {to}, not {:?}",
-			self.handshake
+			packet == expected && to == server(),
+			"retransmits {packet:?} to {to}, not {expected:?}"
 		);
 		packet
 	}
