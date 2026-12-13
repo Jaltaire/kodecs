@@ -9,7 +9,8 @@ use super::*;
 
 pub use crate::protocol::pending_connection::{AccessControlRequest, AccessControlResponse};
 
-/// Peer address and opaque generation. Use the whole ID as the key across peer restarts.
+/// Peer address and opaque generation. A caller restarting from the same address gets a
+/// session beside the earlier one, so key connections by the whole ID.
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Hash)]
 pub struct SessionId(pub SocketAddr, pub(super) u64);
 

@@ -83,13 +83,15 @@ struct Run {
 	opened: [bool; CALLERS],
 	/// Which callers the listener refused.
 	refused: [bool; CALLERS],
+	/// For each caller the listener answered, a packet it may still send, which must reach the
+	/// caller's session: a refused caller's conclusion, or a keepalive to an opened one's socket.
+	probes: Vec<(usize, Packet)>,
 	/// Whether the listener admitted a conclusion whose cookie was minted in the bucket before.
 	previous_bucket_admitted: bool,
 	/// Whether the listener ignored a conclusion whose cookie had expired.
 	expired_cookie_ignored: bool,
-	/// Whether a conclusion from an earlier caller took the address from a later one the
-	/// listener had answered.
-	displaced: bool,
+	/// Whether the listener admitted a conclusion from a caller after answering a later one.
+	late_admitted: bool,
 	/// The first rule a step broke.
 	broken: Option<&'static str>,
 }
@@ -113,7 +115,8 @@ impl Run {
 			expired_cookie_ignored: false,
 			opened: [false; CALLERS],
 			refused: [false; CALLERS],
-			displaced: false,
+			probes: Vec::new(),
+			late_admitted: false,
 			broken: None,
 		}
 	}
@@ -135,20 +138,32 @@ impl Run {
 			.expect("only the model's callers conclude")
 	}
 
+	/// The listener's sessions at [`CALLER`].
+	fn sessions(&self) -> impl Iterator<Item = &Session> {
+		self.listener
+			.callers
+			.get(&CALLER)
+			.into_iter()
+			.flatten()
+			.filter_map(|slot| match slot {
+				Slot::Live(session) => Some(session),
+				Slot::Retired(..) => None,
+			})
+	}
+
 	/// The caller of the listener's session at [`CALLER`] with this id, if it is still there.
 	fn owner(&self, id: SessionId) -> Option<usize> {
-		let session = self.listener.sessions.get(&CALLER).filter(|s| s.id == id)?;
+		let session = self.sessions().find(|s| s.id == id)?;
 		Some(self.caller(session.caller))
 	}
 
-	/// The caller the listener's session at [`CALLER`] belongs to, once it answered it.
-	fn answered_owner(&self) -> Option<usize> {
-		let session = self.listener.sessions.get(&CALLER)?;
-		matches!(
-			session.state,
-			SessionState::Opening | SessionState::Open | SessionState::Rejecting(..)
-		)
-		.then(|| self.caller(session.caller))
+	/// The session each answered caller other than `sender` reaches, by the probe that does.
+	fn held(&mut self, sender: usize) -> Vec<(SessionId, Packet)> {
+		let probes: Vec<_> = self.probes.iter().filter(|(c, _)| *c != sender).cloned().collect();
+		probes
+			.into_iter()
+			.filter_map(|(_, probe)| Some((self.listener.route(CALLER, &probe)?.id, probe)))
+			.collect()
 	}
 
 	fn step(&mut self, event: Event) -> Result<(), Disabled> {
@@ -173,23 +188,22 @@ impl Run {
 			Event::Induce(c) if c < self.callers.len() => self.deliver(self.callers[c].induction.clone()),
 			Event::Conclude(k) if k < self.conclusions.len() => {
 				let (sender, conclusion, minted) = self.conclusions[k].clone();
-				let before = self.answered_owner();
+				let held = self.held(sender);
+				let late = (sender + 1..self.callers.len()).any(|newer| self.answered(newer));
 				let requests = self.requests.len();
 				// With nothing remembered at the address, only the cookie can refuse it.
-				let unknown =
-					!self.listener.sessions.contains_key(&CALLER) && !self.listener.retired.contains_key(&CALLER);
+				let unknown = !self.listener.callers.contains_key(&CALLER);
 				self.deliver(conclusion);
 				let admitted = self.requests.len() > requests;
 				let age = self.listener.bucket(self.now) - self.listener.bucket(minted);
 				self.previous_bucket_admitted |= admitted && age == 1;
 				self.expired_cookie_ignored |= unknown && !admitted && age >= 2;
-				let after = self.listener.sessions.get(&CALLER).map(|s| self.caller(s.caller));
-				if before.is_some_and(|newer| sender < newer) && after == Some(sender) {
-					self.displaced = true;
-					// The listener remembers each caller it answered until its cookie expires,
-					// so a late copy of that caller's conclusion can't take the address back.
-					if self.answered(sender) {
-						self.break_rule("AnsweredCallerDisplacesNewer");
+				self.late_admitted |= late && admitted;
+				// Each caller has its own session, so a conclusion, however late and from whichever
+				// caller, leaves every other caller the listener answered reaching its own.
+				for (id, probe) in held {
+					if self.listener.route(CALLER, &probe).map(|s| s.id) != Some(id) {
+						self.break_rule("ConclusionDisplacesAnsweredCaller");
 					}
 				}
 			}
@@ -253,13 +267,30 @@ impl Run {
 				}
 				Action::RejectConnection(id, _, (packet, _)) => {
 					let caller = self.owner(id).expect("a refusal comes from a live session");
-					self.refused[caller] = true;
+					if !self.refused[caller] {
+						self.refused[caller] = true;
+						let (_, conclusion, _) = self
+							.conclusions
+							.iter()
+							.find(|(sender, ..)| *sender == caller)
+							.expect("a refused caller concluded");
+						self.probes.push((caller, conclusion.clone()));
+					}
 					self.answer(packet);
 				}
 				Action::OpenConnection(id, opened) => {
 					let caller = self.owner(id).expect("an opening comes from a live session");
 					self.opened[caller] = true;
-					if let (Some((packet, _)), _) = *opened {
+					let (response, connection) = *opened;
+					self.probes.push((
+						caller,
+						Packet::Control(ControlPacket {
+							timestamp: TimeStamp::MIN,
+							dest_sockid: connection.settings.local_sockid,
+							control_type: ControlTypes::KeepAlive,
+						}),
+					));
+					if let Some((packet, _)) = response {
 						self.answer(packet);
 					}
 				}
@@ -352,8 +383,8 @@ impl History for Handshakes {
 }
 
 /// Every bounded history keeps the listener's memory bounded, never asks about or reopens an
-/// answered caller, never lets one take the address back from a later caller, and only connects
-/// callers it accepted.
+/// answered caller, never lets a conclusion cut another answered caller off from its session,
+/// and only connects callers it accepted.
 #[test]
 fn handshakes() {
 	let coverage = klaw::history(Handshakes, DEPTH)
@@ -363,28 +394,15 @@ fn handshakes() {
 		.cover("rejected", |_, run| {
 			run.callers.iter().any(|caller| matches!(caller.dial, Dial::Rejected))
 		})
-		.cover("replaced", |_, run| {
-			run.opened[0]
-				&& run.callers.len() == CALLERS
-				&& run
-					.listener
-					.sessions
-					.get(&CALLER)
-					.is_some_and(|s| s.caller == run.callers[1].identity)
+		.cover("restarted", |_, run| {
+			run.opened[0] && run.callers.len() == CALLERS && run.sessions().any(|s| s.caller == run.callers[1].identity)
 		})
+		// Caller 0 concludes, restarts as caller 1, which the listener answers, then caller 0's
+		// conclusion arrives.
+		.cover("late conclusion", |_, run| run.late_admitted)
 		.cover("previous bucket's cookie", |_, run| run.previous_bucket_admitted)
 		.cover("expired cookie", |_, run| run.expired_cookie_ignored)
 		.check()
 		.unwrap();
 	assert!(coverage.stats.distinct > 30_000, "{:?}", coverage.stats);
-}
-
-/// A restarted caller's process sent its conclusion before the listener ever answered it, so
-/// the listener can't tell a late copy of it from a newer restart, which replaces the session.
-/// See `/quest/m2/kodecs-srt-listener-late-conclusion.md`.
-#[test]
-fn a_late_conclusion_from_an_unanswered_caller_displaces_a_newer_one() {
-	let late = klaw::history(Handshakes, DEPTH).find(|_, run| run.displaced).unwrap();
-	// Both callers conclude, the listener answers the second, then the first's arrives.
-	assert_eq!((late.len(), late.last()), (5, Some(&Event::Conclude(0))), "{late:?}");
 }

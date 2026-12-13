@@ -25,9 +25,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   deadline acts on it.
 - A statistics report `check_timers` finds due waits for `should_update_statistics`.
 - A NAK carries at most a segment's payload of losses, and only those it carries back off.
-- A listener remembers at most two callers per address. A third caller from the same
-  address is refused until the oldest retired caller's cookie expires (at most two
-  minutes), and cookies are HMAC-SHA1 under a random key.
+- A listener gives each caller at an address its own session, as libsrt does, so a late
+  conclusion from a caller that restarted can't displace a newer caller's session, and a
+  driver may hold two connections for one address. An address holds at most two callers,
+  live or ended, so a third caller from it is refused until a session idles out and its
+  caller's cookie expires (at most two minutes after it was minted). Cookies are HMAC-SHA1
+  under a random key.
 - A key refresh that would put back a replaced key is acknowledged but changes nothing.
   A replaced key is zeroized at rotation, leaving only its SHA-1 digest for that check.
   Keys, key-encrypting keys, and passphrases are zeroized on drop.

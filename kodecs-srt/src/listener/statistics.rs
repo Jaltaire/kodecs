@@ -7,7 +7,7 @@ pub struct ListenerStatistics {
 	pub rx_parse_errors: u64,
 	/// Socket receive errors reported by the driver.
 	pub rx_io_errors: u64,
-	/// Packets from an address without a session that were not a handshake it could start.
+	/// Packets that reached no session and were not a handshake that could start one.
 	pub rx_unsolicited: u64,
 
 	/// Successful [`Action::SendPacket`](super::Action::SendPacket) operations.

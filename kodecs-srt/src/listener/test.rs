@@ -63,6 +63,23 @@ fn test_conclusion(syn_cookie: i32) -> HandshakeControlInfo {
 	}
 }
 
+/// How many sessions the listener holds.
+fn live(listener: &MultiplexListener) -> usize {
+	let slots = listener.callers.values().flatten();
+	slots.filter(|slot| matches!(slot, Slot::Live(_))).count()
+}
+
+/// When each caller the listener retired stops being remembered.
+fn retired(listener: &MultiplexListener) -> Vec<Instant> {
+	let slots = listener.callers.values().flatten();
+	slots
+		.filter_map(|slot| match slot {
+			Slot::Retired(_, until) => Some(*until),
+			Slot::Live(_) => None,
+		})
+		.collect()
+}
+
 fn session_id() -> SessionId {
 	SessionId(conn_addr(), 0)
 }
@@ -111,7 +128,7 @@ fn connect() {
 	let mut listener = listener();
 
 	let cookie = induce(&mut listener, start());
-	assert!(listener.sessions.is_empty(), "an induction keeps no state");
+	assert!(listener.callers.is_empty(), "an induction keeps no state");
 
 	let action = packet(&mut listener, start(), build_hs_pack(test_conclusion(cookie)));
 	assert_matches!(action, Action::RequestAccess(_, _));
@@ -230,13 +247,13 @@ fn a_conclusion_needs_a_fresh_cookie() {
 		build_hs_pack(test_conclusion(cookie.wrapping_add(1))),
 	);
 	assert_eq!(action, Action::WaitForInput);
-	assert!(listener.sessions.is_empty());
+	assert!(listener.callers.is_empty());
 
 	// Two buckets on, the cookie is stale.
 	let stale = start().saturating_add(2 * COOKIE_BUCKET);
 	let action = packet(&mut listener, stale, build_hs_pack(test_conclusion(cookie)));
 	assert_eq!(action, Action::WaitForInput);
-	assert!(listener.sessions.is_empty());
+	assert!(listener.callers.is_empty());
 
 	// One bucket on, it still counts.
 	let late = start().saturating_add(COOKIE_BUCKET);
@@ -255,7 +272,7 @@ fn unsolicited_packets_keep_no_state() {
 		control_type: ControlTypes::KeepAlive,
 	});
 	assert_eq!(packet(&mut listener, start(), keepalive), Action::WaitForInput);
-	assert!(listener.sessions.is_empty());
+	assert!(listener.callers.is_empty());
 	let response = induction_response(
 		&listener.settings,
 		listener.socket_id,
@@ -326,13 +343,32 @@ fn a_restarted_caller_can_connect_before_the_previous_route_expires() {
 	};
 	assert_ne!(new, old);
 	assert_ne!(request.local_socket_id, listener.socket_id);
-	// A late copy of the first caller's conclusion can't displace its replacement.
-	assert_eq!(packet(&mut listener, now, first.clone()), Action::WaitForInput);
+	// A late copy of the first caller's conclusion reaches its own session, not the restart's.
+	assert_matches!(packet(&mut listener, now, first.clone()), Action::DelegatePacket(id, _) if id == old);
 	open(&mut listener, now, new);
+	// Each caller's packets reach its own connection until the first one idles out.
+	let keepalive = |dest_sockid| {
+		Packet::Control(ControlPacket {
+			timestamp: TimeStamp::from_micros(0),
+			dest_sockid,
+			control_type: ControlTypes::KeepAlive,
+		})
+	};
+	let sockets: Vec<_> = listener.callers[&conn_addr()]
+		.iter()
+		.map(|slot| match slot {
+			Slot::Live(session) => (session.id, session.local_sockid),
+			Slot::Retired(..) => panic!("both sessions are open"),
+		})
+		.collect();
+	assert_eq!(sockets.iter().map(|(id, _)| *id).collect::<Vec<_>>(), [old, new]);
+	for (id, sockid) in sockets {
+		assert_matches!(packet(&mut listener, now, keepalive(sockid)), Action::DelegatePacket(i, _) if i == id);
+	}
 
-	// A replacement's replacement waits until the first caller's cookies expire, so the
-	// address never holds more than its session and one retired caller, and the first caller's
-	// late conclusion can't open a session meanwhile.
+	// A third caller waits until the first one's session ends and its cookies expire, so the
+	// address never holds more than two callers, and the first caller's late conclusion can't
+	// open a session once its own ended.
 	let third = |listener: &mut MultiplexListener, now| {
 		let cookie = induce_as(listener, now, (SocketId(17), SeqNumber(80)));
 		build_hs_pack(HandshakeControlInfo {
@@ -343,8 +379,13 @@ fn a_restarted_caller_can_connect_before_the_previous_route_expires() {
 	};
 	let refused = third(&mut listener, now);
 	assert_eq!(packet(&mut listener, now, refused), Action::WaitForInput);
-	assert_eq!(packet(&mut listener, now, first.clone()), Action::WaitForInput);
-	listener.assert_bounded(now);
+	let idle = now.saturating_add(listener.settings.peer_idle_timeout);
+	listener.handle_input(idle, Input::Timer);
+	assert_eq!(retired(&listener).len(), 2);
+	let refused = third(&mut listener, idle);
+	assert_eq!(packet(&mut listener, idle, refused), Action::WaitForInput);
+	assert_eq!(packet(&mut listener, idle, first.clone()), Action::WaitForInput);
+	listener.assert_bounded(idle);
 	let later = now.saturating_add(2 * COOKIE_BUCKET);
 	let admitted = third(&mut listener, later);
 	assert_matches!(packet(&mut listener, later, admitted), Action::RequestAccess(..));
@@ -381,7 +422,7 @@ fn refused_callers_from_one_address_stay_bounded() {
 		listener.assert_bounded(now);
 	}
 	assert_eq!(admitted, CALLERS_PER_ADDRESS);
-	assert_eq!(listener.retired.values().flatten().count(), CALLERS_PER_ADDRESS - 1);
+	assert_eq!(live(&listener), CALLERS_PER_ADDRESS);
 }
 
 /// A restart's cookie doesn't depend on the session it replaces, so it still opens a session
@@ -441,12 +482,12 @@ fn an_expired_session_is_not_reopened_by_its_conclusion() {
 	open(&mut listener, now, id);
 	let expiry = now.saturating_add(listener.settings.peer_idle_timeout);
 	listener.handle_input(expiry, Input::Timer);
-	assert!(listener.sessions.is_empty());
+	assert_eq!(live(&listener), 0);
 	assert_eq!(packet(&mut listener, expiry, conclusion), Action::WaitForInput);
 	let past = now.saturating_add(COOKIE_BUCKET.saturating_mul(2));
 	listener.handle_input(past, Input::Timer);
 	assert!(
-		listener.retired.is_empty(),
+		listener.callers.is_empty(),
 		"forgotten once the cookie is refused anyway"
 	);
 }
@@ -547,14 +588,14 @@ fn silent_sessions_expire() {
 	let mut listener = listener();
 	let cookie = induce(&mut listener, start());
 	packet(&mut listener, start(), build_hs_pack(test_conclusion(cookie)));
-	assert_eq!(listener.sessions.len(), 1);
+	assert_eq!(live(&listener), 1);
 
 	let timeout = listener.settings.peer_idle_timeout;
 	listener.handle_input(start().saturating_add(timeout / 2), Input::Timer);
-	assert_eq!(listener.sessions.len(), 1, "still within the timeout");
+	assert_eq!(live(&listener), 1, "still within the timeout");
 
 	listener.handle_input(start().saturating_add(timeout), Input::Timer);
-	assert!(listener.sessions.is_empty());
+	assert!(listener.callers.is_empty());
 }
 
 /// A driver that sleeps until `next_timer` wakes exactly when a session idles out and when its
@@ -571,7 +612,7 @@ fn next_timer_wakes_for_each_expiry() {
 	let expiry = now.saturating_add(listener.settings.peer_idle_timeout);
 
 	let mut wakes = 0;
-	while !listener.sessions.is_empty() {
+	while live(&listener) > 0 {
 		let next = listener.next_timer(now);
 		assert!(next > now, "woke at {now:?} with nothing due");
 		now = next;
@@ -582,9 +623,9 @@ fn next_timer_wakes_for_each_expiry() {
 	// One statistics report a second until then.
 	assert_eq!(wakes, listener.settings.peer_idle_timeout.as_secs());
 
-	let until = listener.retired.values().flatten().map(|(_, until)| *until).min();
+	let until = retired(&listener).into_iter().min();
 	let until = until.expect("the open session's caller is retired");
-	while !listener.retired.is_empty() {
+	while !listener.callers.is_empty() {
 		let next = listener.next_timer(now);
 		assert!(next > now, "woke at {now:?} with nothing due");
 		now = next;
