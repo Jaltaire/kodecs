@@ -12,7 +12,7 @@ use super::pitch::inner_prod;
 use super::rate::{self, Allocation};
 use super::tables::{EBANDS, LOG_N};
 use super::vq;
-use super::{BANDS, SHORT_MDCT_SIZE, SPREAD_AGGRESSIVE, SPREAD_LIGHT, SPREAD_NONE, SPREAD_NORMAL};
+use super::{BANDS, MAX_FRAME_BYTES, SHORT_MDCT_SIZE, SPREAD_AGGRESSIVE, SPREAD_LIGHT, SPREAD_NONE, SPREAD_NORMAL};
 use crate::safe::range::{self, BIT_RESOLUTION};
 
 const BITRES: i32 = BIT_RESOLUTION as i32;
@@ -1063,6 +1063,9 @@ pub(super) fn quant_all_bands(
 	let norm2_offset = band_start(BANDS - 1, m) - norm_offset;
 	let mut norm = [0.0f32; 2 * MAX_NORM];
 	let mut collapse_masks = [0u8; 2 * BANDS];
+	// Scratch every band overwrites before reading, made once a frame rather than per band.
+	let mut lowband_buf = [0.0f32; MAX_BAND];
+	let mut rdo = theta_rdo.then(Rdo::new);
 	let mut lowband_offset = 0;
 	let mut update_lowband = true;
 	let mut balance = alloc.balance;
@@ -1166,7 +1169,6 @@ pub(super) fn quant_all_bands(
 
 		let out = band_start(i, m) - norm_offset;
 		let x = &mut x_all[bins.clone()];
-		let mut lowband_buf = [0.0f32; MAX_BAND];
 		if dual_stereo {
 			let y = &mut y_all.as_deref_mut().expect("dual stereo has two channels")[bins.clone()];
 			let low = fold_source(&mut lowband_buf, &norm, effective_lowband, n);
@@ -1180,19 +1182,28 @@ pub(super) fn quant_all_bands(
 				Some(y_all) => {
 					let y = &mut y_all[bins.clone()];
 					let fill = x_cm | y_cm;
-					let stereo = move |ctx: &mut Ctx, norm: &mut [f32; 2 * MAX_NORM], x: &mut [f32], y: &mut [f32]| {
-						let mut lowband_buf = [0.0f32; MAX_BAND];
-						let low = fold_source(&mut lowband_buf, &norm[..], effective_lowband, n);
+					let stereo = move |ctx: &mut Ctx,
+					                   norm: &mut [f32; 2 * MAX_NORM],
+					                   lowband_buf: &mut [f32; MAX_BAND],
+					                   x: &mut [f32],
+					                   y: &mut [f32]| {
+						let low = fold_source(lowband_buf, &norm[..], effective_lowband, n);
 						let lowband_out = (!last).then(|| &mut norm[out..out + n]);
 						ctx.quant_band_stereo(x, y, b, blocks, low, lm as i32, lowband_out, fill)
 					};
-					x_cm = if theta_rdo && i < alloc.intensity {
+					x_cm = if let Some(rdo) = rdo.as_mut().filter(|_| i < alloc.intensity) {
 						// Code the band with its angle rounded down, then up, keeping the
 						// less distorted.
 						let band_e = band_e.expect("encoding has band energies");
 						let w = channel_weights(band_e[i], band_e[i + BANDS]);
-						let mut x_save = [0.0f32; MAX_BAND];
-						let mut y_save = [0.0f32; MAX_BAND];
+						let Rdo {
+							x_save,
+							y_save,
+							x_down,
+							y_down,
+							norm_down,
+							enc_down,
+						} = rdo;
 						x_save[..n].copy_from_slice(x);
 						y_save[..n].copy_from_slice(y);
 						let (x_save, y_save) = (&x_save[..n], &y_save[..n]);
@@ -1203,13 +1214,10 @@ pub(super) fn quant_all_bands(
 						let ctx_save = (ctx.remaining_bits, ctx.seed);
 
 						ctx.theta_round = -1;
-						let cm_down = stereo(&mut ctx, &mut norm, x, y);
+						let cm_down = stereo(&mut ctx, &mut norm, &mut lowband_buf, x, y);
 						let dist_down = distortion(x, y);
-						let enc_down = Snapshot::take(ctx.coder.encoder(), save_bytes);
+						let enc_down = Snapshot::take(ctx.coder.encoder(), save_bytes, enc_down);
 						let ctx_down = (ctx.remaining_bits, ctx.seed);
-						let mut x_down = [0.0f32; MAX_BAND];
-						let mut y_down = [0.0f32; MAX_BAND];
-						let mut norm_down = [0.0f32; MAX_BAND];
 						x_down[..n].copy_from_slice(x);
 						y_down[..n].copy_from_slice(y);
 						if !last {
@@ -1225,7 +1233,7 @@ pub(super) fn quant_all_bands(
 							special_hybrid_folding(&mut norm, norm2_offset, start, m, dual_stereo);
 						}
 						ctx.theta_round = 1;
-						let cm_up = stereo(&mut ctx, &mut norm, x, y);
+						let cm_up = stereo(&mut ctx, &mut norm, &mut lowband_buf, x, y);
 						let dist_up = distortion(x, y);
 
 						if dist_down >= dist_up {
@@ -1242,7 +1250,7 @@ pub(super) fn quant_all_bands(
 						}
 					} else {
 						ctx.theta_round = 0;
-						stereo(&mut ctx, &mut norm, x, y)
+						stereo(&mut ctx, &mut norm, &mut lowband_buf, x, y)
 					};
 				}
 				None => {
@@ -1264,6 +1272,29 @@ pub(super) fn quant_all_bands(
 	}
 	*seed = ctx.seed;
 	collapse_masks
+}
+
+/// The copies the encoder's theta RDO keeps of a stereo band while it codes the band twice.
+struct Rdo {
+	x_save: [f32; MAX_BAND],
+	y_save: [f32; MAX_BAND],
+	x_down: [f32; MAX_BAND],
+	y_down: [f32; MAX_BAND],
+	norm_down: [f32; MAX_BAND],
+	enc_down: [u8; MAX_FRAME_BYTES],
+}
+
+impl Rdo {
+	fn new() -> Self {
+		Self {
+			x_save: [0.0; MAX_BAND],
+			y_save: [0.0; MAX_BAND],
+			x_down: [0.0; MAX_BAND],
+			y_down: [0.0; MAX_BAND],
+			norm_down: [0.0; MAX_BAND],
+			enc_down: [0; MAX_FRAME_BYTES],
+		}
+	}
 }
 
 /// A copy of the `n` folding bins at `effective` in `norm`, which the band may transform.

@@ -7,16 +7,19 @@
 //! zero divisor, where C is undefined or traps.
 
 /// `(a * (b as i16)) >> 16`.
+#[inline(always)]
 pub(super) fn smulwb(a: i32, b: i32) -> i32 {
 	((i64::from(a) * i64::from(b as i16)) >> 16) as i32
 }
 
 /// `a + ((b * (c as i16)) >> 16)`.
+#[inline(always)]
 pub(in crate::safe) fn smlawb(a: i32, b: i32, c: i32) -> i32 {
 	(i64::from(a) + ((i64::from(b) * i64::from(c as i16)) >> 16)) as i32
 }
 
 /// `(a * b) >> 16`.
+#[inline(always)]
 pub(in crate::safe) fn smulww(a: i32, b: i32) -> i32 {
 	((i64::from(a) * i64::from(b)) >> 16) as i32
 }
@@ -27,11 +30,13 @@ pub(super) fn smlaww(a: i32, b: i32, c: i32) -> i32 {
 }
 
 /// The product of the low 16 bits of each.
+#[inline(always)]
 pub(in crate::safe) fn smulbb(a: i32, b: i32) -> i32 {
 	i32::from(a as i16) * i32::from(b as i16)
 }
 
 /// `a` plus the product of the low 16 bits of `b` and `c`, wrapping.
+#[inline(always)]
 pub(super) fn smlabb(a: i32, b: i32, c: i32) -> i32 {
 	a.wrapping_add(smulbb(b, c))
 }
@@ -48,6 +53,7 @@ pub(super) fn smmul(a: i32, b: i32) -> i32 {
 
 /// Shift right by `shift` (1 to 32), rounding half up. It cannot overflow: the shift leaves room
 /// for the rounding bit.
+#[inline(always)]
 pub(super) fn rshift_round(a: i32, shift: u32) -> i32 {
 	if shift == 1 {
 		(a >> 1) + (a & 1)
@@ -66,6 +72,7 @@ pub(super) fn rshift_round64(a: i64, shift: u32) -> i64 {
 }
 
 /// Clamp to 16 bits.
+#[inline(always)]
 pub(super) fn sat16(a: i32) -> i16 {
 	a.clamp(i16::MIN.into(), i16::MAX.into()) as i16
 }
@@ -76,11 +83,13 @@ pub(super) fn lshift_sat32(a: i32, shift: u32) -> i32 {
 }
 
 /// SILK's linear congruential generator.
+#[inline(always)]
 pub(super) fn rand(seed: i32) -> i32 {
 	907_633_515_i32.wrapping_add(seed.wrapping_mul(196_314_165))
 }
 
 /// Leading zeros of the 32-bit pattern.
+#[inline(always)]
 pub(super) fn clz32(a: i32) -> i32 {
 	(a as u32).leading_zeros() as i32
 }
@@ -104,6 +113,7 @@ pub(super) fn sqrt_approx(x: i32) -> i32 {
 }
 
 /// Approximately `(a << q) / b`, saturating when `b` is 0.
+#[inline(always)]
 pub(super) fn div32_varq(a: i32, b: i32, q: i32) -> i32 {
 	if b == 0 {
 		return match a.signum() {
@@ -135,6 +145,7 @@ pub(super) fn div32_varq(a: i32, b: i32, q: i32) -> i32 {
 }
 
 /// Approximately `(1 << q) / b`, for a positive `q`, saturating when `b` is 0.
+#[inline(always)]
 pub(super) fn inverse32_varq(b: i32, q: i32) -> i32 {
 	if b == 0 {
 		return i32::MAX;
@@ -203,6 +214,7 @@ pub(super) fn sum_sqr_shift(x: &[i16]) -> (i32, i32) {
 }
 
 /// Clamp `a` between two limits given in either order.
+#[inline(always)]
 pub(super) fn limit(a: i32, limit1: i32, limit2: i32) -> i32 {
 	let (low, high) = if limit1 > limit2 {
 		(limit2, limit1)
@@ -213,6 +225,7 @@ pub(super) fn limit(a: i32, limit1: i32, limit2: i32) -> i32 {
 }
 
 /// `a + b`, saturating.
+#[inline(always)]
 pub(super) fn add_sat32(a: i32, b: i32) -> i32 {
 	a.saturating_add(b)
 }
@@ -225,6 +238,7 @@ pub(super) fn add_pos_sat32(a: i32, b: i32) -> i32 {
 }
 
 /// `a + ((b * (c >> 16)) >> 16)`.
+#[inline(always)]
 pub(super) fn smlawt(a: i32, b: i32, c: i32) -> i32 {
 	(i64::from(a) + ((i64::from(b) * i64::from(c >> 16)) >> 16)) as i32
 }

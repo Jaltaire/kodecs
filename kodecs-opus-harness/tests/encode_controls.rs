@@ -12,7 +12,7 @@ use kodecs_opus_harness::{
 /// C libopus's encoder, and each kodecs-opus tier's.
 struct Encoders {
 	reference: libopus::Encoder,
-	ours: [(Implementation, Box<dyn Encode>); 2],
+	ours: Vec<(Implementation, Box<dyn Encode>)>,
 	channels: usize,
 }
 
@@ -24,8 +24,10 @@ impl Encoders {
 				.unwrap()
 				.encoder(config)
 				.unwrap(),
-			ours: Implementation::KODECS
-				.map(|implementation| (implementation, implementation.encoder(config).unwrap())),
+			ours: Implementation::EXACT
+				.iter()
+				.map(|&implementation| (implementation, implementation.encoder(config).unwrap()))
+				.collect(),
 			channels: config.channels.into(),
 		}
 	}
@@ -209,7 +211,7 @@ fn synthetic_signals_match_libopus() {
 				for pattern in [Pattern::Clean, Pattern::Single] {
 					let mut reference = Implementation::Libopus(Version::V1_6_1).decoder(&decoder).unwrap();
 					let expected = decode(reference.as_mut(), &decoder, &packets, pattern).unwrap();
-					for implementation in Implementation::KODECS {
+					for &implementation in Implementation::EXACT {
 						let mut ours = implementation.decoder(&decoder).unwrap();
 						let actual = decode(ours.as_mut(), &decoder, &packets, pattern).unwrap();
 						let diff = Diff::new(&expected, &actual);
@@ -235,7 +237,7 @@ fn invalid_encoder_arguments_match_libopus() {
 		for channels in 0..=2 {
 			let config = config(sample_rate, channels, Application::Voip, Signal::Auto, 32_000);
 			let expected = created(&config, Implementation::Libopus(Version::V1_6_1));
-			for implementation in Implementation::KODECS {
+			for &implementation in Implementation::EXACT {
 				let actual = created(&config, implementation);
 				if actual != expected {
 					failures.push(format!(

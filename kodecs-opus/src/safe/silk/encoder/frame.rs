@@ -28,6 +28,16 @@ const LAMBDA_INPUT_QUALITY: f32 = -0.1;
 const LAMBDA_CODING_QUALITY: f32 = -0.2;
 const LAMBDA_QUANT_OFFSET: f32 = 0.8;
 
+/// The rate control loop's best iteration under the budget, to restore if no later one does
+/// better: made only when one is, so most frames never fill its buffer.
+struct Lower {
+	range: range::Checkpoint,
+	/// The range bytes it wrote.
+	bytes: [u8; MAX_PACKET_BYTES],
+	nsq: nsq::State,
+	last_gain_index: i8,
+}
+
 /// `silk_encode_do_VAD_FLP`: measure the frame's speech activity and set its VAD and DTX
 /// state. `activity` is false when the Opus layer's detector found none.
 pub(super) fn encode_do_vad(ch: &mut Channel, activity: bool) {
@@ -127,12 +137,10 @@ pub(super) fn encode_frame(
 		let nsq_copy = ch.nsq.clone();
 		let seed_copy = ch.indices.seed;
 		let ec_prev_copy = ch.ec_prev;
-		// The output of the best iteration under the budget, or the state the last one started
-		// from.
-		let mut range_copy2 = None;
-		let mut ec_buf_copy = [0u8; MAX_PACKET_BYTES];
-		let mut nsq_copy2 = None;
-		let mut last_gain_index_copy2 = 0;
+		// The output of the best iteration under the budget, saved only once one is.
+		let mut lower: Option<Lower> = None;
+		// The state the last iteration started from.
+		let mut range_last = None;
 
 		let mut iter = 0;
 		loop {
@@ -158,7 +166,7 @@ pub(super) fn encode_frame(
 				);
 
 				if iter == MAX_ITER && !found_lower {
-					range_copy2 = Some(range.checkpoint());
+					range_last = Some(range.checkpoint());
 				}
 
 				indices::encode(range, &ch.indices, &config, &mut ch.ec_prev, coding);
@@ -173,7 +181,7 @@ pub(super) fn encode_frame(
 
 				// Damage control if the last iteration still busts the budget.
 				if iter == MAX_ITER && !found_lower && n_bits > max_bits {
-					range.restore(range_copy2.as_ref().expect("saved before encoding"));
+					range.restore(range_last.as_ref().expect("saved before encoding"));
 
 					// Keep the previous frame's gains.
 					ch.shape.last_gain_index = ctrl.last_gain_index_prev;
@@ -205,13 +213,13 @@ pub(super) fn encode_frame(
 			if iter == MAX_ITER {
 				if found_lower && (gains_id == gains_id_lower || n_bits > max_bits) {
 					// Restore the output of an earlier iteration that met the budget.
-					let checkpoint = range_copy2.as_ref().expect("saved with found_lower");
-					range.restore(checkpoint);
+					let lower = lower.take().expect("saved with found_lower");
+					range.restore(&lower.range);
 					let written = range.range_written_mut();
 					let len = written.len();
-					written.copy_from_slice(&ec_buf_copy[..len]);
-					ch.nsq = nsq_copy2.clone().expect("saved with found_lower");
-					ch.shape.last_gain_index = last_gain_index_copy2;
+					written.copy_from_slice(&lower.bytes[..len]);
+					ch.nsq = lower.nsq;
+					ch.shape.last_gain_index = lower.last_gain_index;
 				}
 				break;
 			}
@@ -237,11 +245,15 @@ pub(super) fn encode_frame(
 				if gains_id != gains_id_lower {
 					gains_id_lower = gains_id;
 					// Save the output.
-					range_copy2 = Some(range.checkpoint());
 					let written = range.range_written();
-					ec_buf_copy[..written.len()].copy_from_slice(written);
-					nsq_copy2 = Some(ch.nsq.clone());
-					last_gain_index_copy2 = ch.shape.last_gain_index;
+					let mut bytes = [0; MAX_PACKET_BYTES];
+					bytes[..written.len()].copy_from_slice(written);
+					lower = Some(Lower {
+						range: range.checkpoint(),
+						bytes,
+						nsq: ch.nsq.clone(),
+						last_gain_index: ch.shape.last_gain_index,
+					});
 				}
 			} else {
 				// Close enough.

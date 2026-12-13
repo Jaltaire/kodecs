@@ -71,39 +71,41 @@ impl<'a> Coder<'_, 'a> {
 
 /// An encoder's state after a trial encode, with the bytes it wrote, which a second trial
 /// from the same start overwrites.
-pub(super) struct Snapshot {
+pub(super) struct Snapshot<'b> {
 	checkpoint: range::Checkpoint,
 	/// The range bytes before the trial, which it left alone.
 	from: usize,
-	range: [u8; MAX_FRAME_BYTES],
-	raw: [u8; MAX_FRAME_BYTES],
+	/// The range bytes the trial wrote at the front, and the raw bytes at the back, where the
+	/// coder's buffer holds them, so the checkpoint gives both lengths. Borrowed, so a caller
+	/// taking one per band makes the buffer once.
+	bytes: &'b mut [u8; MAX_FRAME_BYTES],
 }
 
-impl Snapshot {
-	/// Save `enc` after a trial that started with `from` range bytes written.
-	pub(super) fn take(enc: &range::Encoder<'_>, from: usize) -> Self {
-		let mut range = [0; MAX_FRAME_BYTES];
-		let written = &enc.range_written()[from..];
-		range[..written.len()].copy_from_slice(written);
-		let mut raw = [0; MAX_FRAME_BYTES];
-		let written = enc.raw_written();
-		raw[..written.len()].copy_from_slice(written);
+impl<'b> Snapshot<'b> {
+	/// Save `enc` into `bytes` after a trial that started with `from` range bytes written.
+	pub(super) fn take(enc: &range::Encoder<'_>, from: usize, bytes: &'b mut [u8; MAX_FRAME_BYTES]) -> Self {
+		let range = &enc.range_written()[from..];
+		bytes[..range.len()].copy_from_slice(range);
+		let raw = enc.raw_written();
+		let start = MAX_FRAME_BYTES - raw.len();
+		// Within one frame's buffer, the two ends never overlap.
+		assert!(range.len() <= start, "a frame holds at most {MAX_FRAME_BYTES} bytes");
+		bytes[start..].copy_from_slice(raw);
 		Self {
 			checkpoint: enc.checkpoint(),
 			from,
-			range,
-			raw,
+			bytes,
 		}
 	}
 
 	/// Rewind `enc` to the end of the saved trial, rewriting its bytes.
 	pub(super) fn restore(&self, enc: &mut range::Encoder<'_>) {
 		enc.restore(&self.checkpoint);
-		let written = &mut enc.range_written_mut()[self.from..];
-		let len = written.len();
-		written.copy_from_slice(&self.range[..len]);
-		let written = enc.raw_written_mut();
-		let len = written.len();
-		written.copy_from_slice(&self.raw[..len]);
+		let range = &mut enc.range_written_mut()[self.from..];
+		let len = range.len();
+		range.copy_from_slice(&self.bytes[..len]);
+		let raw = enc.raw_written_mut();
+		let start = MAX_FRAME_BYTES - raw.len();
+		raw.copy_from_slice(&self.bytes[start..]);
 	}
 }

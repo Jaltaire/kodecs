@@ -1,4 +1,5 @@
-//! Checks Opus implementations against C libopus, bit for bit.
+//! Checks Opus implementations against C libopus, bit for bit or within SIMD's rounding, by
+//! each one's [`Oracle`].
 //!
 //! Every implementation sits behind the same [`Decode`] and [`Encode`] traits, built from an
 //! [`Implementation`]: kodecs-opus or C libopus itself. [`stream`] encodes the streams
@@ -116,8 +117,8 @@ pub enum Implementation {
 	KodecsOpusScalar,
 	/// C libopus itself, without SIMD, which kodecs-opus matches bit for bit.
 	Libopus(Version),
-	/// C libopus with SIMD and runtime CPU detection, as it ships. Only benchmarks time it: its
-	/// float kernels round differently. Built only on targets whose SIMD defaults the build
+	/// C libopus with SIMD and runtime CPU detection, as it ships, whose float kernels round
+	/// differently: [`Oracle::Close`]. Built only on targets whose SIMD defaults the build
 	/// script knows.
 	#[cfg(libopus_simd)]
 	LibopusSimd(Version),
@@ -133,8 +134,29 @@ impl Implementation {
 		Self::LibopusSimd(Version::V1_6_1),
 	];
 
-	/// Both kodecs-opus tiers, which the differential suites each check against C libopus.
-	pub const KODECS: [Self; 2] = [Self::KodecsOpus, Self::KodecsOpusScalar];
+	/// The kodecs-opus tiers that match C libopus without SIMD bit for bit, which every
+	/// differential suite checks: both, until a SIMD kernel rounds differently (such as one
+	/// that fuses multiply-adds) and moves [`Self::KodecsOpus`] to [`Oracle::Close`].
+	pub const EXACT: &[Self] = &[Self::KodecsOpus, Self::KodecsOpusScalar];
+
+	/// Every implementation the stream and vector suites check against C libopus without SIMD,
+	/// each by its [`Oracle`]: both kodecs-opus tiers, and C libopus with SIMD, whose rounding
+	/// shows the [`Oracle::Close`] bounds hold for real SIMD.
+	pub const CHECKED: &[Self] = &[
+		Self::KodecsOpus,
+		Self::KodecsOpusScalar,
+		#[cfg(libopus_simd)]
+		Self::LibopusSimd(Version::V1_6_1),
+	];
+
+	/// How closely this implementation matches C libopus without SIMD.
+	pub fn oracle(self) -> Oracle {
+		if matches!(self, Self::Libopus(_)) || Self::EXACT.contains(&self) {
+			Oracle::Exact
+		} else {
+			Oracle::Close
+		}
+	}
 
 	/// The C library this implementation is, if it is one.
 	pub fn libopus(self) -> Option<&'static libopus::Library> {
@@ -256,6 +278,44 @@ impl Encode for KodecsEncoder {
 	}
 }
 
+/// How closely an implementation must match C libopus 1.6.1 without SIMD, the reference.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Oracle {
+	/// Bit for bit: every sample, packet, and final range.
+	Exact,
+	/// Within SIMD's rounding: final ranges match exactly, decodes reach [`Oracle::MIN_SNR`]
+	/// dB ([`Oracle::MIN_CONCEALED_SNR`] where packets were concealed), and encodes are
+	/// packets C libopus decodes, at the reference's bitrate and close to its output.
+	///
+	/// The bounds sit below what C libopus's own SIMD build reaches against its scalar one
+	/// (`Implementation::LibopusSimd`, which the suites check alongside): above 132 dB
+	/// decoding streams and 141 dB decoding RFC 8251's vectors, 20 dB concealing, whose pitch
+	/// search makes discrete choices from rounded correlations, and above 32 dB between the
+	/// decodes of its encodes, whose rate and mode decisions diverge in the same way.
+	Close,
+}
+
+impl Oracle {
+	/// The least SNR, in dB, of a close decode against the reference's.
+	pub const MIN_SNR: f64 = 120.0;
+	/// The least SNR, in dB, of a close decode that concealed lost packets.
+	pub const MIN_CONCEALED_SNR: f64 = 15.0;
+	/// The least SNR, in dB, between the decodes of a close encode and the reference's.
+	pub const MIN_ENCODE_SNR: f64 = 25.0;
+	/// The most a close encode's size may stray from the reference's, as a fraction.
+	pub const MAX_SIZE_RATIO: f64 = 0.01;
+
+	/// Whether a decode that differs from the reference's by `diff` passes, `concealed` when
+	/// it concealed lost packets after decoding others.
+	pub fn accepts(self, diff: &Diff, concealed: bool) -> bool {
+		match self {
+			Self::Exact => diff.exact(),
+			Self::Close if concealed => diff.snr >= Self::MIN_CONCEALED_SNR,
+			Self::Close => diff.snr >= Self::MIN_SNR,
+		}
+	}
+}
+
 /// What happens to a stream on its way to the decoder.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Pattern {
@@ -282,6 +342,12 @@ impl Pattern {
 		Self::Reset,
 		Self::Lead,
 	];
+
+	/// Whether the decoder conceals a lost packet after decoding others, extrapolating from
+	/// what they held.
+	pub fn conceals(self) -> bool {
+		matches!(self, Self::Single | Self::Burst | Self::Long)
+	}
 
 	/// Whether the packet at `index` is lost.
 	pub fn lost(self, index: usize) -> bool {

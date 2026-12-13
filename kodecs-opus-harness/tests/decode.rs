@@ -1,6 +1,6 @@
-//! Both kodecs-opus tiers decode moq-audio's streams, clean, lost (from the first packet on), and
-//! reset, at every output rate and gain, bit for bit as C libopus 1.6.1 does, with the encoder's
-//! final range after every packet.
+//! Every checked implementation decodes moq-audio's streams, clean, lost (from the first packet
+//! on), and reset, at every output rate and gain, as C libopus 1.6.1 does by its oracle, with
+//! the encoder's final range after every packet.
 
 use kodecs_opus_harness::stream::{Mode, SPECS, Stream};
 use kodecs_opus_harness::{DecoderConfig, Diff, Implementation, MAX_FRAME, Mapping, Pattern, Version, decode};
@@ -84,9 +84,9 @@ fn check_final_ranges(stream: &Stream, failures: &mut Vec<String>) {
 	let config = stream.decoder(0);
 	let channels = config.mapping.table.len();
 	let mut pcm = vec![0.0; MAX_FRAME * channels];
-	for implementation in [Implementation::Libopus(Version::V1_6_1)]
-		.into_iter()
-		.chain(Implementation::KODECS)
+	for &implementation in [Implementation::Libopus(Version::V1_6_1)]
+		.iter()
+		.chain(Implementation::CHECKED)
 	{
 		let mut decoder = implementation.decoder(&config).unwrap();
 		for (index, (packet, &expected)) in stream.packets.iter().zip(&stream.final_ranges).enumerate() {
@@ -107,15 +107,39 @@ fn compare(stream: &Stream, config: &DecoderConfig, pattern: Pattern, failures: 
 	let channels = config.mapping.table.len();
 	let mut reference = Implementation::Libopus(Version::V1_6_1).decoder(config).unwrap();
 	let expected = decode(reference.as_mut(), config, &stream.packets, pattern).unwrap();
-	for implementation in Implementation::KODECS {
+	for &implementation in Implementation::CHECKED {
 		let mut ours = implementation.decoder(config).unwrap();
 		let actual = decode(ours.as_mut(), config, &stream.packets, pattern).unwrap();
 		let diff = Diff::new(&expected, &actual);
-		if !diff.exact() {
+		if !implementation.oracle().accepts(&diff, pattern.conceals()) {
 			failures.push(format!(
 				"{} {implementation} {channels}ch at {} Hz {pattern} gain {}: {diff}",
 				stream.spec, config.sample_rate, config.gain
 			));
 		}
 	}
+}
+
+/// C libopus's SIMD build rounds differently from its scalar one, so the suites' close checks
+/// run on real SIMD rounding rather than passing an exact decode.
+#[cfg(libopus_simd)]
+#[test]
+fn simd_libopus_is_close_not_exact() {
+	let simd = Implementation::LibopusSimd(Version::V1_6_1);
+	assert_eq!(simd.oracle(), kodecs_opus_harness::Oracle::Close);
+	let stream = SPECS.iter().find(|spec| spec.name == "celt-fb").unwrap().reference();
+	let config = stream.decoder(0);
+	let mut reference = Implementation::Libopus(Version::V1_6_1).decoder(&config).unwrap();
+	let expected = decode(reference.as_mut(), &config, &stream.packets, Pattern::Clean).unwrap();
+	let actual = decode(
+		simd.decoder(&config).unwrap().as_mut(),
+		&config,
+		&stream.packets,
+		Pattern::Clean,
+	)
+	.unwrap();
+	assert!(
+		!Diff::new(&expected, &actual).exact(),
+		"C libopus's SIMD build decodes exactly"
+	);
 }

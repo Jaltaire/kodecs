@@ -15,3 +15,7 @@ mod silk;
 pub use encoder::{Application, Encoder, Signal};
 pub use error::Error;
 pub use multistream::{Decoder, Mapping};
+#[cfg(feature = "internals")]
+pub(crate) use silk::encoder::internals as silk_internals;
+#[cfg(feature = "internals")]
+pub(crate) use {celt::internals as celt_internals, encoder::internals as encoder_internals};

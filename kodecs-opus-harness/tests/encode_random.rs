@@ -47,8 +47,10 @@ fn random_settings_match_libopus() {
 			.unwrap()
 			.encoder(&config)
 			.unwrap();
-		let mut ours =
-			Implementation::KODECS.map(|implementation| (implementation, implementation.encoder(&config).unwrap()));
+		let mut ours: Vec<_> = Implementation::EXACT
+			.iter()
+			.map(|&implementation| (implementation, implementation.encoder(&config).unwrap()))
+			.collect();
 
 		let channels = usize::from(channels);
 		for (index, input) in spec.pcm().chunks_exact(frame * channels).enumerate() {

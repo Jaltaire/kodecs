@@ -7,6 +7,8 @@
 //! compiled for the CPU's SIMD, such as AVX2, where the target's baseline lacks it.
 #![deny(unsafe_code)]
 
+#[cfg(feature = "internals")]
+pub mod internals;
 mod kernels;
 mod safe;
 

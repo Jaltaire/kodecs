@@ -18,8 +18,15 @@ OSCE, and bandwidth extension) stay out. The encoder runs at libopus's default c
 with variable bitrate, as `Encoder`'s settings expose.
 
 [`kodecs-opus-harness`](../kodecs-opus-harness) checks decoding and encoding against scalar
-C libopus 1.6.1 bit for bit, including RFC 8251's vectors, packet loss, and differential
-fuzzing.
+C libopus 1.6.1, including RFC 8251's vectors, packet loss, and differential fuzzing, in two
+tiers. The scalar tier (`scalar`) is checked bit for bit, as is the AVX2 tier while its kernels
+compute what the scalar ones do. A SIMD kernel that fuses multiply-adds or reorders sums moves
+the AVX2 tier to the harness's close checks instead: exact final ranges, decodes within 120 dB
+SNR of C's (15 dB where packets were concealed), and encodes C decodes, at its bitrate and
+close to its output, bounds C libopus's own SIMD build meets with margin.
+
+The `internals` feature, which no semver promise covers, names each kernel with fixed input for
+the `kernels` swole benchmark, on the baseline and with AVX2 where it dispatches.
 
 The encoder departs from 1.6.1 in two places, both worth proposing upstream. When a stereo
 packet coding several frames (over 20 ms in hybrid, over 60 ms in SILK) starts the delayed

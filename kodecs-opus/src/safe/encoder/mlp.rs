@@ -1,6 +1,7 @@
 //! The tonality analysis's small neural network, from libopus 1.6.1's src/mlp.c.
 //! Copyright (c) 2008-2011 Octasic Inc. and 2012-2017 Jean-Marc Valin.
 
+use crate::kernels::Isa;
 use crate::safe::celt::math::{max, min};
 
 /// The widest layer.
@@ -55,15 +56,20 @@ fn sigmoid(x: f32) -> f32 {
 /// Add the product of `x` and the `rows` columns of `weights`, whose rows are `stride` apart,
 /// to `out`.
 ///
-/// Each output sums over `x` in order, as libopus's loop over outputs does; looping over `x`
-/// outside makes the outputs independent, so they vectorize.
-fn gemm_accum(out: &mut [f32], weights: &[i8], rows: usize, stride: usize, x: &[f32]) {
-	let out = &mut out[..rows];
-	for (j, &x) in x.iter().enumerate() {
-		for (out, &weight) in out.iter_mut().zip(&weights[j * stride..j * stride + rows]) {
-			*out += f32::from(weight) * x;
-		}
-	}
+/// A kernel: each output sums over `x` in order, as libopus's loop over outputs does; looping
+/// over `x` outside makes the outputs independent, so the wider build computes several at once.
+pub(super) fn gemm_accum(out: &mut [f32], weights: &[i8], rows: usize, stride: usize, x: &[f32]) {
+	Isa::detect().run(
+		#[inline(always)]
+		|| {
+			let out = &mut out[..rows];
+			for (j, &x) in x.iter().enumerate() {
+				for (out, &weight) in out.iter_mut().zip(&weights[j * stride..j * stride + rows]) {
+					*out += f32::from(weight) * x;
+				}
+			}
+		},
+	);
 }
 
 impl Dense {
@@ -129,7 +135,8 @@ mod tests {
 	use super::*;
 	use crate::kernels::noise;
 
-	/// The loop over inputs sums each output as libopus's loop over outputs does, bit for bit.
+	/// The loop over inputs sums each output as libopus's loop over outputs does, bit for bit, on
+	/// every instruction set.
 	#[test]
 	fn gemm_accum_matches_reference() {
 		let (rows, stride, cols) = (24, 72, 25);
@@ -142,8 +149,11 @@ mod tests {
 				*out += f32::from(weights[j * stride + i]) * x;
 			}
 		}
-		gemm_accum(&mut got, &weights, rows, stride, &x);
 		let bits = |v: &[f32]| v.iter().map(|v| v.to_bits()).collect::<Vec<_>>();
+		let mut scalar = got.clone();
+		crate::scalar(|| gemm_accum(&mut scalar, &weights, rows, stride, &x));
+		assert_eq!(bits(&scalar), bits(&expected));
+		gemm_accum(&mut got, &weights, rows, stride, &x);
 		assert_eq!(bits(&got), bits(&expected));
 	}
 }

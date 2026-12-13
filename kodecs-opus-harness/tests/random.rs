@@ -3,7 +3,7 @@
 use kodecs_opus_harness::{Decode, DecoderConfig, Diff, Implementation, Mapping, Version};
 
 /// C libopus's decoder, and each kodecs-opus tier's.
-type Decoders = (Box<dyn Decode>, [(Implementation, Box<dyn Decode>); 2]);
+type Decoders = (Box<dyn Decode>, Vec<(Implementation, Box<dyn Decode>)>);
 
 fn decoders(sample_rate: u32, channels: u8) -> Decoders {
 	let config = DecoderConfig {
@@ -12,7 +12,10 @@ fn decoders(sample_rate: u32, channels: u8) -> Decoders {
 		gain: 0,
 	};
 	let reference = Implementation::Libopus(Version::V1_6_1).decoder(&config).unwrap();
-	let ours = Implementation::KODECS.map(|implementation| (implementation, implementation.decoder(&config).unwrap()));
+	let ours = Implementation::EXACT
+		.iter()
+		.map(|&implementation| (implementation, implementation.decoder(&config).unwrap()))
+		.collect();
 	(reference, ours)
 }
 

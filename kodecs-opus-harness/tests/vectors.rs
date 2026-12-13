@@ -1,6 +1,6 @@
-//! Both kodecs-opus tiers pass RFC 8251's test vectors under `opus_compare`, mono and stereo,
-//! match each packet's recorded final range as `opus_demo` checks, and decode them bit for bit
-//! as C libopus 1.6.1 does.
+//! Every checked implementation passes RFC 8251's test vectors under `opus_compare`, mono and
+//! stereo, matches each packet's recorded final range as `opus_demo` checks, and decodes them as
+//! C libopus 1.6.1 does by its oracle.
 
 use kodecs_opus_harness::{Diff, Implementation, Version, vectors};
 
@@ -31,14 +31,18 @@ fn check(number: usize, scratch: &std::path::Path) -> Vec<String> {
 				expected.range_mismatches
 			));
 		}
-		for implementation in Implementation::KODECS {
+		let expected_i16 = vectors::to_i16(&expected.pcm);
+		for &implementation in Implementation::CHECKED {
 			let actual = vectors::decode(implementation, number, channels).unwrap();
-			// The tiers must decode identically, so opus_compare, which takes seconds, runs on one.
-			if implementation == Implementation::KodecsOpus {
-				let verdict = vectors::compare(number, channels, &vectors::to_i16(&actual.pcm), scratch, false);
+			let diff = Diff::new(&expected.pcm, &actual.pcm);
+			// opus_compare reads 16-bit output and takes seconds, so it runs on kodecs-opus's and
+			// on any other whose 16 bits differ from 1.6.1's.
+			let pcm = vectors::to_i16(&actual.pcm);
+			if implementation == Implementation::KodecsOpus || pcm != expected_i16 {
+				let verdict = vectors::compare(number, channels, &pcm, scratch, false);
 				if !verdict.pass {
 					failures.push(format!(
-						"testvector{number:02} {channels}ch fails opus_compare: {verdict:?}"
+						"testvector{number:02} {channels}ch {implementation} fails opus_compare: {verdict:?}"
 					));
 				}
 			}
@@ -48,10 +52,10 @@ fn check(number: usize, scratch: &std::path::Path) -> Vec<String> {
 					actual.range_mismatches
 				));
 			}
-			let diff = Diff::new(&expected.pcm, &actual.pcm);
-			if !diff.exact() {
+			// The vectors lose no packets.
+			if !implementation.oracle().accepts(&diff, false) {
 				failures.push(format!(
-					"testvector{number:02} {channels}ch {implementation} differs from libopus 1.6.1: {diff}"
+					"testvector{number:02} {channels}ch {implementation} strays from libopus 1.6.1: {diff}"
 				));
 			}
 		}

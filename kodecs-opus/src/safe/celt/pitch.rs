@@ -75,6 +75,9 @@ pub(super) fn xcorr_kernel(x: &[f32], y: &[f32], sum: &mut [f32; 4], len: usize)
 }
 
 /// The inner product of `x` and the start of `y`.
+///
+/// Inlined, as [`pitch_xcorr`]'s kernel calls it.
+#[inline(always)]
 pub(super) fn inner_prod(x: &[f32], y: &[f32]) -> f32 {
 	let mut xy = 0.0f32;
 	for (&a, &b) in x.iter().zip(y) {

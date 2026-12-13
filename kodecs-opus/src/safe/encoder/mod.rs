@@ -6,6 +6,8 @@
 //! without in-band FEC, forced modes, bandwidths, or channels, surround masking, or DRED.
 
 mod analysis;
+#[cfg(feature = "internals")]
+pub(crate) mod internals;
 mod mlp;
 mod mlp_data;
 mod repacketizer;

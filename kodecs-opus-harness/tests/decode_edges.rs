@@ -10,7 +10,7 @@ use kodecs_opus_harness::{Decode, DecoderConfig, Diff, Error, Implementation, MA
 /// C libopus's decoder, and each kodecs-opus tier's.
 struct Decoders {
 	reference: Box<dyn Decode>,
-	ours: [(Implementation, Box<dyn Decode>); 2],
+	ours: Vec<(Implementation, Box<dyn Decode>)>,
 	channels: usize,
 }
 
@@ -18,8 +18,10 @@ impl Decoders {
 	fn new(config: &DecoderConfig) -> Self {
 		Self {
 			reference: Implementation::Libopus(Version::V1_6_1).decoder(config).unwrap(),
-			ours: Implementation::KODECS
-				.map(|implementation| (implementation, implementation.decoder(config).unwrap())),
+			ours: Implementation::EXACT
+				.iter()
+				.map(|&implementation| (implementation, implementation.decoder(config).unwrap()))
+				.collect(),
 			channels: config.mapping.table.len(),
 		}
 	}
@@ -107,7 +109,7 @@ fn invalid_decoder_arguments_match_libopus() {
 				gain: 0,
 			};
 			let expected = Implementation::Libopus(Version::V1_6_1).decoder(&config).map(drop);
-			for implementation in Implementation::KODECS {
+			for &implementation in Implementation::EXACT {
 				let actual = implementation.decoder(&config).map(drop);
 				compare(
 					&format!("create {sample_rate} Hz {mapping:?} {implementation}"),

@@ -2,9 +2,9 @@
 //! Copyright (c) 2007-2008 CSIRO, 2007-2009 Xiph.Org Foundation, and 2007-2009 Jean-Marc
 //! Valin.
 
-use super::BANDS;
 use super::coder::Snapshot;
 use super::math;
+use super::{BANDS, MAX_FRAME_BYTES};
 use crate::safe::range;
 
 /// The most fine energy bits a band takes.
@@ -342,7 +342,8 @@ pub(super) fn quant_coarse(
 
 	if !intra {
 		let tell_intra = enc.tell_frac() as i32;
-		let intra_state = Snapshot::take(enc, start_bytes);
+		let mut intra_bytes = [0; MAX_FRAME_BYTES];
+		let intra_state = Snapshot::take(enc, start_bytes, &mut intra_bytes);
 		enc.restore(&start_state);
 		let badness2 = quant_coarse_pass(coarse, old, error, false, max_decay, enc);
 		if two_pass

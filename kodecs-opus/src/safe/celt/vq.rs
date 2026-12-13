@@ -140,7 +140,7 @@ fn normalise_residual(iy: &[i32], x: &mut [f32], ryy: f32, gain: f32) {
 
 /// Find the codeword of `k` pulses in `iy` nearest `x` in angle, returning its squared norm.
 /// `x` is left holding its absolute values.
-fn pvq_search(x: &mut [f32], iy: &mut [i32], k: usize) -> f32 {
+pub(super) fn pvq_search(x: &mut [f32], iy: &mut [i32], k: usize) -> f32 {
 	const EPSILON: f32 = 1e-15;
 	let n = x.len();
 	let mut y = [0.0f32; MAX_N];

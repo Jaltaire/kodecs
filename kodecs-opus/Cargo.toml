@@ -12,8 +12,23 @@ readme = "README.md"
 keywords = ["opus", "audio", "codec"]
 categories = ["multimedia::audio", "multimedia::encoding"]
 
+[features]
+# Names the codec's kernels, for this repository's benchmarks: the `internals` module, which no
+# semver promise covers. Off by default.
+internals = []
+
 [dependencies]
 thiserror = "2"
+
+[dev-dependencies]
+# Itself with `internals`, which the kernel benchmarks read, so `swole` builds them unasked.
+kodecs-opus = { path = ".", features = ["internals"] }
+# Exactly the release flake.nix pins for the swole CLI, which refuses any other harness.
+swole = "=0.1.1"
+
+[[bench]]
+name = "kernels"
+harness = false
 
 [lints]
 workspace = true

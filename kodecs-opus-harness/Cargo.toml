@@ -1,6 +1,6 @@
 [package]
 name = "kodecs-opus-harness"
-description = "Checks Opus implementations against C libopus, bit for bit"
+description = "Checks Opus implementations against C libopus, bit for bit or within SIMD's rounding"
 publish = false
 license.workspace = true
 repository.workspace = true

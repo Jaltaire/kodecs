@@ -14,6 +14,8 @@ mod decoder;
 mod encoder;
 mod energy;
 mod fft;
+#[cfg(feature = "internals")]
+pub(crate) mod internals;
 mod lpc;
 pub(super) mod math;
 mod mdct;

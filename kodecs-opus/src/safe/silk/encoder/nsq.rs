@@ -194,7 +194,9 @@ impl Paths {
 
 	/// Replace path `dst` with path `src` from sample `i` on: C copies the struct's bytes from
 	/// `sLPC_Q14[i]`, its first field, to the end.
+	#[inline(always)]
 	fn copy_from(&mut self, dst: usize, src: usize, i: usize) {
+		#[inline(always)]
 		fn copy(rows: &mut [Lanes], dst: usize, src: usize) {
 			for row in rows {
 				row[dst] = row[src];
@@ -234,6 +236,7 @@ struct Samples {
 
 impl Samples {
 	/// Set path `dst`'s candidate to path `src`'s in `from`.
+	#[inline(always)]
 	fn copy_from(&mut self, dst: usize, from: &Self, src: usize) {
 		self.q_q10[dst] = from.q_q10[src];
 		self.rd_q10[dst] = from.rd_q10[src];
@@ -1010,20 +1013,20 @@ fn feedback_loop(diff_q14: i32, data1: &mut [i32], coef: &[i16]) -> i32 {
 	out << 1
 }
 
-#[cfg(test)]
-mod tests {
+/// Plausible quantizer inputs, for the tests and the kernel benchmark.
+#[cfg(any(test, feature = "internals"))]
+pub(super) mod fixture {
 	use super::super::super::channel::{Indices, SignalType};
-	use super::super::super::{LTP_ORDER, MAX_FRAME_LENGTH, MAX_NB_SUBFR, Rate};
+	use super::super::super::{LTP_ORDER, Rate};
 	use super::super::{Config, FrameControl, MAX_SHAPE_LPC_ORDER};
-	use super::{State, quantize};
-	use crate::kernels::Isa;
+	use super::State;
 
-	/// A xorshift generator, so the parameters are reproducible.
-	struct Rng(u32);
+	/// A xorshift generator from a seed, so the parameters are reproducible.
+	pub(in super::super) struct Rng(pub(in super::super) u32);
 
 	impl Rng {
 		/// The next 32 random bits.
-		fn next(&mut self) -> u32 {
+		pub(in super::super) fn next(&mut self) -> u32 {
 			self.0 ^= self.0 << 13;
 			self.0 ^= self.0 >> 17;
 			self.0 ^= self.0 << 5;
@@ -1031,17 +1034,23 @@ mod tests {
 		}
 
 		/// Uniform in `low..=high`.
-		fn int(&mut self, low: i32, high: i32) -> i32 {
+		pub(in super::super) fn int(&mut self, low: i32, high: i32) -> i32 {
 			low + (self.next() % (high - low + 1) as u32) as i32
 		}
 
 		/// Uniform in `low..high`.
-		fn float(&mut self, low: f32, high: f32) -> f32 {
+		pub(in super::super) fn float(&mut self, low: f32, high: f32) -> f32 {
 			low + (high - low) * (self.next() >> 8) as f32 / (1 << 24) as f32
 		}
 	}
 
-	fn config(rate: Rate, nb_subfr: usize, n_states: usize, warping: bool, shaping_order: usize) -> Config {
+	pub(in super::super) fn config(
+		rate: Rate,
+		nb_subfr: usize,
+		n_states: usize,
+		warping: bool,
+		shaping_order: usize,
+	) -> Config {
 		let fs_khz = rate.khz();
 		Config {
 			fs_khz,
@@ -1059,14 +1068,14 @@ mod tests {
 	}
 
 	/// A new quantizer state, as `silk_init_encoder` leaves it.
-	fn state() -> State {
+	pub(in super::super) fn state() -> State {
 		let mut nsq = State::new();
 		nsq.prev_gain_q16 = 65536;
 		nsq
 	}
 
 	/// Random but plausible frame parameters.
-	fn frame(rng: &mut Rng, config: &Config, signal_type: SignalType) -> (FrameControl, Indices) {
+	pub(in super::super) fn frame(rng: &mut Rng, config: &Config, signal_type: SignalType) -> (FrameControl, Indices) {
 		let fs = config.fs_khz as i32;
 		let order = config.predict_lpc_order;
 		let mut control = FrameControl::new();
@@ -1121,7 +1130,7 @@ mod tests {
 	}
 
 	/// A voiced-like input: a pitch pulse train through a resonance, plus noise.
-	fn input(rng: &mut Rng, x: &mut [f32], period: i32) {
+	pub(in super::super) fn input(rng: &mut Rng, x: &mut [f32], period: i32) {
 		let mut state = [0f32; 2];
 		for (n, x) in x.iter_mut().enumerate() {
 			let pulse = if period > 0 && n as i32 % period == 0 {
@@ -1134,6 +1143,15 @@ mod tests {
 			*x = y.clamp(-30000.0, 30000.0);
 		}
 	}
+}
+
+#[cfg(test)]
+mod tests {
+	use super::super::super::channel::SignalType;
+	use super::super::super::{MAX_FRAME_LENGTH, MAX_NB_SUBFR, Rate};
+	use super::fixture::{Rng, config, frame, input, state};
+	use super::{State, quantize};
+	use crate::kernels::Isa;
 
 	/// The delayed-decision quantizer's kernel, run with the CPU's SIMD, quantizes exactly as its
 	/// scalar twin does, on plausible input and on input far beyond the quantization step. On a

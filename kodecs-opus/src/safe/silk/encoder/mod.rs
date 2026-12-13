@@ -9,6 +9,8 @@ mod filters;
 mod frame;
 mod gain;
 mod indices;
+#[cfg(feature = "internals")]
+pub(crate) mod internals;
 mod ltp;
 mod nlsf;
 mod nsq;

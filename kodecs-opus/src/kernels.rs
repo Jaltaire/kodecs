@@ -62,6 +62,16 @@ impl Isa {
 		Self(Kind::Baseline)
 	}
 
+	/// Its name, for benchmarks.
+	#[cfg(feature = "internals")]
+	pub fn name(self) -> &'static str {
+		match self.0 {
+			Kind::Baseline => "baseline",
+			#[cfg(target_arch = "x86_64")]
+			Kind::Avx2 => "avx2",
+		}
+	}
+
 	/// Run `f`, with what LLVM inlines into it compiled for this instruction set: mark a kernel's
 	/// functions `#[inline(always)]` so all of it is.
 	#[inline(always)]
@@ -81,8 +91,8 @@ fn avx2<R>(f: impl FnOnce() -> R) -> R {
 	f()
 }
 
-/// A deterministic pseudo-random sequence in [-1, 1), for kernels' tests.
-#[cfg(test)]
+/// A deterministic pseudo-random sequence in [-1, 1), for kernels' tests and benchmarks.
+#[cfg(any(test, feature = "internals"))]
 pub(crate) fn noise(len: usize, seed: u32) -> Vec<f32> {
 	let mut state = seed;
 	(0..len)
