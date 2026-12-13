@@ -3,9 +3,11 @@ use std::fmt;
 use libc::time_t;
 
 #[derive(Debug, Default, Clone, Copy)]
-/// Timestamp consisting of a seconds and a microseconds component
+/// A `timeval`-style timestamp; [`buffer::Flags`](crate::buffer::Flags) names its clock.
 pub struct Timestamp {
+	/// Whole seconds
 	pub sec: time_t,
+	/// Microseconds past `sec`, below one million
 	pub usec: time_t,
 }
 

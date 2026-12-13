@@ -1,9 +1,10 @@
 use std::fmt;
 
-/// Memory used for buffer exchange
+/// How buffers are shared between the driver and userspace (`v4l2_memory`).
 #[rustfmt::skip]
 #[repr(u32)]
 pub enum Memory {
+    /// Driver-allocated buffers mapped into this process with `mmap`.
     Mmap        = 1,
 }
 

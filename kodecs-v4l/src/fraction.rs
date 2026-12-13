@@ -2,9 +2,11 @@ use crate::sys::*;
 use std::fmt;
 
 #[derive(Debug, Default, Clone, Copy)]
-/// Fraction used for timing settings
+/// A fraction such as a frame interval in seconds, where `1/30` is 30 frames per second.
 pub struct Fraction {
+	/// The number above the line
 	pub numerator: u32,
+	/// The number below the line
 	pub denominator: u32,
 }
 

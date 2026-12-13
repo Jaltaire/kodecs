@@ -1,8 +1,11 @@
 use std::{fmt, str};
 
 #[derive(Debug, Default, Copy, Clone, PartialEq, Eq)]
-/// Four character code representing a pixelformat
+/// A four-character pixel format code, such as `YUYV` or `MJPG`.
+///
+/// The kernel's `u32` form packs the first character in the low byte.
 pub struct FourCC {
+	/// The four characters, first one first
 	pub repr: [u8; 4],
 }
 

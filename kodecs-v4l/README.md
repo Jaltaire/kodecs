@@ -12,7 +12,7 @@ under `src/sys/`, so a build needs neither libclang nor the kernel headers.
 Device operations use the Linux V4L2 API directly, with no dependency on libv4l.
 The unused high-level control API is removed; a caller sets scalar controls
 through the raw `sys` and `v4l2` layers instead.
-`CaptureStream::next` can be retried after a timeout; upstream queues a buffer
+`Stream::next_frame` can be retried after a timeout; upstream queues a buffer
 the driver already holds and fails with EINVAL.
 Each mapped buffer unmaps itself, `v4l2::open` returns an `OwnedFd` in place of
 upstream's `close`, and dropping a stream or device never panics, even after

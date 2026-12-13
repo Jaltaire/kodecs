@@ -2,24 +2,28 @@ use std::{fmt, mem};
 
 use crate::sys::*;
 
+/// Formats a driver offers.
 pub mod description;
 pub use description::Description;
 
+/// Four-character pixel format codes.
 pub mod fourcc;
 pub use fourcc::FourCC;
 
 #[derive(Debug, Copy, Clone)]
-/// Streaming format (single-planar)
+/// A single-planar image format, negotiated with
+/// [`Capture::set_format`](crate::video::Capture::set_format).
 pub struct Format {
-	/// width in pixels
+	/// Width in pixels
 	pub width: u32,
-	/// height in pixels
+	/// Height in pixels
 	pub height: u32,
-	/// pixelformat code
+	/// Pixel format code
 	pub fourcc: FourCC,
-	/// bytes per line
+	/// Bytes per line, padding included (the luma plane's for planar YUV), or
+	/// zero for a compressed format
 	pub stride: u32,
-	/// maximum number of bytes required to store an image
+	/// Bytes a buffer needs to hold one image, the most a frame can occupy
 	pub size: u32,
 }
 
@@ -67,6 +71,7 @@ impl From<Format> for v4l2_pix_format {
 			pixelformat: format.fourcc.into(),
 			bytesperline: format.stride,
 			sizeimage: format.size,
+			// SAFETY: `v4l2_pix_format` is integers, valid as zeros.
 			..unsafe { mem::zeroed() }
 		}
 	}

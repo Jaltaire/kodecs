@@ -4,42 +4,73 @@ use std::fmt;
 use crate::sys::*;
 
 bitflags! {
+	/// What a device node supports (`V4L2_CAP_*`); unknown bits from a newer
+	/// kernel are kept.
 	#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 	pub struct Flags: u32 {
+		/// Single-planar video capture
 		const VIDEO_CAPTURE         = 0x00000001;
+		/// Single-planar video output
 		const VIDEO_OUTPUT          = 0x00000002;
+		/// Video overlay
 		const VIDEO_OVERLAY         = 0x00000004;
+		/// Raw VBI capture
 		const VBI_CAPTURE           = 0x00000010;
+		/// Raw VBI output
 		const VBI_OUTPUT            = 0x00000020;
+		/// Sliced VBI capture
 		const SLICED_VBI_CAPTURE    = 0x00000040;
+		/// Sliced VBI output
 		const SLICED_VBI_OUTPUT     = 0x00000080;
+		/// Radio Data System capture
 		const RDS_CAPTURE           = 0x00000100;
+		/// Overlay on a video output
 		const VIDEO_OUTPUT_OVERLAY  = 0x00000200;
+		/// Hardware frequency seeking
 		const HW_FREQ_SEEK          = 0x00000400;
+		/// Radio Data System output
 		const RDS_OUTPUT            = 0x00000800;
 
+		/// Multi-planar video capture
 		const VIDEO_CAPTURE_MPLANE  = 0x00001000;
+		/// Multi-planar video output
 		const VIDEO_OUTPUT_MPLANE   = 0x00002000;
+		/// Multi-planar memory-to-memory processing, such as a hardware codec
 		const VIDEO_M2M_MPLANE      = 0x00004000;
+		/// Single-planar memory-to-memory processing
 		const VIDEO_M2M             = 0x00008000;
 
+		/// Has a tuner
 		const TUNER                 = 0x00010000;
+		/// Has audio inputs or outputs
 		const AUDIO                 = 0x00020000;
+		/// Is a radio receiver
 		const RADIO                 = 0x00040000;
+		/// Has a modulator
 		const MODULATOR             = 0x00080000;
 
+		/// Software-defined radio capture
 		const SDR_CAPTURE           = 0x00100000;
+		/// Supports the extended pixel format fields
 		const EXT_PIX_FORMAT        = 0x00200000;
+		/// Software-defined radio output
 		const SDR_OUTPUT            = 0x00400000;
+		/// Metadata capture
 		const META_CAPTURE          = 0x00800000;
 
+		/// Supports `read()` and `write()` I/O
 		const READ_WRITE            = 0x01000000;
+		/// Supports asynchronous I/O
 		const ASYNC_IO              = 0x02000000;
+		/// Supports streaming I/O, which [`Stream`](crate::io::mmap::Stream) needs
 		const STREAMING             = 0x04000000;
+		/// Metadata output
 		const META_OUTPUT           = 0x08000000;
 
+		/// Is a touch device
 		const TOUCH                 = 0x10000000;
 
+		/// The driver reports per-node capabilities in `device_caps`
 		const DEVICE_CAPS           = 0x80000000;
 	}
 }
@@ -63,15 +94,16 @@ impl fmt::Display for Flags {
 }
 
 #[derive(Debug)]
-/// Device capabilities
+/// A device node's identity and capabilities, from
+/// [`Device::query_caps`](crate::Device::query_caps).
 pub struct Capabilities {
-	/// Driver name, e.g. uvc for usb video class devices
+	/// Driver name, such as `uvcvideo` for USB cameras
 	pub driver: String,
-	/// Card name
+	/// Device name, such as the camera model
 	pub card: String,
-	/// Bus name, e.g. USB or PCI
+	/// Where the device sits, such as `usb-0000:00:14.0-1`
 	pub bus: String,
-	/// Version number MAJOR.MINOR.PATCH
+	/// Driver version as (major, minor, patch), usually the kernel's
 	pub version: (u8, u8, u8),
 
 	/// The opened node's capability flags, or the whole device's from a

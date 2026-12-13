@@ -2,8 +2,11 @@ use bitflags::bitflags;
 use std::fmt;
 
 bitflags! {
+	/// Streaming-parameter capabilities (`V4L2_CAP_*` in `v4l2_captureparm`);
+	/// unknown bits from a newer kernel are kept.
 	#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 	pub struct Capabilities: u32 {
+		/// The driver honors a requested frame interval
 		const TIME_PER_FRAME    = 0x1000;
 	}
 }

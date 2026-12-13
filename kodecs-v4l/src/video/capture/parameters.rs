@@ -6,8 +6,10 @@ use crate::parameters::Capabilities;
 use crate::sys::*;
 
 bitflags! {
+	/// Capture modes (`V4L2_MODE_*`); unknown bits from a newer kernel are kept.
 	#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 	pub struct Modes: u32 {
+		/// High-quality still imaging, which may lower the frame rate
 		const HIGH_QUALITY      = 0x1000;
 	}
 }
@@ -31,14 +33,19 @@ impl fmt::Display for Modes {
 }
 
 #[derive(Debug, Copy, Clone)]
-/// Streaming parameters (single-planar)
+/// Capture streaming parameters, negotiated with
+/// [`Capture::set_params`](crate::video::Capture::set_params).
 pub struct Parameters {
+	/// What the driver supports; ignored when setting
 	pub capabilities: Capabilities,
+	/// The capture mode
 	pub modes: Modes,
+	/// Seconds between frames, honored only with [`Capabilities::TIME_PER_FRAME`]
 	pub interval: Fraction,
 }
 
 impl Parameters {
+	/// A request for frames `frac` seconds apart, with no capture mode.
 	pub fn new(frac: Fraction) -> Self {
 		Parameters {
 			capabilities: Capabilities::from(0),
@@ -73,6 +80,7 @@ impl From<Parameters> for v4l2_captureparm {
 			capability: parameters.capabilities.into(),
 			capturemode: parameters.modes.into(),
 			timeperframe: parameters.interval.into(),
+			// SAFETY: `v4l2_captureparm` is integers, valid as zeros.
 			..unsafe { mem::zeroed() }
 		}
 	}

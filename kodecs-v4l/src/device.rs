@@ -7,9 +7,12 @@ use crate::capability::Capabilities;
 use crate::sys::*;
 use crate::v4l2;
 
-/// Linux capture device abstraction
+/// An open V4L2 device node.
+///
+/// It shares its file descriptor with each stream opened on it through a
+/// [`Handle`], so dropping the device closes the node only once every such
+/// stream has dropped too.
 pub struct Device {
-	/// Raw handle
 	pub(crate) handle: Arc<Handle>,
 }
 
@@ -19,7 +22,8 @@ impl Device {
 		Self::with_path(format!("/dev/video{index}"))
 	}
 
-	/// Opens the device node at `path`, such as `/dev/video0`.
+	/// Opens the device node at `path`, such as `/dev/video0`, for reading and
+	/// writing without blocking.
 	pub fn with_path<P: AsRef<Path>>(path: P) -> io::Result<Self> {
 		let fd = v4l2::open(&path, libc::O_RDWR | libc::O_NONBLOCK)?;
 		Ok(Device {
@@ -27,13 +31,16 @@ impl Device {
 		})
 	}
 
-	/// Returns the raw device handle
+	/// Returns a shared reference to the open file descriptor, for raw
+	/// [`v4l2`] calls.
 	pub fn handle(&self) -> Arc<Handle> {
 		self.handle.clone()
 	}
 
-	/// Returns video4linux framework defined information such as card, driver, etc.
+	/// Queries the node's driver, name, and capabilities (`VIDIOC_QUERYCAP`).
 	pub fn query_caps(&self) -> io::Result<Capabilities> {
+		// SAFETY: all-zero is a valid `v4l2_capability`, the fd is open while
+		// `self` lives, and QUERYCAP writes one `v4l2_capability`.
 		unsafe {
 			let mut v4l2_caps: v4l2_capability = mem::zeroed();
 			v4l2::ioctl(
@@ -47,11 +54,10 @@ impl Device {
 	}
 }
 
-/// Device handle for low-level access.
+/// The open file descriptor of a device node, shared by its [`Device`] and
+/// streams.
 ///
-/// Acquiring a handle facilitates (possibly mutating) interactions with the device.
-///
-/// Dropping the last one closes the device.
+/// Dropping the last reference closes the node.
 pub struct Handle {
 	fd: OwnedFd,
 }
@@ -61,19 +67,22 @@ impl Handle {
 		Self { fd }
 	}
 
-	/// Returns the raw file descriptor
+	/// Returns the raw file descriptor, open while this handle lives.
+	///
+	/// The handle owns it: never close it, and stop using it once the handle
+	/// drops. Raw calls that change state a stream relies on, such as
+	/// `VIDIOC_STREAMOFF` or `VIDIOC_REQBUFS`, break that stream: its later
+	/// calls fail or read stale buffers.
 	pub fn fd(&self) -> std::os::raw::c_int {
 		self.fd.as_raw_fd()
 	}
 
-	/// Polls the file descriptor for I/O events
+	/// Waits until the file descriptor reports one of `events`, a `libc::POLL*`
+	/// mask such as `POLLIN`, or an error or hangup. Returns 1 when it's ready
+	/// and 0 on timeout; which events fired (`revents`) isn't exposed.
 	///
-	/// # Arguments
-	///
-	/// * `events`  - The events you are interested in (e.g. POLLIN)
-	///
-	/// * `timeout` - Timeout in milliseconds. A value of zero returns immediately,
-	///   even if the fd is not ready. A negative value means infinite timeout (blocking).
+	/// `timeout` is in milliseconds: zero returns at once, and a negative value
+	/// waits forever.
 	///
 	/// A signal that interrupts a finite wait ends it as a timeout, returning
 	/// zero early rather than restarting and outliving the timeout; an
@@ -85,6 +94,7 @@ impl Handle {
 				events,
 				revents: 0,
 			}];
+			// SAFETY: `fds` is one valid `pollfd`, and its length is the count passed.
 			match unsafe { libc::poll(fds.as_mut_ptr(), 1, timeout) } {
 				-1 => {
 					let err = io::Error::last_os_error();

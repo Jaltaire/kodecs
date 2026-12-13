@@ -1,3 +1,4 @@
+/// Capture streaming parameters such as the frame interval.
 pub mod parameters;
 pub use parameters::Parameters;
 
@@ -17,8 +18,11 @@ impl Capture for Device {
 			let mut desc = v4l2_fmtdesc {
 				index,
 				type_: Type::VideoCapture as u32,
+				// SAFETY: `v4l2_fmtdesc` is integers, valid as zeros.
 				..unsafe { mem::zeroed() }
 			};
+			// SAFETY: the fd is open while `self` lives, and ENUM_FMT reads and
+			// writes one `v4l2_fmtdesc`.
 			match unsafe { v4l2::ioctl(self.handle.fd(), v4l2::vidioc::VIDIOC_ENUM_FMT, (&raw mut desc).cast()) } {
 				Ok(()) => formats.push(desc.into()),
 				Err(err) if err.raw_os_error() == Some(libc::EINVAL) => break,
@@ -29,6 +33,8 @@ impl Capture for Device {
 	}
 
 	fn format(&self) -> io::Result<Format> {
+		// SAFETY: all-zero is a valid `v4l2_format` (its pointers null), G_FMT
+		// reads and writes one, and for a capture type it fills `pix`.
 		unsafe {
 			let mut fmt: v4l2_format = mem::zeroed();
 			fmt.type_ = Type::VideoCapture as u32;
@@ -38,6 +44,7 @@ impl Capture for Device {
 	}
 
 	fn set_format(&self, format: &Format) -> io::Result<Format> {
+		// SAFETY: as in `format`, with S_FMT.
 		unsafe {
 			let mut fmt: v4l2_format = mem::zeroed();
 			fmt.type_ = Type::VideoCapture as u32;
@@ -48,6 +55,8 @@ impl Capture for Device {
 	}
 
 	fn params(&self) -> io::Result<Parameters> {
+		// SAFETY: `v4l2_streamparm` is integers, valid as zeros; G_PARM reads
+		// and writes one, and for a capture type it fills `capture`.
 		unsafe {
 			let mut v4l2_params = v4l2_streamparm {
 				type_: Type::VideoCapture as u32,
@@ -64,13 +73,14 @@ impl Capture for Device {
 	}
 
 	fn set_params(&self, params: &Parameters) -> io::Result<Parameters> {
+		// SAFETY: as in `params`, with S_PARM. Zeroing first initializes the
+		// union bytes past `capture`, which the kernel copies in too.
 		unsafe {
 			let mut v4l2_params = v4l2_streamparm {
 				type_: Type::VideoCapture as u32,
-				parm: v4l2_streamparm__bindgen_ty_1 {
-					capture: (*params).into(),
-				},
+				..mem::zeroed()
 			};
+			v4l2_params.parm.capture = (*params).into();
 			v4l2::ioctl(
 				self.handle.fd(),
 				v4l2::vidioc::VIDIOC_S_PARM,

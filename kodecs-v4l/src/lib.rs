@@ -1,3 +1,4 @@
+#![warn(missing_docs)]
 // The crate is empty off Linux, so its docs, whose links and example need the
 // API, apply only there.
 #![cfg_attr(not(target_os = "linux"), doc = "Video4Linux 2 bindings, available only on Linux.")]
@@ -29,27 +30,57 @@ let frame = buf.get(..meta.bytesused as usize).ok_or(std::io::ErrorKind::Invalid
 println!("Frame size: {}, seq: {}, timestamp: {}", frame.len(), meta.sequence, meta.timestamp);
 # Ok::<(), std::io::Error>(())
 ```
+
+# Ownership
+
+A [`Device`] and every stream opened on it share one
+[`Handle`](device::Handle), so the device node stays open until the last of
+them drops, and a stream may outlive its `Device`. A
+[`Stream`](io::mmap::Stream) owns its memory-mapped buffers and lends each
+captured frame until the next [`next_frame`](io::mmap::Stream::next_frame)
+call; see each for the details.
+
+# Raw access
+
+For ioctls the safe API lacks, such as setting a control, [`sys`] holds the
+kernel's structs and [`v4l2`] the unsafe calls and request codes. Pass them
+[`Handle::fd`](device::Handle::fd); each call's `# Safety` section states what
+the caller must uphold.
 "#
 )]
 #![cfg(target_os = "linux")]
 
 pub mod sys;
 
+/// Raw V4L2 calls and ioctl request codes, for what the safe API leaves out.
 pub mod v4l2;
 
+/// Buffer types, flags, and the metadata of a dequeued buffer.
 pub mod buffer;
+/// What a device node can do, from `VIDIOC_QUERYCAP`.
 pub mod capability;
+/// Discovery of the video device nodes on this system.
 pub mod context;
+/// Opening a device node and the file descriptor it shares with its streams.
 pub mod device;
+/// Pixel formats: the negotiated format, its four-character code, and format descriptions.
 pub mod format;
+/// Rational numbers for frame intervals.
 pub mod fraction;
+/// Frame intervals a driver supports, from `VIDIOC_ENUM_FRAMEINTERVALS`.
 pub mod frameinterval;
+/// Frame sizes a driver supports, from `VIDIOC_ENUM_FRAMESIZES`.
 pub mod framesize;
+/// How buffers move between the driver and userspace.
 pub mod memory;
+/// Streaming-parameter flags shared by capture and output.
 pub mod parameters;
+/// Buffer timestamps.
 pub mod timestamp;
+/// Video capture: format and parameter negotiation on a [`Device`].
 pub mod video;
 
+/// Streaming I/O, which moves frames through buffers the driver fills.
 pub mod io;
 
 pub use {

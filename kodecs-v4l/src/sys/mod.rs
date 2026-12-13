@@ -3,6 +3,7 @@
 //! constant definitions with no layout tests, and `timeval` / `timespec` come
 //! from `libc`, so one file serves every Linux target.
 #![allow(clippy::all, reason = "bindgen output")]
+#![expect(missing_docs, reason = "bindgen output; `videodev2.h` documents each item")]
 #![expect(non_camel_case_types, reason = "bindgen output")]
 #![expect(non_snake_case, reason = "bindgen output")]
 #![expect(non_upper_case_globals, reason = "bindgen output")]

@@ -1,3 +1,4 @@
+/// Capture through driver-allocated buffers mapped into this process.
 pub mod mmap;
 
 /// The first `vivid` node streaming capture, found by driver name rather than

@@ -17,6 +17,7 @@ pub fn open<P: AsRef<Path>>(path: P, flags: i32) -> io::Result<OwnedFd> {
 	let c_path = CString::new(path.as_ref().as_os_str().as_bytes())
 		.map_err(|err| io::Error::new(io::ErrorKind::InvalidInput, err))?;
 
+	// SAFETY: `c_path` is a NUL-terminated string that outlives the call.
 	let fd = unsafe { libc::open(c_path.as_ptr(), flags | libc::O_CLOEXEC) };
 	if fd == -1 {
 		Err(io::Error::last_os_error())
@@ -26,42 +27,47 @@ pub fn open<P: AsRef<Path>>(path: P, flags: i32) -> io::Result<OwnedFd> {
 	}
 }
 
-/// Calls `ioctl(2)`.
-///
-/// In case of errors, the last OS error will be reported, aka errno on Linux.
-/// `request` is a [`vidioc`] code and `argp` points at its argument.
+/// Calls `ioctl(2)` with a V4L2 `request`, a [`vidioc`] code, and `argp`
+/// pointing at its argument. Errors carry errno.
 ///
 /// # Safety
 ///
-/// For maximum flexibility, argp must be a raw pointer. Thus, the entire function is unsafe.
+/// - `fd` must be an open file descriptor; one that isn't a V4L2 node
+///   typically fails with `ENOTTY`.
+/// - `argp` must point at one initialized value of the type `request` names
+///   (its `_IOR`/`_IOW`/`_IOWR` parameter in [`vidioc`]), valid for reads and
+///   for writes the kernel makes back into it, as must any pointers inside
+///   it, such as a multi-planar `v4l2_buffer`'s plane array.
+/// - The call must not let the kernel write memory that Rust code still
+///   borrows, such as by queueing a buffer whose frame a
+///   [`Stream`](crate::io::mmap::Stream) has lent out.
+/// - Memory the driver keeps using after the call returns, such as a
+///   `V4L2_MEMORY_USERPTR` buffer it queues, must stay allocated and free of
+///   conflicting Rust access until the driver releases it, by a dequeue or
+///   `VIDIOC_STREAMOFF`.
 ///
 /// # Example
 ///
-/// ```
+/// ```no_run
 /// use std::mem;
 /// use std::os::fd::AsRawFd;
 ///
 /// use kodecs_v4l::sys::*;
 /// use kodecs_v4l::v4l2;
 ///
-/// let fd = v4l2::open("/dev/video0", libc::O_RDWR);
-/// let mut v4l2_caps: v4l2_capability;
-/// unsafe {
-///     v4l2_caps = mem::zeroed();
-/// }
-///
-/// if let Ok(fd) = fd {
-///     unsafe {
-///         v4l2::ioctl(fd.as_raw_fd(), v4l2::vidioc::VIDIOC_QUERYCAP,
-///                     &mut v4l2_caps as *mut _ as *mut std::os::raw::c_void);
-///     }
-/// }
+/// let fd = v4l2::open("/dev/video0", libc::O_RDWR)?;
+/// // SAFETY: `v4l2_capability` is integers, valid as zeros.
+/// let mut caps: v4l2_capability = unsafe { mem::zeroed() };
+/// // SAFETY: `fd` is an open V4L2 node, and QUERYCAP writes one `v4l2_capability`.
+/// unsafe { v4l2::ioctl(fd.as_raw_fd(), v4l2::vidioc::VIDIOC_QUERYCAP, (&raw mut caps).cast())? };
+/// # Ok::<(), std::io::Error>(())
 /// ```
 pub unsafe fn ioctl(
 	fd: std::os::raw::c_int,
 	request: vidioc::_IOC_TYPE,
 	argp: *mut std::os::raw::c_void,
 ) -> io::Result<()> {
+	// SAFETY: the caller upholds this function's contract.
 	// `request` is libc's `Ioctl` type, which the C prototype
 	// widens correctly; variadic `syscall` would pass a 32-bit `fd` (and, on
 	// musl, a sign-bit `request`) with undefined upper register bits.
@@ -74,13 +80,18 @@ pub unsafe fn ioctl(
 	}
 }
 
-/// Calls `mmap(2)`.
-///
-/// In case of errors, the last OS error will be reported, aka errno on Linux.
+/// Calls `mmap(2)`, which maps a buffer into this process at the cookie
+/// `VIDIOC_QUERYBUF` reports as its offset. Errors carry errno.
 ///
 /// # Safety
 ///
-/// Start must be a raw pointer. Thus, the entire function is unsafe.
+/// - With `MAP_FIXED` in `flags`, the range at `start` must be the caller's
+///   to replace, as the new mapping discards what was there. Otherwise
+///   `start` is only a hint, and null lets the kernel pick.
+/// - The caller owns the returned mapping of `length` bytes until it calls
+///   [`munmap`], and must not touch it afterward. While the buffer is queued
+///   with the driver, the device may write it at any time, so Rust code may
+///   hold no reference to it then.
 pub unsafe fn mmap(
 	start: *mut std::os::raw::c_void,
 	length: usize,
@@ -89,6 +100,7 @@ pub unsafe fn mmap(
 	fd: std::os::raw::c_int,
 	offset: libc::off_t,
 ) -> io::Result<*mut std::os::raw::c_void> {
+	// SAFETY: the caller upholds this function's contract.
 	let ret = unsafe { libc::mmap(start, length, prot, flags, fd, offset) };
 	if ret as usize == usize::MAX {
 		Err(io::Error::last_os_error())
@@ -97,14 +109,14 @@ pub unsafe fn mmap(
 	}
 }
 
-/// Calls `munmap(2)`.
-///
-/// In case of errors, the last OS error will be reported, aka errno on Linux.
+/// Calls `munmap(2)`. Errors carry errno.
 ///
 /// # Safety
 ///
-/// Start must be a raw pointer. Thus, the entire function is unsafe.
+/// `start` and `length` must cover only mappings the caller owns, such as one
+/// from [`mmap`], and nothing may access that range afterward.
 pub unsafe fn munmap(start: *mut std::os::raw::c_void, length: usize) -> io::Result<()> {
+	// SAFETY: the caller upholds this function's contract.
 	let ret = unsafe { libc::munmap(start, length) };
 	if ret == -1 {
 		Err(io::Error::last_os_error())

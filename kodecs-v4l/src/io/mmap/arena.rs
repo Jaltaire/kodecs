@@ -87,6 +87,7 @@ impl Arena {
 		v4l2_requestbuffers {
 			type_: self.buf_type as u32,
 			memory: Memory::Mmap as u32,
+			// SAFETY: `v4l2_requestbuffers` is integers, valid as zeros.
 			..unsafe { mem::zeroed() }
 		}
 	}
@@ -98,6 +99,8 @@ impl Arena {
 			count,
 			..self.requestbuffers_desc()
 		};
+		// SAFETY: the fd is open while `handle` lives, and REQBUFS reads and
+		// writes one `v4l2_requestbuffers`.
 		unsafe {
 			v4l2::ioctl(
 				self.handle.fd(),
@@ -112,6 +115,10 @@ impl Arena {
 				index,
 				..super::buffer_desc(self.buf_type)
 			};
+			// SAFETY: QUERYBUF reads and writes one single-planar `v4l2_buffer`,
+			// which holds no pointers. The mapping asks the kernel for a fresh
+			// address (null `start`), so it replaces no memory, and `Mapping`
+			// takes sole ownership of it below.
 			unsafe {
 				v4l2::ioctl(
 					self.handle.fd(),
@@ -165,6 +172,7 @@ impl Drop for Arena {
 		};
 		// Fails once the device is gone (ENODEV), and then the kernel frees the
 		// buffers itself when the last fd closes.
+		// SAFETY: as in `allocate`.
 		let _ = unsafe {
 			v4l2::ioctl(
 				self.handle.fd(),
