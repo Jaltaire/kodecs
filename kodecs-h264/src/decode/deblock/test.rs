@@ -1,5 +1,5 @@
 use super::*;
-use crate::encode::test::Rng;
+use crate::rng::Rng;
 
 /// Every pattern of coded luma blocks with one motion, compared with the per-block rule.
 #[test]

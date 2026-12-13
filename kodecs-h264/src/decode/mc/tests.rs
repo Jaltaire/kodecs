@@ -12,7 +12,7 @@ fn filter_refuses_a_short_destination() {
 /// Padding replicates the nearest picture sample, as 8-228 and 8-229 clip coordinates.
 #[test]
 fn extend_replicates_edges() {
-	let mut rng = crate::encode::test::Rng::new(3);
+	let mut rng = crate::rng::Rng::new(3);
 	for (width, height) in [(1, 1), (3, 5), (16, 16), (37, 9)] {
 		let mut plane = Plane::new(width, height);
 		for y in 0..height {

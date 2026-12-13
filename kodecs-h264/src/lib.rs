@@ -52,6 +52,8 @@ pub mod encode;
 pub mod fuzz;
 #[cfg(feature = "internals")]
 pub mod internals;
+#[cfg(test)]
+mod rng;
 mod syntax;
 
 #[cfg(feature = "decode")]

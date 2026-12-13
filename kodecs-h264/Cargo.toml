@@ -18,23 +18,13 @@ default = ["decode", "encode"]
 decode = []
 # The encoder, which predicts and reconstructs with the decoder's kernels.
 encode = ["decode"]
-# Names the decoder's kernels, for this repository's conformance tests and benchmarks: the
-# `internals` module, which no semver promise covers. Off by default; it reads the encoder's CAVLC
-# writer, so it needs `encode`.
+# Names the decoder's kernels, for kodecs-h264-harness's conformance tests and kernel benchmarks:
+# the `internals` module, which no semver promise covers. Off by default; it reads the encoder's
+# CAVLC writer, so it needs `encode`.
 internals = ["encode"]
 
 [dependencies]
 thiserror = "2"
-
-[dev-dependencies]
-# Itself with `internals`, which the kernel benchmarks read, so `swole` builds them unasked.
-kodecs-h264 = { path = ".", features = ["internals"] }
-# Exactly the release flake.nix pins for the swole CLI, which refuses any other harness.
-swole = "=0.2.0"
-
-[[bench]]
-name = "kernels"
-harness = false
 
 [[test]]
 name = "order"

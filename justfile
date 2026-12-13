@@ -135,6 +135,8 @@ clippy: fetch-builds
 	# kodecs-h264's syntax alone, as kodecs-h265 takes it, which the workspace's feature
 	# unification would otherwise hide.
 	cargo clippy -p kodecs-h264 -p kodecs-h265 --no-default-features --locked -- -D warnings
+	# Its decoder without the encoder, tests included, so neither reaches into `encode`.
+	cargo clippy -p kodecs-h264 --all-targets --no-default-features --features decode --locked -- -D warnings
 	RUSTDOCFLAGS="-D warnings" cargo doc --no-deps --all-features --locked
 
 # Its tests and benches, so a kodecs-h264 API change that breaks them fails here, not in the

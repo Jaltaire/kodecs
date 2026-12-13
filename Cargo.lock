@@ -652,8 +652,6 @@ dependencies = [
 name = "kodecs-h264"
 version = "0.4.2"
 dependencies = [
- "kodecs-h264",
- "swole",
  "thiserror",
 ]
 
@@ -662,6 +660,7 @@ name = "kodecs-h264-harness"
 version = "0.0.0"
 dependencies = [
  "kodecs-h264",
+ "swole",
  "thiserror",
  "zip",
 ]

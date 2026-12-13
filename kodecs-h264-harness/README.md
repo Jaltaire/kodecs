@@ -16,6 +16,8 @@ encoders against their own reconstruction, for kodecs-h264. Unpublished.
 - `tests/conformance.rs`, part of `just test`, checks that every stream stays `in_scope` and
   that kodecs-h264 decodes it bit for bit against its reference output. It also checks that
   the comparison catches a changed sample, a missing picture, zeroed ids, and two swapped ids.
+- `benches/kernels.rs` times each of kodecs-h264's decoder kernels alone at every kernel set the
+  CPU runs (`just bench -- -p kodecs-h264-harness --bench kernels`).
 
 ## Clips
 

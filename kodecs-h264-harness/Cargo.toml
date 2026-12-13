@@ -16,8 +16,14 @@ thiserror = "2"
 zip = { version = "9.9.0", default-features = false, features = ["deflate"] }
 
 [dev-dependencies]
-# The conformance tests run every kernel set.
+# The conformance tests run every kernel set, and the kernel benchmarks time each kernel.
 kodecs-h264 = { path = "../kodecs-h264", features = ["internals"] }
+# Exactly the release flake.nix pins for the swole CLI, which refuses any other harness.
+swole = "=0.2.0"
+
+[[bench]]
+name = "kernels"
+harness = false
 
 [lints]
 workspace = true

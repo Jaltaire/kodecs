@@ -116,7 +116,7 @@ pub fn satd4x4(src: &[u8], src_stride: usize, pred: &[u8], pred_stride: usize) -
 mod tests {
 	use super::*;
 	use crate::decode::transform::{FLAT_4X4, add4x4, chroma_dc, luma_dc, scale};
-	use crate::encode::test::Rng;
+	use crate::rng::Rng;
 
 	/// The core transform is `Cf X Cf^T` as the spec's matrix gives it (8.5.12's inverse).
 	#[test]

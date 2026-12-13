@@ -1,7 +1,7 @@
 use super::*;
 use crate::decode::cavlc;
 use crate::decode::macroblock::parse;
-use crate::encode::test::Rng;
+use crate::rng::Rng;
 use crate::syntax::BitReader;
 
 /// What was written, with a stop bit so a reader sees where it ends.

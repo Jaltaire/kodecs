@@ -449,4 +449,4 @@ fn au_bits(level: Level, fps: (u32, u32), macroblocks: u32) -> [f64; 2] {
 }
 
 #[cfg(test)]
-pub(crate) mod test;
+mod test;

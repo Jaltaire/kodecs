@@ -18,7 +18,7 @@ Media crates for Rust that work independently of [MoQ](https://github.com/moq-de
 
 ## Development
 
-Three workspace members are for testing and benchmarking only. [`kodecs-h264-harness`](kodecs-h264-harness) checks H.264 conformance and encoder reconstructions.
+Three workspace members are for testing and benchmarking only. [`kodecs-h264-harness`](kodecs-h264-harness) checks H.264 conformance and encoder reconstructions, and benchmarks kodecs-h264's decoder kernels.
 [`kodecs-h264-reference`](kodecs-h264-reference) supplies OpenH264, FFmpeg and x264 for comparisons.
 [`kodecs-opus-harness`](kodecs-opus-harness) checks the Rust port against C libopus.
 
