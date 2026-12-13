@@ -74,7 +74,8 @@ pub struct Capabilities {
 	/// Version number MAJOR.MINOR.PATCH
 	pub version: (u8, u8, u8),
 
-	/// Capability flags
+	/// The opened node's capability flags, or the whole device's from a
+	/// driver too old to report them per node
 	pub capabilities: Flags,
 }
 
@@ -89,7 +90,12 @@ impl From<v4l2_capability> for Capabilities {
 				((cap.version >> 8) & 0xff) as u8,
 				(cap.version & 0xff) as u8,
 			),
-			capabilities: Flags::from(cap.device_caps),
+			// `device_caps` is valid only when the driver sets DEVICE_CAPS.
+			capabilities: Flags::from(if Flags::from(cap.capabilities).contains(Flags::DEVICE_CAPS) {
+				cap.device_caps
+			} else {
+				cap.capabilities
+			}),
 		}
 	}
 }
@@ -108,3 +114,6 @@ impl fmt::Display for Capabilities {
 		Ok(())
 	}
 }
+
+#[cfg(test)]
+mod test;

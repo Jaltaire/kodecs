@@ -103,40 +103,4 @@ impl Handle {
 }
 
 #[cfg(test)]
-mod tests {
-	use std::os::fd::FromRawFd;
-	use std::sync::mpsc;
-
-	use super::*;
-
-	/// Signals that keep arriving must not stretch a finite wait past its
-	/// timeout, which a restart with the full timeout would.
-	#[test]
-	fn an_interrupted_wait_ends_as_a_timeout() {
-		extern "C" fn ignore(_: libc::c_int) {}
-		unsafe { libc::signal(libc::SIGUSR1, ignore as *const () as libc::sighandler_t) };
-
-		let mut fds = [0; 2];
-		assert_eq!(unsafe { libc::pipe(fds.as_mut_ptr()) }, 0);
-		// An empty pipe never becomes readable while its write end stays open.
-		let (read, _write) = unsafe { (OwnedFd::from_raw_fd(fds[0]), OwnedFd::from_raw_fd(fds[1])) };
-		let handle = Handle::new(read);
-
-		let (tx, rx) = mpsc::channel();
-		let waiter = std::thread::spawn(move || {
-			tx.send(unsafe { libc::pthread_self() }).unwrap();
-			handle.poll(libc::POLLIN, 60_000)
-		});
-		let thread = rx.recv().unwrap();
-
-		for _ in 0..1_000_000 {
-			if waiter.is_finished() {
-				break;
-			}
-			unsafe { libc::pthread_kill(thread, libc::SIGUSR1) };
-			std::thread::yield_now();
-		}
-		assert!(waiter.is_finished(), "the wait outlived a million signals");
-		assert_eq!(waiter.join().unwrap().unwrap(), 0);
-	}
-}
+mod test;

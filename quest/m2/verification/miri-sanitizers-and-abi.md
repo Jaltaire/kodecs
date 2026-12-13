@@ -51,5 +51,4 @@ Implementation:
 
 - [PipeWire channel and soundness](/quest/m1/kodecs-pipewire-channel-and-soundness.md) - fixes PipeWire soundness before running Miri/ASan
 - [VA-API soundness and mock](/quest/m1/kodecs-vaapi-soundness-and-mock.md) - fixes `proc_pipeline` Stacked Borrows UB and adds the offline `VaApi` mock for Miri
-- [V4L2 ABI and safety](/quest/m1/kodecs-v4l-abi-and-safety.md) - fixes ioctl ABI before ASan and layout tests
 - [NVENC soundness](/quest/m1/kodecs-nvenc-soundness.md) - fixes NVENC soundness before Miri

@@ -8,13 +8,16 @@ use crate::v4l2::vidioc;
 /// Opens the device node at `path` with `open(2)` `flags`, closed when the
 /// returned fd drops.
 ///
+/// `O_CLOEXEC` is always added, as `std` does, so a spawned child never
+/// inherits the device.
+///
 /// Errors carry errno. A path holding a NUL byte fails with
 /// [`io::ErrorKind::InvalidInput`].
 pub fn open<P: AsRef<Path>>(path: P, flags: i32) -> io::Result<OwnedFd> {
 	let c_path = CString::new(path.as_ref().as_os_str().as_bytes())
 		.map_err(|err| io::Error::new(io::ErrorKind::InvalidInput, err))?;
 
-	let fd = unsafe { libc::open(c_path.as_ptr(), flags) };
+	let fd = unsafe { libc::open(c_path.as_ptr(), flags | libc::O_CLOEXEC) };
 	if fd == -1 {
 		Err(io::Error::last_os_error())
 	} else {
@@ -23,7 +26,7 @@ pub fn open<P: AsRef<Path>>(path: P, flags: i32) -> io::Result<OwnedFd> {
 	}
 }
 
-/// Calls the `ioctl` syscall.
+/// Calls `ioctl(2)`.
 ///
 /// In case of errors, the last OS error will be reported, aka errno on Linux.
 /// `request` is a [`vidioc`] code and `argp` points at its argument.
@@ -59,10 +62,10 @@ pub unsafe fn ioctl(
 	request: vidioc::_IOC_TYPE,
 	argp: *mut std::os::raw::c_void,
 ) -> io::Result<()> {
-	// libc declares ioctl() with different argument types per platform, so call it
-	// through syscall() rather than conditionally compiling the cast
-	// (https://github.com/rust-lang/libc/issues/1036).
-	let ret = unsafe { libc::syscall(libc::SYS_ioctl, fd, request, argp) };
+	// `request` is libc's `Ioctl` type, which the C prototype
+	// widens correctly; variadic `syscall` would pass a 32-bit `fd` (and, on
+	// musl, a sign-bit `request`) with undefined upper register bits.
+	let ret = unsafe { libc::ioctl(fd, request, argp) };
 
 	if ret == -1 {
 		Err(io::Error::last_os_error())

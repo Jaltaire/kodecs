@@ -12,9 +12,10 @@ readme = "README.md"
 keywords = ["v4l2", "video", "capture", "linux"]
 categories = ["multimedia::video", "os::linux-apis"]
 
-[dependencies]
+[target.'cfg(target_os = "linux")'.dependencies]
 bitflags = "2"
-libc = "0.2"
+# 0.2.172 exports the per-architecture `_IO*` request builders.
+libc = "0.2.172"
 
 [lints]
 workspace = true
