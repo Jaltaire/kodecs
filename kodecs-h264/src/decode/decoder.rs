@@ -920,10 +920,12 @@ impl Decoder {
 			deblock::row(&mut b.pic.planes, &b.pic.motion, &self.mbs, &b.slices, b.deblocked);
 			b.deblocked += 1;
 		}
-		b.pic.extend();
-
 		let idr = b.header.idr_pic_id.is_some();
 		let reference = b.nal.ref_idc != 0;
+		// Only a reference picture is ever predicted from, so only its padding is read.
+		if reference {
+			b.pic.extend();
+		}
 		let cur = Current::new(&b.sps, b.header.frame_num)?;
 		let mut out = Vec::new();
 		let mut long_term = None;

@@ -9,11 +9,11 @@ pieces split at random (a hash of the stream seeds the splits), and checks both 
 the same pictures, each ready by the end of the same unit, and the same error for
 each unit.
 
-`kernels` runs each x86_64 SIMD and assembly kernel against its scalar twin on
-buffers exactly as long as the kernels' memory contract allows, each flush against
-an inaccessible guard page at its start and then its end, so any access a byte
-outside the contract faults: AddressSanitizer cannot instrument the assembly. It
-needs Linux and an AVX2 CPU, and fails without one.
+`kernels` runs each motion compensation kernel, portable, x86_64 SIMD, and assembly,
+against its scalar twin at every block width on buffers exactly as long as the kernels'
+memory contract allows, each flush against an inaccessible guard page at its start and
+then its end, so any access a byte outside the contract faults: AddressSanitizer cannot
+instrument the assembly. On a CPU without AVX2 it checks the portable kernels alone.
 
 Keep fixed inputs under `fuzz/regressions/<target>/` for replay in `just test`.
 

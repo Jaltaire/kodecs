@@ -1,10 +1,11 @@
-//! Luma 6-tap interpolation kernels (8.4.2.2.1), three ways: scalar Rust, `core::arch` AVX2
-//! intrinsics, and AVX2 naked-function assembly.
+//! Luma 6-tap interpolation kernels (8.4.2.2.1), four ways: scalar Rust written
+//! from the spec's equations; portable Rust the compiler vectorizes for any target; `core::arch`
+//! AVX2 intrinsics; and AVX2 naked-function assembly.
 //!
 //! Every kernel has the same memory contract, which [`super::filter`] states and Verus proves
 //! each of this crate's calls through it meets: with `src` at the block's top-left integer
 //! sample G, it reads rows -2 to `h + 2` and columns -2 to `w + 2` around the block, and writes
-//! `h` rows of `w` bytes from `dst`, `dst_stride` apart. The SIMD kernels take only `w == 16`.
+//! `h` rows of `w` bytes from `dst`, `dst_stride` apart. The AVX2 kernels take only `w == 16`.
 
 /// The 6-tap filter (1, -5, 20, 20, -5, 1) at `src[i]`, unrounded: `b1` and `h1` in 8-4 and 8-5.
 #[inline(always)]
@@ -58,6 +59,122 @@ pub mod scalar {
 				let j1 = b1(0) - 5 * b1(1) + 20 * b1(2) + 20 * b1(3) - 5 * b1(4) + b1(5);
 				dst[y * dst_stride + x] = clip((j1 + 512) >> 10);
 			}
+		}
+	}
+}
+
+/// The portable kernels, over slices as the scalar twins are, for every width: each row's
+/// samples are fixed-length arrays, so the compiler drops the bounds checks and vectorizes the
+/// taps in 16-bit lanes (32-bit for the center's second pass), with the target's baseline SIMD.
+pub mod portable {
+	/// The unrounded taps of `W` samples from six rows, `rows[k][x]` the `k`th tap of sample `x`.
+	#[inline(always)]
+	fn taps<const W: usize>(rows: [&[u8; W]; 6]) -> [i16; W] {
+		let mut out = [0; W];
+		for (x, out) in out.iter_mut().enumerate() {
+			let p = |k: usize| i16::from(rows[k][x]);
+			*out = (p(0) + p(5)) - 5 * (p(1) + p(4)) + 20 * (p(2) + p(3));
+		}
+		out
+	}
+
+	/// `Clip1Y((v + 16) >> 5)` of each.
+	#[inline(always)]
+	fn round<const W: usize>(v: [i16; W], out: &mut [u8; W]) {
+		for (o, v) in out.iter_mut().zip(v) {
+			*o = ((v + 16) >> 5).clamp(0, 255) as u8;
+		}
+	}
+
+	/// `W` samples from `at`.
+	#[inline(always)]
+	fn row<const W: usize>(src: &[u8], at: usize) -> &[u8; W] {
+		src[at..at + W].try_into().expect("W samples")
+	}
+
+	/// `W` samples from `at`, mutably.
+	#[inline(always)]
+	fn row_mut<const W: usize>(dst: &mut [u8], at: usize) -> &mut [u8; W] {
+		(&mut dst[at..at + W]).try_into().expect("W samples")
+	}
+
+	fn h_w<const W: usize>(dst: &mut [u8], dst_stride: usize, src: &[u8], origin: usize, src_stride: usize, h: usize) {
+		for y in 0..h {
+			let at = origin + y * src_stride - 2;
+			let rows = [0, 1, 2, 3, 4, 5].map(|k| row::<W>(src, at + k));
+			round(taps(rows), row_mut::<W>(dst, y * dst_stride));
+		}
+	}
+
+	fn v_w<const W: usize>(dst: &mut [u8], dst_stride: usize, src: &[u8], origin: usize, src_stride: usize, h: usize) {
+		for y in 0..h {
+			let at = origin + y * src_stride - 2 * src_stride;
+			let rows = [0, 1, 2, 3, 4, 5].map(|k| row::<W>(src, at + k * src_stride));
+			round(taps(rows), row_mut::<W>(dst, y * dst_stride));
+		}
+	}
+
+	fn hv_w<const W: usize>(dst: &mut [u8], dst_stride: usize, src: &[u8], origin: usize, src_stride: usize, h: usize) {
+		// The unrounded horizontal taps b1 of rows -2 to h + 2, each computed once.
+		let mut b1 = [[0i16; W]; 21];
+		for (r, b1) in b1.iter_mut().enumerate().take(h + 5) {
+			let at = origin + r * src_stride - 2 * src_stride - 2;
+			*b1 = taps([0, 1, 2, 3, 4, 5].map(|k| row::<W>(src, at + k)));
+		}
+		for y in 0..h {
+			let out = row_mut::<W>(dst, y * dst_stride);
+			let rows: &[[i16; W]; 6] = b1[y..y + 6].try_into().expect("six rows");
+			for (x, o) in out.iter_mut().enumerate() {
+				let p = |k: usize| i32::from(rows[k][x]);
+				let j1 = (p(0) + p(5)) - 5 * (p(1) + p(4)) + 20 * (p(2) + p(3));
+				*o = ((j1 + 512) >> 10).clamp(0, 255) as u8;
+			}
+		}
+	}
+
+	/// Runs `$f::<w>`, for a width of 4, 8, or 16.
+	macro_rules! by_width {
+		($f:ident, $w:expr, $($arg:expr),*) => {
+			match $w {
+				16 => $f::<16>($($arg),*),
+				8 => $f::<8>($($arg),*),
+				4 => $f::<4>($($arg),*),
+				w => unreachable!("no {w}-wide luma block"),
+			}
+		};
+	}
+
+	/// The horizontal half samples b (8-4, 8-6).
+	pub fn h(dst: &mut [u8], dst_stride: usize, src: &[u8], origin: usize, src_stride: usize, w: usize, h: usize) {
+		by_width!(h_w, w, dst, dst_stride, src, origin, src_stride, h)
+	}
+
+	/// The vertical half samples h (8-5, 8-7).
+	pub fn v(dst: &mut [u8], dst_stride: usize, src: &[u8], origin: usize, src_stride: usize, w: usize, h: usize) {
+		by_width!(v_w, w, dst, dst_stride, src, origin, src_stride, h)
+	}
+
+	/// The center half samples j, from the unrounded horizontal ones (8-8, 8-9).
+	pub fn hv(dst: &mut [u8], dst_stride: usize, src: &[u8], origin: usize, src_stride: usize, w: usize, h: usize) {
+		by_width!(hv_w, w, dst, dst_stride, src, origin, src_stride, h)
+	}
+
+	fn average_w<const W: usize>(dst: &mut [u8], dst_stride: usize, a: &[u8], b: &[u8], h: usize) {
+		for y in 0..h {
+			let out = row_mut::<W>(dst, y * dst_stride);
+			let (a, b) = (row::<W>(a, 16 * y), row::<W>(b, 16 * y));
+			for x in 0..W {
+				out[x] = ((u16::from(a[x]) + u16::from(b[x]) + 1) >> 1) as u8;
+			}
+		}
+	}
+
+	/// `dst = (a + b + 1) >> 1` over `h` rows of `w`, with `a` and `b` 16 apart: luma's widths,
+	/// and chroma's 2.
+	pub fn average(dst: &mut [u8], dst_stride: usize, a: &[u8], b: &[u8], w: usize, h: usize) {
+		match w {
+			2 => average_w::<2>(dst, dst_stride, a, b, h),
+			w => by_width!(average_w, w, dst, dst_stride, a, b, h),
 		}
 	}
 }

@@ -24,6 +24,19 @@ struct Weights {
 	o: [i32; 2],
 }
 
+impl Weights {
+	/// Whether list `l` alone weights each sample to itself: 8-218 and 8-219 with `w` of
+	/// `2^logWD` and no offset, as a reference without explicit weights gets.
+	fn identity(&self, l: usize) -> bool {
+		self.w[l] == 1 << self.log_wd && self.o[l] == 0
+	}
+
+	/// Whether both lists' weights reduce 8-220 to the default average, 8-221.
+	fn average(&self) -> bool {
+		self.identity(0) && self.identity(1)
+	}
+}
+
 /// `MinPositive` (8-140).
 fn min_positive(x: i32, y: i32) -> i32 {
 	if x >= 0 && y >= 0 { x.min(y) } else { x.max(y) }
@@ -344,6 +357,15 @@ impl<'a> Slice<'a> {
 	/// Predicts the direct 8x8 blocks of `blocks` from their motion: whole, under
 	/// `direct_8x8_inference_flag`, where every 4x4 block shares it, or block by block.
 	pub(super) fn predict_direct(&mut self, addr: usize, motion: &Motion, blocks: [bool; 4]) -> Result<(), Error> {
+		// One motion throughout, as spatial direct prediction mostly gives, predicts as one
+		// block: interpolation works sample by sample, whatever the block's size.
+		if blocks == [true; 4]
+			&& motion.ref_idx.iter().all(|r| r.iter().all(|&i| i == r[0]))
+			&& motion.mv.iter().all(|mv| mv.iter().all(|&v| v == mv[0]))
+		{
+			let ref_idx = [motion.ref_idx[0][0], motion.ref_idx[1][0]];
+			return self.predict(addr, 0, 0, 4, 4, ref_idx, [motion.mv[0][0], motion.mv[1][0]]);
+		}
 		for b8 in (0..4).filter(|&b8| blocks[b8]) {
 			let (bx, by) = (2 * (b8 % 2), 2 * (b8 / 2));
 			let ref_idx = [motion.ref_idx[0][b8], motion.ref_idx[1][b8]];
@@ -477,13 +499,8 @@ impl<'a> Slice<'a> {
 						bh,
 						mv[l],
 					);
-					if let Some(weights) = &weights {
-						let wt = weights[c];
-						for row in 0..bh {
-							for p in &mut plane.data[at + row * stride..at + row * stride + bw] {
-								*p = weight1(*p, wt.w[l], wt.o[l], wt.log_wd);
-							}
-						}
+					if let Some(wt) = weights.map(|w| w[c]).filter(|wt| !wt.identity(l)) {
+						by_width(bw, |w| weight1(w, &mut plane.data[at..], stride, bh, wt, l));
 					}
 				}
 			}
@@ -501,22 +518,9 @@ impl<'a> Slice<'a> {
 					let plane = &mut self.pic.planes[c];
 					let stride = plane.stride;
 					let at = (by + PAD) * stride + bx + PAD;
-					for row in 0..bh {
-						let out = &mut plane.data[at + row * stride..at + row * stride + bw];
-						let (a, b) = (&p0[16 * row..16 * row + bw], &p1[16 * row..16 * row + bw]);
-						match &weights {
-							None => {
-								for ((o, &a), &b) in out.iter_mut().zip(a).zip(b) {
-									*o = ((u16::from(a) + u16::from(b) + 1) >> 1) as u8;
-								}
-							}
-							Some(weights) => {
-								let wt = weights[c];
-								for ((o, &a), &b) in out.iter_mut().zip(a).zip(b) {
-									*o = weight2(a, b, wt);
-								}
-							}
-						}
+					match weights.map(|w| w[c]).filter(|wt| !wt.average()) {
+						None => mc::kernels::portable::average(&mut plane.data[at..], stride, &p0, &p1, bw, bh),
+						Some(wt) => by_width(bw, |w| weight2(w, &mut plane.data[at..], stride, &p0, &p1, bh, wt)),
 					}
 				}
 			}
@@ -545,7 +549,56 @@ fn block(
 	if c == 0 {
 		mc::predict(kernels, dst, stride, src, x, y, w, h, mv[0], mv[1]);
 	} else {
+		chroma_padded(dst, stride, src, x, y, w, h, mv);
+	}
+}
+
+/// [`chroma`] from a reference picture's padded plane: straight from its samples where the block's
+/// footprint stays inside the padding, which replicates the edges as [`chroma`]'s clipping does,
+/// and through [`chroma`] elsewhere.
+#[expect(clippy::too_many_arguments, reason = "a block's geometry and motion")]
+fn chroma_padded(dst: &mut [u8], stride: usize, src: &Plane, x: usize, y: usize, w: usize, h: usize, mv: [i32; 2]) {
+	let (ix, iy) = (x as i64 + i64::from(mv[0] >> 3), y as i64 + i64::from(mv[1] >> 3));
+	let pad = PAD as i64;
+	// The footprint is one sample wider and taller than the block.
+	if ix < -pad
+		|| iy < -pad
+		|| ix + w as i64 + 1 > src.width as i64 + pad
+		|| iy + h as i64 + 1 > src.height as i64 + pad
+	{
 		chroma(dst, stride, src, x, y, w, h, mv);
+		return;
+	}
+	let (fx, fy) = ((mv[0] & 7) as u16, (mv[1] & 7) as u16);
+	let weights = [(8 - fx) * (8 - fy), fx * (8 - fy), (8 - fx) * fy, fx * fy];
+	let at = (iy + pad) as usize * src.stride + (ix + pad) as usize;
+	match w {
+		8 => chroma_rows::<8>(dst, stride, &src.data, at, src.stride, h, weights),
+		4 => chroma_rows::<4>(dst, stride, &src.data, at, src.stride, h, weights),
+		2 => chroma_rows::<2>(dst, stride, &src.data, at, src.stride, h, weights),
+		w => unreachable!("no {w}-wide chroma block"),
+	}
+}
+
+/// 8-266's weighted sum over `h` rows of `W`, from the footprint at `at` in `src`.
+#[inline(always)]
+fn chroma_rows<const W: usize>(
+	dst: &mut [u8],
+	stride: usize,
+	src: &[u8],
+	at: usize,
+	src_stride: usize,
+	h: usize,
+	[a, b, c, d]: [u16; 4],
+) {
+	let row = |r: usize, dx: usize| -> &[u8; W] { src[at + r * src_stride + dx..][..W].try_into().expect("W samples") };
+	for y in 0..h {
+		let (r0, r0x, r1, r1x) = (row(y, 0), row(y, 1), row(y + 1, 0), row(y + 1, 1));
+		let out: &mut [u8; W] = (&mut dst[y * stride..y * stride + W]).try_into().expect("W samples");
+		for x in 0..W {
+			let v = a * u16::from(r0[x]) + b * u16::from(r0x[x]) + c * u16::from(r1[x]) + d * u16::from(r1x[x]);
+			out[x] = ((v + 32) >> 6) as u8;
+		}
 	}
 }
 
@@ -582,20 +635,77 @@ pub(in crate::decode) fn chroma(
 	}
 }
 
-/// One list's explicitly weighted sample (8-218, 8-219).
-fn weight1(p: u8, w: i32, o: i32, log_wd: u32) -> u8 {
-	let p = i32::from(p);
-	let v = if log_wd >= 1 {
-		((p * w + (1 << (log_wd - 1))) >> log_wd) + o
-	} else {
-		p * w + o
-	};
-	v.clamp(0, 255) as u8
+/// Calls `f` with the block width `w` a constant in each arm, so once `f` is inlined each row is
+/// a fixed-length loop the compiler vectorizes.
+#[inline(always)]
+fn by_width(w: usize, f: impl FnOnce(usize)) {
+	match w {
+		16 => f(16),
+		8 => f(8),
+		4 => f(4),
+		2 => f(2),
+		w => unreachable!("no {w}-wide block"),
+	}
 }
 
-/// Two lists' weighted sample (8-220).
-fn weight2(a: u8, b: u8, wt: Weights) -> u8 {
-	let v = ((i32::from(a) * wt.w[0] + i32::from(b) * wt.w[1] + (1 << wt.log_wd)) >> (wt.log_wd + 1))
-		+ ((wt.o[0] + wt.o[1] + 1) >> 1);
-	v.clamp(0, 255) as u8
+/// List `l`'s explicitly weighted samples (8-218, 8-219), in place over `h` rows of `w` from
+/// `data[0]`, `stride` apart.
+#[inline(always)]
+fn weight1(w: usize, data: &mut [u8], stride: usize, h: usize, wt: Weights, l: usize) {
+	// With logWD 0 the rounding term is 0 and the shift nothing, so one expression serves both.
+	let round = (1 << wt.log_wd) >> 1;
+	let (scale, offset) = (wt.w[l], wt.o[l]);
+	for row in 0..h {
+		for p in &mut data[row * stride..row * stride + w] {
+			*p = (((i32::from(*p) * scale + round) >> wt.log_wd) + offset).clamp(0, 255) as u8;
+		}
+	}
+}
+
+/// Two lists' weighted samples (8-220) of `a` and `b`, rows 16 apart, into `h` rows of `w` from
+/// `data[0]`, `stride` apart.
+#[inline(always)]
+fn weight2(w: usize, data: &mut [u8], stride: usize, a: &[u8; 256], b: &[u8; 256], h: usize, wt: Weights) {
+	let round = 1 << wt.log_wd;
+	let offset = (wt.o[0] + wt.o[1] + 1) >> 1;
+	for row in 0..h {
+		let out = &mut data[row * stride..row * stride + w];
+		let (a, b) = (&a[16 * row..16 * row + w], &b[16 * row..16 * row + w]);
+		for ((o, &a), &b) in out.iter_mut().zip(a).zip(b) {
+			let v = ((i32::from(a) * wt.w[0] + i32::from(b) * wt.w[1] + round) >> (wt.log_wd + 1)) + offset;
+			*o = v.clamp(0, 255) as u8;
+		}
+	}
+}
+
+#[cfg(test)]
+mod tests {
+	use super::*;
+	use crate::encode::tests::Rng;
+
+	/// Chroma read straight from a padded plane matches [`chroma`]'s clipping, for every block size and vectors inside, across, and past the padding.
+	#[test]
+	fn padded_chroma_matches_clipped() {
+		let mut rng = Rng::new(4);
+		for _ in 0..5_000 {
+			let (width, height) = (8 + rng.below(24) as usize, 8 + rng.below(24) as usize);
+			let mut plane = Plane::new(width, height);
+			for y in 0..height {
+				for x in 0..width {
+					plane.data[(y + PAD) * plane.stride + x + PAD] = rng.next() as u8;
+				}
+			}
+			plane.extend();
+			let w = [2, 4, 8][rng.below(3) as usize];
+			let h = [2, 4, 8][rng.below(3) as usize];
+			let x = rng.below((width - w + 1) as u64) as usize;
+			let y = rng.below((height - h + 1) as u64) as usize;
+			let reach = 8 * (PAD as i32 + 40);
+			let mv = [0; 2].map(|_| rng.below(2 * reach as u64) as i32 - reach);
+			let (mut want, mut got) = ([0u8; 64], [0u8; 64]);
+			chroma(&mut want, 8, &plane, x, y, w, h, mv);
+			chroma_padded(&mut got, 8, &plane, x, y, w, h, mv);
+			assert_eq!(got, want, "{w}x{h} at ({x}, {y}), mv {mv:?}");
+		}
+	}
 }

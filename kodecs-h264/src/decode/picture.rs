@@ -170,7 +170,8 @@ impl Motion {
 #[derive(Debug, Clone, Copy)]
 pub struct PlaneRef<'a> {
 	/// The rows, `stride` bytes apart, from the first cropped sample; the last row ends after
-	/// its `width` samples.
+	/// its `width` samples. The bytes between one row's last sample and the next row's first
+	/// are unspecified.
 	pub data: &'a [u8],
 	/// Bytes from one row to the next.
 	pub stride: usize,
