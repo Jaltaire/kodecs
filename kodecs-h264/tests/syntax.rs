@@ -338,7 +338,11 @@ fn annex_b_matches_a_naive_split() {
 		"main_64x64_yellow_5f.h264",
 		"seq_100x66_pattern_5f.h264",
 	] {
-		let data = std::fs::read(format!("{}/tests/data/{name}", env!("CARGO_MANIFEST_DIR"))).unwrap();
+		let data = std::fs::read(format!(
+			"{}/tests/data/{name}",
+			std::env::var("CARGO_MANIFEST_DIR").unwrap()
+		))
+		.unwrap();
 		let starts: Vec<usize> = (0..data.len().saturating_sub(2))
 			.filter(|&i| data[i..i + 3] == [0, 0, 1])
 			.collect();

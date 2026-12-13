@@ -6,10 +6,10 @@ use kodecs_opus_harness::{Diff, Implementation, Version, vectors};
 
 #[test]
 fn rfc8251() {
-	// Our own directory, so concurrent runs of this test never share a decode's file.
-	let scratch = std::path::Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!("vectors-{}", std::process::id()));
-	std::fs::create_dir(&scratch).unwrap();
-	let scratch = scratch.as_path();
+	// A fresh directory, removed on drop, so neither concurrent runs nor one a kill left behind
+	// share a decode's file.
+	let scratch = tempfile::tempdir().unwrap();
+	let scratch = scratch.path();
 	// opus_compare takes seconds a vector, so each vector runs on its own thread.
 	let failures: Vec<String> = std::thread::scope(|scope| {
 		let vectors: Vec<_> = (1..=vectors::COUNT)
@@ -17,7 +17,6 @@ fn rfc8251() {
 			.collect();
 		vectors.into_iter().flat_map(|vector| vector.join().unwrap()).collect()
 	});
-	std::fs::remove_dir(scratch).unwrap();
 	assert!(failures.is_empty(), "{}", failures.join("\n"));
 }
 

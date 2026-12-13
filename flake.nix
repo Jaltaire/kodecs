@@ -99,6 +99,8 @@
               pkgs.curl
               # `just test` reads cargo's JSON messages to find the kodecs-h264 rlib it checks.
               pkgs.jq
+              # `just test` runs the tests with `swole test`, and `just bench` times the benches.
+              swole.packages.${system}.default
               pkgs.release-plz
             ]
             # kodecs-pipewire's tests start a private `pipewire` daemon.
@@ -253,7 +255,7 @@
         devShells.reference-build = reference-build-shell [ ];
         devShells.reference = reference-shell [ ];
         # The nightly benches every member, kodecs-h264-reference's OpenH264 and FFmpeg included.
-        devShells.bench = reference-shell [ swole.packages.${system}.default ];
+        devShells.bench = reference-shell [ ];
       }
     );
 }

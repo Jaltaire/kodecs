@@ -129,7 +129,7 @@ mod tests {
 	/// Every committed regression and seed still decodes alike.
 	#[test]
 	fn regressions() {
-		let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("fuzz/regressions");
+		let root = std::path::PathBuf::from(std::env::var_os("CARGO_MANIFEST_DIR").unwrap()).join("fuzz/regressions");
 		for (name, target) in TARGETS {
 			let Ok(entries) = std::fs::read_dir(root.join(name)) else {
 				continue;

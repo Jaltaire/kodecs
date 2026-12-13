@@ -35,7 +35,7 @@ pub use split::{AccessUnit, AccessUnits, access_units};
 fn fixture(name: &str) -> Vec<u8> {
 	std::fs::read(format!(
 		"{}/../kodecs-h264/tests/data/{name}",
-		env!("CARGO_MANIFEST_DIR")
+		std::env::var("CARGO_MANIFEST_DIR").unwrap()
 	))
 	.unwrap()
 }

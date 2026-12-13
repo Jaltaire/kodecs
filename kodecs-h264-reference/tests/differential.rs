@@ -1,7 +1,7 @@
 //! The differential fuzz target over its checked-in corpus: kodecs-h264's test streams, linked as
 //! `tests/data`, and each input the fuzzer found failing, under `fuzz/regressions/differential/`.
 
-use std::path::Path;
+use std::path::PathBuf;
 
 use kodecs_h264_harness::in_scope;
 use kodecs_h264_harness::kodecs::Kodecs;
@@ -22,7 +22,7 @@ const OUT_OF_SCOPE: [&str; 8] = [
 
 #[test]
 fn corpus() {
-	let root = Path::new(env!("CARGO_MANIFEST_DIR"));
+	let root = PathBuf::from(std::env::var_os("CARGO_MANIFEST_DIR").unwrap());
 	let mut inputs = 0;
 	let mut decoded = 0;
 	for dir in [root.join("tests/data"), root.join("fuzz/regressions/differential")] {

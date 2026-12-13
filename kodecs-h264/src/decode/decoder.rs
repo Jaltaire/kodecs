@@ -1107,7 +1107,11 @@ mod tests {
 	#[test]
 	fn outputs_at_last_macroblock() {
 		for name in ["main_poc0_64x64_pattern_5f.h264", "seq_64x64_pattern_5f.h264"] {
-			let data = std::fs::read(format!("{}/tests/data/{name}", env!("CARGO_MANIFEST_DIR"))).unwrap();
+			let data = std::fs::read(format!(
+				"{}/tests/data/{name}",
+				std::env::var("CARGO_MANIFEST_DIR").unwrap()
+			))
+			.unwrap();
 			let mut decoder = Decoder::new();
 			let mut stream = &data[..];
 			let mut pictures = 0;
@@ -1143,7 +1147,11 @@ mod tests {
 	#[test]
 	fn handles_end_units() {
 		let name = "seq_64x64_pattern_5f.h264";
-		let data = std::fs::read(format!("{}/tests/data/{name}", env!("CARGO_MANIFEST_DIR"))).unwrap();
+		let data = std::fs::read(format!(
+			"{}/tests/data/{name}",
+			std::env::var("CARGO_MANIFEST_DIR").unwrap()
+		))
+		.unwrap();
 		let mut decoder = Decoder::new();
 		let mut stream = &data[..];
 		let mut pictures = 0;

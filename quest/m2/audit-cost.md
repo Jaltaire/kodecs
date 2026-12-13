@@ -21,7 +21,7 @@ Check first:
 
 - Use recorded history. List runs with `gh api --paginate "repos/moq-dev/kodecs/actions/workflows/queue.yml/runs?created=YYYY-MM-DD..YYYY-MM-DD"`, then read job logs with `gh api --allow-escape-sequences repos/moq-dev/kodecs/actions/jobs/<id>/logs`. In the merge group step, use the quest check result, test compilation, doctests and Verus output to estimate phase times. Separate input downloads and Nix builds from warm runs.
 - Count groups that rebuild the toolchain or Verus and check for disk failures. Compare before and after the [shell cache rollout](/quest/m0/nix-cache-publish.md) and the switch to the runners' shared mbx cache and cleanup hooks.
-- Compare warm desktop `just test` time with the sequential 45 s baseline. Record the runner used so the [Swole work](/quest/m1/test-swole.md) can be measured separately.
+- Compare warm desktop `just test` time with the sequential 45 s baseline. Record the runner used so the `swole test` switch ([moq-dev/kodecs#281](https://github.com/moq-dev/kodecs/pull/281)) can be measured separately.
 - Compare the exact [Rust build pin](/quest/m2/rust-toolchain.md) with Verus's pin in `nix/verus.nix` before assuming they share components.
 
 Rejected:

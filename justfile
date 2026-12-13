@@ -137,15 +137,38 @@ clippy-reference: fetch-builds
 	fi
 
 # Run every crate's tests, doctests included, but kodecs-h264-reference's (`just reference`).
+# Elsewhere than Windows, swole runs each test binary's tests in parallel batches, sandboxed on
+# Linux with a deterministic clock (`swole test --help`).
 test: fetch-tests
 	#!/usr/bin/env bash
 	set -euo pipefail
-	cargo test --all-targets --all-features --locked
+	# swole test is Unix-only, and the Windows Nightly runs this recipe through Git Bash.
+	if command -v cygpath > /dev/null; then
+		cargo test --all-targets --all-features --locked
+	else
+		# Packages Linux's sandbox cannot run, on the host's clock, files, and environment: kodecs-alsa
+		# reads KODECS_LIBASOUND, which the sandbox clears, and its null PCM probes /dev for cards;
+		# kodecs-pipewire's daemon arms real timers and reaches journald; kodecs-v4l reads
+		# /proc/self/maps, which Landlock denies; and the harnesses read the inputs `just fetch`
+		# caches outside the workspace, some tests for seconds, hence the longer bound.
+		host=(kodecs-alsa kodecs-pipewire kodecs-v4l kodecs-h264-harness kodecs-opus-harness)
+		sandboxed=(--workspace --exclude kodecs-h264-reference)
+		for package in "${host[@]}"; do
+			sandboxed+=(--exclude "$package")
+		done
+		# `just check` lints every target, which swole's fused clippy build would only repeat.
+		swole test --no-clippy -- "${sandboxed[@]}" --all-features --locked
+		swole test --no-clippy --no-sandbox --real-time --timeout 5m -- "${host[@]/#/--package=}" \
+			--all-features --locked
+		# swole skips benches and examples: run each harness = false bench once to check it still
+		# runs, and build the examples. `--benches` would also rerun every library's unit tests.
+		cargo test --bench '*' --examples --all-features --locked
+	fi
 	cargo test --doc --all-features --locked
 	# An unmangled global symbol in kodecs-h264, such as a `global_asm!` `.globl`, collides when a
 	# binary links two of its major versions. Here, not in `check`: only a build emits the rlib.
 	if [ "$(uname -s)" = Linux ]; then
-		rlib=$(cargo test --all-targets --all-features --locked --no-run --message-format=json 2> /dev/null |
+		rlib=$(cargo test --bench kernels --all-features --locked --no-run --message-format=json 2> /dev/null |
 			jq -r 'select(.reason == "compiler-artifact" and .target.name == "kodecs_h264" and (.target.kind | index("lib")))
 				| .filenames[] | select(endswith(".rlib"))')
 		# Exactly one path: none, or a multi-line value, names no file.

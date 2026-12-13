@@ -87,7 +87,12 @@ mod tests {
 	#[test]
 	fn fixtures_parse() {
 		for name in FIXTURES {
-			let data = std::fs::read(format!("{}/tests/data/{name}", env!("CARGO_MANIFEST_DIR"))).unwrap();
+			let data = std::fs::read(
+				std::path::PathBuf::from(std::env::var_os("CARGO_MANIFEST_DIR").unwrap())
+					.join("tests/data")
+					.join(name),
+			)
+			.unwrap();
 			let mut parser = Parser::new(1 << 20);
 			let mut stream = &data[..];
 			let mut slices = 0;

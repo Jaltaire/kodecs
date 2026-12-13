@@ -18,7 +18,11 @@ pub(crate) const FIXTURES: [&str; 7] = [
 ];
 
 pub(crate) fn fixture(name: &str) -> Vec<u8> {
-	std::fs::read(format!("{}/tests/data/{name}", env!("CARGO_MANIFEST_DIR"))).unwrap()
+	std::fs::read(format!(
+		"{}/tests/data/{name}",
+		std::env::var("CARGO_MANIFEST_DIR").unwrap()
+	))
+	.unwrap()
 }
 
 /// Every parameter set and slice segment of every fixture parses, against the parameter

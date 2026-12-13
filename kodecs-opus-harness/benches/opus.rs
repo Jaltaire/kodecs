@@ -186,8 +186,8 @@ fn encode(input: &mut Encoding) -> usize {
 }
 
 fn main() {
-	// `cargo test --all-targets` runs this target too, with neither `--bench` (which `cargo
-	// bench` passes) nor the variables `swole` sets; coding every stream there would only
+	// `just test`'s `cargo test --bench '*'` runs this target too, with neither `--bench` (which
+	// `cargo bench` passes) nor the variables `swole` sets; coding every stream there would only
 	// repeat the tests, slowly.
 	let runner = ["SWOLE_LIST", "SWOLE_BENCH"]
 		.iter()

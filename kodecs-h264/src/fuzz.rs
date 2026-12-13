@@ -196,7 +196,11 @@ mod tests {
 	#[test]
 	fn fixtures() {
 		for name in super::super::tests::FIXTURES {
-			let data = std::fs::read(format!("{}/tests/data/{name}", env!("CARGO_MANIFEST_DIR"))).unwrap();
+			let data = std::fs::read(format!(
+				"{}/tests/data/{name}",
+				std::env::var("CARGO_MANIFEST_DIR").unwrap()
+			))
+			.unwrap();
 			super::stream(&data);
 		}
 	}
@@ -205,7 +209,11 @@ mod tests {
 	#[test]
 	fn fixtures_split() {
 		for name in super::super::tests::FIXTURES {
-			let data = std::fs::read(format!("{}/tests/data/{name}", env!("CARGO_MANIFEST_DIR"))).unwrap();
+			let data = std::fs::read(format!(
+				"{}/tests/data/{name}",
+				std::env::var("CARGO_MANIFEST_DIR").unwrap()
+			))
+			.unwrap();
 			// Leading zero bytes change the hash, and so the splits, not the stream.
 			for zeros in 0..4 {
 				let mut input = vec![0; zeros];
@@ -224,7 +232,7 @@ mod tests {
 	}
 
 	fn replay(target: &str, run: fn(&[u8])) {
-		let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+		let dir = std::path::PathBuf::from(std::env::var_os("CARGO_MANIFEST_DIR").unwrap())
 			.join("fuzz/regressions")
 			.join(target);
 		// The published crate leaves out `fuzz/`. Skip only a missing directory, so an unreadable

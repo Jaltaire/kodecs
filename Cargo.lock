@@ -727,6 +727,7 @@ dependencies = [
  "kodecs-opus",
  "libloading 0.9.1",
  "swole",
+ "tempfile",
 ]
 
 [[package]]

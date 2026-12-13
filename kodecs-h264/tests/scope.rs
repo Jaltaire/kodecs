@@ -4,7 +4,11 @@
 use kodecs_h264::{Error, Level, Marking, Mmco, Parser, Profile, SliceHeader, Sps, Unit};
 
 fn fixture(name: &str) -> Vec<u8> {
-	std::fs::read(format!("{}/tests/data/{name}", env!("CARGO_MANIFEST_DIR"))).unwrap()
+	std::fs::read(format!(
+		"{}/tests/data/{name}",
+		std::env::var("CARGO_MANIFEST_DIR").unwrap()
+	))
+	.unwrap()
 }
 
 /// Every slice header of a stream, with the SPS and PPS `pic_init_qp` each parsed against.
@@ -42,7 +46,11 @@ fn mmco(marking: &Option<Marking>) -> String {
 /// `tests/data/slices.tsv` holds its reading: one row per slice of a fixture, in order.
 #[test]
 fn slice_headers_match_ffmpeg() {
-	let table = std::fs::read_to_string(format!("{}/tests/data/slices.tsv", env!("CARGO_MANIFEST_DIR"))).unwrap();
+	let table = std::fs::read_to_string(format!(
+		"{}/tests/data/slices.tsv",
+		std::env::var("CARGO_MANIFEST_DIR").unwrap()
+	))
+	.unwrap();
 	let mut rows: Vec<Vec<&str>> = table.lines().map(|line| line.split('\t').collect()).collect();
 	let mut checked = 0;
 	while let Some(first) = rows.first() {
