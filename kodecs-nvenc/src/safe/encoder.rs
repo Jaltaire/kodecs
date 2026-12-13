@@ -5,7 +5,7 @@
 //! structs used by the interface.
 
 use crate::LoadError;
-use std::{ffi::c_void, ptr, sync::Arc};
+use std::{any::Any, ffi::c_void, ptr, sync::Arc};
 
 use cudarc::driver::CudaContext;
 
@@ -41,8 +41,8 @@ use crate::sys::nvEncodeAPI::{
 pub struct Encoder {
 	pub(crate) ptr: *mut c_void,
 	pub(crate) api: &'static EncodeAPI,
-	// Keeps the CUDA context alive until the encoder is destroyed.
-	_ctx: Arc<CudaContext>,
+	// Keeps the encode device (the CUDA context) alive until the encoder is destroyed.
+	pub(crate) _device: Arc<dyn Any>,
 }
 
 /// The client must flush the encoder before freeing any resources.
@@ -108,7 +108,7 @@ impl Encoder {
 		Ok(Self {
 			ptr: encoder,
 			api,
-			_ctx: cuda_ctx,
+			_device: cuda_ctx,
 		})
 	}
 
@@ -197,7 +197,7 @@ impl Encoder {
 		mut initialize_params: EncoderInitParams,
 	) -> Result<Session, EncodeError> {
 		// Refuse before initialize. A held frame comes back as need-more-input,
-		// and locking it fails, which no caller can recover from here.
+		// and the session cannot return its output (see `Session::encode_picture`).
 		let reason = match initialize_params.config.as_deref() {
 			Some(config) => held_output_reason(config),
 			// No config: the driver applies the preset, so those are the settings.

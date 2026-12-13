@@ -8,6 +8,7 @@
 use std::{error::Error, fmt, fmt::Debug, rc::Rc};
 
 use super::{
+	buffer::sealed::HeldPicture,
 	encoder::Encoder,
 	result::{EncodeError, ErrorKind, StatusExt},
 };
@@ -35,13 +36,21 @@ pub trait SessionState: sealed::Sealed {}
 pub struct Active {
 	/// Present until [`Session::end_of_stream`] succeeds, so drop sends EOS at most once.
 	eos: Option<Rc<Encoder>>,
+	/// The picture the driver accepted without producing output, if any. Only
+	/// an accepted EOS proves it is done with its buffers, so they are released
+	/// after one and abandoned otherwise.
+	held: Option<Box<HeldPicture>>,
 }
 
 impl Active {
 	pub(crate) fn new(encoder: Rc<Encoder>) -> Self {
-		Self { eos: Some(encoder) }
+		Self {
+			eos: Some(encoder),
+			held: None,
+		}
 	}
 
+	/// Called once the driver accepted EOS: the held buffers drop with `self`.
 	fn disarm(mut self) {
 		self.eos = None;
 	}
@@ -50,7 +59,9 @@ impl Active {
 impl Drop for Active {
 	fn drop(&mut self) {
 		if let Some(encoder) = self.eos.take() {
-			let _ = send_eos(&encoder);
+			if let (Err(_), Some(held)) = (send_eos(&encoder), self.held.take()) {
+				held.abandon();
+			}
 		}
 	}
 }
@@ -111,9 +122,11 @@ pub(crate) struct SessionInner {
 	pub(crate) init: NV_ENC_INITIALIZE_PARAMS,
 
 	/// The encode config `init.encodeConfig` points at, taken from the
-	/// `EncoderInitParams`. Boxed so the pointer survives moving the `Session`. `None` when
-	/// the caller supplied no config (NVENC then uses preset defaults, which we
-	/// can't resubmit because we never saw them).
+	/// `EncoderInitParams`. Boxed so the pointer survives moving the `Session`.
+	/// Never modified: every retune scales a copy of it, so integer truncation
+	/// never compounds across calls. `None` when the caller supplied no config
+	/// (NVENC then uses preset defaults, which we can't resubmit because we
+	/// never saw them).
 	pub(crate) config: Option<Box<NV_ENC_CONFIG>>,
 }
 
@@ -134,7 +147,7 @@ impl Session<Active> {
 	/// Change the bitrate (bits per second) the running session is held to, taking
 	/// effect from roughly the next frame: the peak of a VBR config that set one,
 	/// else the average (CBR ignores the peak). The other rates and the VBV the
-	/// config set keep their ratio to it.
+	/// config set keep the ratio to it they started the session with.
 	///
 	/// The encoder keeps running: no IDR is forced and no state is reset, so
 	/// this is safe to call as often as a congestion controller updates. That is
@@ -151,7 +164,7 @@ impl Session<Active> {
 	/// overflow.
 	/// Otherwise returns whatever `NvEncReconfigureEncoder` reports, e.g.
 	/// [`ErrorKind::UnsupportedParam`] if the driver rejects the rate change.
-	/// After any error the session keeps its last accepted rate settings.
+	/// After an error the driver keeps its last accepted rate settings.
 	pub fn reconfigure(&mut self, bitrate: u32) -> Result<(), EncodeError> {
 		let Some(config) = self.inner.config.as_mut() else {
 			return Err(EncodeError::new(
@@ -185,10 +198,21 @@ impl Session<Active> {
 	/// without recreating them. Once [`end_of_stream`](Self::end_of_stream)
 	/// succeeds, the session transitions to [`Session<Ended>`](Ended) and this
 	/// method is no longer available.
-	/// A need-more-input result is instead represented by the returned
-	/// [`Submission`], which retains both buffers until completion.
-	/// [`Encoder::start_session`] refuses lookahead and B-frames, which are what
-	/// make the driver hold a frame and then reject [`Submission::finish`].
+	///
+	/// Returns `Ok(None)` when the driver accepted the picture but needs more
+	/// input before it produces output (`NV_ENC_ERR_NEED_MORE_INPUT`). That
+	/// output is lost: NVENC returns outputs in submission order, which the
+	/// session cannot do for one it never locks, so every later picture is
+	/// refused with [`ErrorKind::InvalidCall`](super::ErrorKind::InvalidCall)
+	/// and the stream must restart in a new session. The driver still owns
+	/// both buffers, so the session keeps them until the driver accepts end of
+	/// stream: it then destroys them, or unmaps a
+	/// [`MappedResource`](super::MappedResource) input so its registration can
+	/// map again. The session shares ownership of a held mapping's
+	/// registration, so if the caller drops the
+	/// [`RegisteredResource`](super::RegisteredResource) first, the session
+	/// unregisters it and releases its owner. [`Encoder::start_session`] refuses lookahead and B-frames,
+	/// which are what make the driver hold a frame.
 	///
 	/// Safe code cannot release the input while it is in flight because the
 	/// submission owns it:
@@ -246,17 +270,13 @@ impl Session<Active> {
 	/// {
 	///     let mut lock = input.lock()?;
 	///     let pitch = lock.pitch() as usize;
-	///     assert!(pitch >= WIDTH);
-	///     let y = vec![16; WIDTH * HEIGHT];
-	///     let uv = vec![128; WIDTH * (HEIGHT / 2)];
-	///     // SAFETY: the NV12 buffer holds HEIGHT pitched luma rows followed by
-	///     // HEIGHT / 2 pitched chroma rows, with WIDTH source bytes for each row.
-	///     unsafe {
-	///         lock.write_rows(0, pitch, &y, WIDTH, HEIGHT);
-	///         lock.write_rows(pitch * HEIGHT, pitch, &uv, WIDTH, HEIGHT / 2);
-	///     }
+	///     // NV12: HEIGHT pitched luma rows followed by HEIGHT / 2 pitched chroma rows.
+	///     lock.write_rows(0, pitch, &vec![16; WIDTH * HEIGHT], WIDTH, HEIGHT)?;
+	///     lock.write_rows(pitch * HEIGHT, pitch, &vec![128; WIDTH * (HEIGHT / 2)], WIDTH, HEIGHT / 2)?;
 	/// }
-	/// let submission = session.encode_picture(input, output, EncodePictureParams::default())?;
+	/// let submission = session
+	///     .encode_picture(input, output, EncodePictureParams::default())?
+	///     .ok_or("the driver held a low-latency frame")?;
 	/// let (data, _picture_type, _input, _output) = submission.finish()?;
 	/// assert!(!data.is_empty());
 	/// # Ok::<(), Box<dyn std::error::Error>>(())
@@ -266,8 +286,16 @@ impl Session<Active> {
 		mut input_buffer: I,
 		output_bitstream: Bitstream,
 		params: EncodePictureParams,
-	) -> Result<Submission<I>, Rejected<I>> {
+	) -> Result<Option<Submission<I>>, Rejected<I>> {
 		let reject = |error, input, output| Rejected { error, input, output };
+		if self.state.held.is_some() {
+			// NVENC hands outputs back in submission order, and the held one can never be locked.
+			let error = EncodeError::new(
+				ErrorKind::InvalidCall,
+				Some("an earlier picture is held for more input; end the stream and start a new session".into()),
+			);
+			return Err(reject(error, input_buffer, output_bitstream));
+		}
 		if !same_session(input_buffer.encoder(), &output_bitstream.encoder, &self.inner.encoder) {
 			let error = EncodeError::new(
 				ErrorKind::InvalidParam,
@@ -300,9 +328,15 @@ impl Session<Active> {
 		let result = unsafe { (self.inner.encoder.api.encode_picture)(self.inner.encoder.ptr, &mut encode_pic_params) }
 			.result(&self.inner.encoder);
 		match result {
-			Ok(()) => Ok(Submission::new(input_buffer, output_bitstream)),
+			Ok(()) => Ok(Some(Submission::new(input_buffer, output_bitstream))),
+			// Accepted, but its output is not ready to lock, so the driver keeps
+			// using both buffers.
 			Err(error) if error.kind() == ErrorKind::NeedMoreInput => {
-				Ok(Submission::new(input_buffer, output_bitstream))
+				self.state.held = Some(Box::new(HeldPicture {
+					input: input_buffer.hold(),
+					output: output_bitstream,
+				}));
+				Ok(None)
 			}
 			Err(error) => Err(reject(error, input_buffer, output_bitstream)),
 		}
@@ -415,56 +449,55 @@ fn same_session<T>(input: &Rc<T>, output: &Rc<T>, session: &Rc<T>) -> bool {
 	Rc::ptr_eq(input, session) && Rc::ptr_eq(output, session)
 }
 
-/// Submit `config` retuned to `bitrate` and commit it only once `submit`
-/// accepts, so a rejected change cannot skew the basis of the next one.
+/// Submit a copy of the session's starting `config` retuned to `bitrate`.
 fn retune(
 	init: &NV_ENC_INITIALIZE_PARAMS,
-	config: &mut NV_ENC_CONFIG,
+	config: &NV_ENC_CONFIG,
 	bitrate: u32,
 	submit: impl FnOnce(&mut NV_ENC_RECONFIGURE_PARAMS) -> Result<(), EncodeError>,
 ) -> Result<(), EncodeError> {
 	let invalid = |reason: &str| EncodeError::new(ErrorKind::InvalidParam, Some(reason.into()));
-	// A zero rate would also zero a proportional VBV, which no later rate could scale back up.
+	// A zero rate would also zero a proportional VBV.
 	if bitrate == 0 {
 		return Err(invalid("bitrate must be nonzero"));
 	}
 
 	let mut candidate = *config;
+	let start = &config.rcParams;
 	let rc = &mut candidate.rcParams;
 	// The rate the session is held to: the peak of a VBR session that sets one,
 	// else the average (CBR ignores the peak). Every other rate the caller set
-	// keeps its ratio to it, so a VBV sized to one frame at open stays one frame,
-	// and an average below the peak stays the same share of it. Left alone, a VBV
-	// would loosen the keyframe cap as the bitrate falls, right when the link can
-	// least afford it.
-	let peaked = rc.rateControlMode == NV_ENC_PARAMS_RC_MODE::NV_ENC_PARAMS_RC_VBR && rc.maxBitRate != 0;
+	// keeps its starting ratio to it, so a VBV sized to one frame at open stays
+	// one frame, and an average below the peak stays the same share of it. Left
+	// alone, a VBV would loosen the keyframe cap as the bitrate falls, right when
+	// the link can least afford it.
+	let peaked = start.rateControlMode == NV_ENC_PARAMS_RC_MODE::NV_ENC_PARAMS_RC_VBR && start.maxBitRate != 0;
 	let basis = match peaked {
-		true => rc.maxBitRate,
-		false => rc.averageBitRate,
+		true => start.maxBitRate,
+		false => start.averageBitRate,
 	};
 	if basis == 0 {
-		// Nothing set yet, so there is nothing to keep in proportion.
+		// Nothing set at start, so there is nothing to keep in proportion.
 		rc.averageBitRate = bitrate;
 	} else {
 		let scale = |v: u32| {
 			let scaled = u64::from(v) * u64::from(bitrate) / u64::from(basis);
-			// Rounding a nonzero rate to zero is the same dead end as a zero rate:
-			// the next retune would skip it and could never restore it.
+			// The driver would read a nonzero rate rounded to zero as unset.
 			if v != 0 && scaled == 0 {
 				return Err(invalid("a scaled rate or VBV must be nonzero"));
 			}
 			u32::try_from(scaled).map_err(|_| invalid("a scaled rate or VBV exceeds u32"))
 		};
-		rc.averageBitRate = scale(rc.averageBitRate)?;
+		rc.averageBitRate = scale(start.averageBitRate)?;
 		if peaked {
-			rc.maxBitRate = scale(rc.maxBitRate)?;
+			rc.maxBitRate = scale(start.maxBitRate)?;
 		}
-		rc.vbvBufferSize = scale(rc.vbvBufferSize)?;
-		rc.vbvInitialDelay = scale(rc.vbvInitialDelay)?;
+		rc.vbvBufferSize = scale(start.vbvBufferSize)?;
+		rc.vbvInitialDelay = scale(start.vbvInitialDelay)?;
 	}
 
 	// NVENC copies the config during the call, so pointing it at the local
-	// candidate is sound; `init` keeps pointing at the committed copy.
+	// candidate is sound; `init` keeps pointing at the starting copy.
 	let mut params = NV_ENC_RECONFIGURE_PARAMS {
 		version: NV_ENC_RECONFIGURE_PARAMS_VER,
 		reInitEncodeParams: NV_ENC_INITIALIZE_PARAMS {
@@ -477,9 +510,7 @@ fn retune(
 	params.set_resetEncoder(0);
 	params.set_forceIDR(0);
 
-	submit(&mut params)?;
-	*config = candidate;
-	Ok(())
+	submit(&mut params)
 }
 
 trait CompletionDriver {
@@ -564,318 +595,4 @@ impl<D: CompletionDriver> Drop for Pending<D> {
 }
 
 #[cfg(test)]
-mod tests {
-	use std::sync::{Arc, Mutex};
-
-	use cudarc::driver::CudaContext;
-
-	use super::*;
-	use crate::{
-		sys::nvEncodeAPI::{
-			NV_ENC_BUFFER_FORMAT::NV_ENC_BUFFER_FORMAT_NV12,
-			NV_ENC_CODEC_H264_GUID, NV_ENC_CONFIG, NV_ENC_PRESET_P1_GUID, NV_ENC_PRESET_P7_GUID,
-			NV_ENC_TUNING_INFO::{NV_ENC_TUNING_INFO_HIGH_QUALITY, NV_ENC_TUNING_INFO_LOW_LATENCY},
-		},
-		EncoderInitParams,
-	};
-
-	type Events = Arc<Mutex<Vec<&'static str>>>;
-
-	#[derive(Debug)]
-	struct Resource(&'static str, Events);
-
-	impl Drop for Resource {
-		fn drop(&mut self) {
-			self.1.lock().unwrap().push(self.0);
-		}
-	}
-
-	#[derive(Debug)]
-	struct FakeDriver {
-		events: Events,
-		fail: bool,
-	}
-
-	impl CompletionDriver for FakeDriver {
-		type Input = Resource;
-		type Output = Resource;
-
-		fn wait(&self, _: &mut Self::Output) -> Result<(Vec<u8>, NV_ENC_PIC_TYPE), EncodeError> {
-			self.events.lock().unwrap().push("wait");
-			if self.fail {
-				return Err(EncodeError::new(ErrorKind::InvalidParam, None));
-			}
-			Ok((vec![1, 2, 3], NV_ENC_PIC_TYPE::NV_ENC_PIC_TYPE_P))
-		}
-
-		fn abandon(&self, input: Resource, output: Resource) {
-			self.events.lock().unwrap().push("abandon");
-			std::mem::forget((input, output));
-		}
-	}
-
-	fn pending(events: &Events, fail: bool) -> Pending<FakeDriver> {
-		let driver = FakeDriver {
-			events: events.clone(),
-			fail,
-		};
-		Pending::new(
-			driver,
-			Resource("input", events.clone()),
-			Resource("output", events.clone()),
-		)
-	}
-
-	#[test]
-	fn delayed_completion_retains_resources_until_wait() {
-		let events = Events::default();
-		let (data, picture_type, input, output) = pending(&events, false).finish().unwrap();
-		assert_eq!(picture_type, NV_ENC_PIC_TYPE::NV_ENC_PIC_TYPE_P);
-		assert_eq!(data, [1, 2, 3]);
-		assert_eq!(*events.lock().unwrap(), ["wait"]);
-		drop((input, output));
-		assert_eq!(*events.lock().unwrap(), ["wait", "input", "output"]);
-	}
-
-	#[test]
-	fn cancellation_completes_before_releasing_resources() {
-		let events = Events::default();
-		drop(pending(&events, false));
-		assert_eq!(*events.lock().unwrap(), ["wait", "input", "output"]);
-	}
-
-	fn rate_config(bitrate: u32, vbv: u32) -> NV_ENC_CONFIG {
-		let mut config = NV_ENC_CONFIG::default();
-		config.rcParams.averageBitRate = bitrate;
-		config.rcParams.vbvBufferSize = vbv;
-		config.rcParams.vbvInitialDelay = vbv;
-		config
-	}
-
-	/// The (average, VBV size, VBV delay) a reconfigure submitted.
-	fn submitted(params: &NV_ENC_RECONFIGURE_PARAMS) -> (u32, u32, u32) {
-		let rc = unsafe { &(*params.reInitEncodeParams.encodeConfig).rcParams };
-		(rc.averageBitRate, rc.vbvBufferSize, rc.vbvInitialDelay)
-	}
-
-	fn rates(config: &NV_ENC_CONFIG) -> (u32, u32, u32) {
-		let rc = &config.rcParams;
-		(rc.averageBitRate, rc.vbvBufferSize, rc.vbvInitialDelay)
-	}
-
-	#[test]
-	fn rejected_rate_change_keeps_the_last_accepted_basis() {
-		let init = NV_ENC_INITIALIZE_PARAMS {
-			encodeWidth: 1280,
-			..Default::default()
-		};
-		let mut config = rate_config(1_000_000, 100_000);
-
-		let error = retune(&init, &mut config, 500_000, |params| {
-			assert_eq!(submitted(params), (500_000, 50_000, 50_000));
-			assert_eq!(params.reInitEncodeParams.encodeWidth, 1280);
-			Err(EncodeError::new(ErrorKind::UnsupportedParam, None))
-		})
-		.expect_err("the driver rejected the change");
-		assert_eq!(error.kind(), ErrorKind::UnsupportedParam);
-		assert_eq!(rates(&config), (1_000_000, 100_000, 100_000));
-
-		// Scaled from the last accepted rate, not the rejected one.
-		retune(&init, &mut config, 2_000_000, |params| {
-			assert_eq!(submitted(params), (2_000_000, 200_000, 200_000));
-			Ok(())
-		})
-		.unwrap();
-		assert_eq!(rates(&config), (2_000_000, 200_000, 200_000));
-	}
-
-	/// A VBR config moves its peak, and the average, if any, and the VBV keep
-	/// their share of it. A CBR config moves its average, whatever its peak.
-	#[test]
-	fn peak_is_the_rate_a_vbr_session_moves() {
-		let init = NV_ENC_INITIALIZE_PARAMS::default();
-		let peak = |average: u32| {
-			let mut config = rate_config(average, 133_333);
-			config.rcParams.rateControlMode = NV_ENC_PARAMS_RC_MODE::NV_ENC_PARAMS_RC_VBR;
-			config.rcParams.maxBitRate = 4_000_000;
-			config
-		};
-		let held = |config: &NV_ENC_CONFIG| (config.rcParams.maxBitRate, rates(config));
-
-		// Constant quality: no average, only the peak.
-		let mut config = peak(0);
-		retune(&init, &mut config, 2_000_000, |_| Ok(())).unwrap();
-		assert_eq!(held(&config), (2_000_000, (0, 66_666, 66_666)));
-
-		let mut config = peak(3_000_000);
-		retune(&init, &mut config, 2_000_000, |_| Ok(())).unwrap();
-		assert_eq!(held(&config), (2_000_000, (1_500_000, 66_666, 66_666)));
-
-		// CBR ignores the peak, so the average is what moves, to the rate asked.
-		let mut config = peak(2_000_000);
-		config.rcParams.rateControlMode = NV_ENC_PARAMS_RC_MODE::NV_ENC_PARAMS_RC_CBR;
-		retune(&init, &mut config, 1_000_000, |_| Ok(())).unwrap();
-		assert_eq!(held(&config), (4_000_000, (1_000_000, 66_666, 66_666)));
-	}
-
-	#[test]
-	fn rate_that_zeroes_a_nonzero_vbv_is_refused_before_the_driver() {
-		let init = NV_ENC_INITIALIZE_PARAMS::default();
-		let mut config = rate_config(1_000, 1);
-		let error =
-			retune(&init, &mut config, 1, |_| panic!("submitted a zero VBV")).expect_err("the scaled VBV is zero");
-		assert_eq!(error.kind(), ErrorKind::InvalidParam);
-		assert_eq!(rates(&config), (1_000, 1, 1));
-	}
-
-	#[test]
-	fn invalid_rate_change_is_refused_before_the_driver() {
-		let init = NV_ENC_INITIALIZE_PARAMS::default();
-		let mut config = rate_config(1, u32::MAX);
-		for bitrate in [0, 2] {
-			let error = retune(&init, &mut config, bitrate, |_| panic!("submitted an invalid rate"))
-				.expect_err("the rate is invalid");
-			assert_eq!(error.kind(), ErrorKind::InvalidParam);
-			assert_eq!(rates(&config), (1, u32::MAX, u32::MAX));
-		}
-	}
-
-	#[test]
-	fn failed_wait_abandons_without_waiting_again() {
-		let events = Events::default();
-		assert!(pending(&events, true).finish().is_err());
-		assert_eq!(*events.lock().unwrap(), ["wait", "abandon"]);
-
-		let events = Events::default();
-		drop(pending(&events, true));
-		assert_eq!(*events.lock().unwrap(), ["wait", "abandon"]);
-	}
-
-	/// An encoder on CUDA device 0. Panics without one: the hardware tests that
-	/// call it are ignored by default and run with `--ignored` on an NVENC host.
-	fn encoder() -> Encoder {
-		let cuda = CudaContext::new(0).expect("no CUDA device 0");
-		Encoder::initialize_with_cuda(cuda).expect("NVENC refused CUDA device 0")
-	}
-
-	/// A session the driver will not hold frames for.
-	fn low_latency_session() -> Session {
-		let encoder = encoder();
-		let (codec, preset, tuning) = (
-			NV_ENC_CODEC_H264_GUID,
-			NV_ENC_PRESET_P1_GUID,
-			NV_ENC_TUNING_INFO_LOW_LATENCY,
-		);
-		let mut config = encoder.get_preset_config(codec, preset, tuning).unwrap().presetCfg;
-		config.frameIntervalP = 1;
-		config.rcParams.set_enableLookahead(0);
-		config.rcParams.set_enableExtLookahead(0);
-		let mut init = EncoderInitParams::new(codec, 320, 240);
-		init.preset_guid(preset)
-			.tuning_info(tuning)
-			.enable_picture_type_decision();
-		// SAFETY: the preset config holds no borrowed extension pointers.
-		unsafe { init.encode_config(config) };
-		encoder
-			.start_session(NV_ENC_BUFFER_FORMAT_NV12, init)
-			.expect("low-latency session was refused")
-	}
-
-	/// P7 high-quality defaults, and an explicit lookahead or B-frame config, are
-	/// refused before the driver can accept a frame it will not give back.
-	/// A low-latency session still encodes.
-	#[test]
-	#[ignore = "requires an NVIDIA GPU with NVENC and its driver"]
-	fn start_session_refuses_held_frames() {
-		let encoder = encoder();
-		let codec = NV_ENC_CODEC_H264_GUID;
-		let preset = encoder
-			.get_preset_config(codec, NV_ENC_PRESET_P7_GUID, NV_ENC_TUNING_INFO_HIGH_QUALITY)
-			.unwrap()
-			.presetCfg;
-		assert!(
-			preset.rcParams.enableLookahead() != 0 || preset.frameIntervalP > 1,
-			"P7 high quality no longer holds frames"
-		);
-		let mut init = EncoderInitParams::new(codec, 320, 240);
-		init.preset_guid(NV_ENC_PRESET_P7_GUID)
-			.tuning_info(NV_ENC_TUNING_INFO_HIGH_QUALITY)
-			.enable_picture_type_decision();
-		let error = encoder
-			.start_session(NV_ENC_BUFFER_FORMAT_NV12, init)
-			.expect_err("preset lookahead or B-frames were accepted");
-		assert_eq!(error.kind(), ErrorKind::InvalidParam);
-
-		refuse_explicit(|config| config.rcParams.set_enableLookahead(1));
-		refuse_explicit(|config| config.rcParams.set_enableExtLookahead(1));
-		refuse_explicit(|config| config.frameIntervalP = 2);
-
-		let mut session = low_latency_session();
-		let input = session.create_input_buffer().unwrap();
-		let output = session.create_output_bitstream().unwrap();
-		let (data, picture_type, _, _) = session
-			.encode_picture(input, output, EncodePictureParams::default())
-			.unwrap()
-			.finish()
-			.expect("an allowed session did not encode");
-		assert!(!data.is_empty());
-		assert_eq!(picture_type, NV_ENC_PIC_TYPE::NV_ENC_PIC_TYPE_IDR);
-	}
-
-	fn refuse_explicit(set: fn(&mut NV_ENC_CONFIG)) {
-		let encoder = encoder();
-		let mut config = NV_ENC_CONFIG {
-			frameIntervalP: 1,
-			..Default::default()
-		};
-		set(&mut config);
-		let mut init = EncoderInitParams::new(NV_ENC_CODEC_H264_GUID, 320, 240);
-		// SAFETY: this config holds no borrowed extension pointers.
-		unsafe { init.encode_config(config) };
-		let error = encoder
-			.start_session(NV_ENC_BUFFER_FORMAT_NV12, init)
-			.expect_err("held frames were accepted");
-		assert_eq!(error.kind(), ErrorKind::InvalidParam);
-	}
-
-	/// A failed lock must not keep the session open: one still open at exit
-	/// deadlocks the driver's exit handler, so the process never exits.
-	/// Lookahead used to force that error, and [`Encoder::start_session`] now
-	/// refuses it, so the output pointer is cleared instead. The driver rejects
-	/// a null output immediately rather than waiting on a frame it does not have.
-	#[test]
-	#[ignore = "requires an NVIDIA GPU with NVENC and its driver"]
-	fn failed_submission_releases_the_session() {
-		let session = low_latency_session();
-		let encoder = Rc::downgrade(&session.inner.encoder);
-
-		let reject = || {
-			let input = session.create_input_buffer().unwrap();
-			let mut output = session.create_output_bitstream().unwrap();
-			output.ptr = std::ptr::null_mut();
-			Submission::new(input, output)
-		};
-		// One submission fails to finish and one is dropped unfinished.
-		assert!(reject().finish().is_err(), "the driver locked a null output");
-		drop(reject());
-
-		drop(session);
-		assert!(encoder.upgrade().is_none(), "failed submissions kept the session open");
-	}
-
-	/// End-of-stream transitions the session to `Session<Ended>` and lets existing
-	/// buffers destroy cleanly while dropping the encoder once everything releases.
-	#[test]
-	#[ignore = "requires an NVIDIA GPU with NVENC and its driver"]
-	fn end_of_stream_transitions_to_ended_and_releases_buffers() {
-		let session = low_latency_session();
-		let encoder = Rc::downgrade(&session.inner.encoder);
-		let input = session.create_input_buffer().unwrap();
-		let output = session.create_output_bitstream().unwrap();
-
-		let ended: Session<Ended> = session.end_of_stream().expect("end of stream was refused");
-		// The buffers and ended session still destroy cleanly without sending EOS twice.
-		drop((input, output, ended));
-		assert!(encoder.upgrade().is_none(), "ended session kept the encoder alive");
-	}
-}
+mod test;

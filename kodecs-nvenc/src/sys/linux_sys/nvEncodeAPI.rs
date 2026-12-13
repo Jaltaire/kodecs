@@ -336,6 +336,18 @@ pub struct _NVENC_RECT {
     pub right: u32,
     pub bottom: u32,
 }
+#[repr(transparent)]
+#[derive(Debug, Copy, Clone, Hash, PartialOrd, Ord, PartialEq, Eq)]
+pub struct _NV_ENC_PARAMS_FRAME_FIELD_MODE(pub ::core::ffi::c_uint);
+#[repr(transparent)]
+#[derive(Debug, Copy, Clone, Hash, PartialOrd, Ord, PartialEq, Eq)]
+pub struct _NV_ENC_STATE_RESTORE_TYPE(pub ::core::ffi::c_uint);
+#[repr(transparent)]
+#[derive(Debug, Copy, Clone, Hash, PartialOrd, Ord, PartialEq, Eq)]
+pub struct _NV_ENC_PIC_STRUCT(pub ::core::ffi::c_uint);
+#[repr(transparent)]
+#[derive(Debug, Copy, Clone, Hash, PartialOrd, Ord, PartialEq, Eq)]
+pub struct _NVENCSTATUS(pub ::core::ffi::c_uint);
 #[repr(C)]
 #[derive(Debug, Copy, Clone, Hash, PartialOrd, Ord, PartialEq, Eq)]
 pub struct _NV_ENC_CAPS_PARAM {
@@ -7311,13 +7323,6 @@ fn bindgen_test_layout__NV_ENCODE_API_FUNCTION_LIST() {
 }
 #[repr(u32)]
 #[derive(Debug, Copy, Clone, Hash, PartialOrd, Ord, PartialEq, Eq)]
-pub enum _NV_ENC_PARAMS_FRAME_FIELD_MODE {
-    NV_ENC_PARAMS_FRAME_FIELD_MODE_FRAME = 1,
-    NV_ENC_PARAMS_FRAME_FIELD_MODE_FIELD = 2,
-    NV_ENC_PARAMS_FRAME_FIELD_MODE_MBAFF = 3,
-}
-#[repr(u32)]
-#[derive(Debug, Copy, Clone, Hash, PartialOrd, Ord, PartialEq, Eq)]
 pub enum _NV_ENC_PARAMS_RC_MODE {
     NV_ENC_PARAMS_RC_CONSTQP = 0,
     NV_ENC_PARAMS_RC_VBR = 1,
@@ -7329,13 +7334,6 @@ pub enum _NV_ENC_MULTI_PASS {
     NV_ENC_MULTI_PASS_DISABLED = 0,
     NV_ENC_TWO_PASS_QUARTER_RESOLUTION = 1,
     NV_ENC_TWO_PASS_FULL_RESOLUTION = 2,
-}
-#[repr(u32)]
-#[derive(Debug, Copy, Clone, Hash, PartialOrd, Ord, PartialEq, Eq)]
-pub enum _NV_ENC_STATE_RESTORE_TYPE {
-    NV_ENC_STATE_RESTORE_FULL = 1,
-    NV_ENC_STATE_RESTORE_RATE_CONTROL = 2,
-    NV_ENC_STATE_RESTORE_ENCODE = 3,
 }
 #[repr(u32)]
 #[derive(Debug, Copy, Clone, Hash, PartialOrd, Ord, PartialEq, Eq)]
@@ -7361,13 +7359,6 @@ pub enum _NV_ENC_QP_MAP_MODE {
     NV_ENC_QP_MAP_EMPHASIS = 1,
     NV_ENC_QP_MAP_DELTA = 2,
     NV_ENC_QP_MAP = 3,
-}
-#[repr(u32)]
-#[derive(Debug, Copy, Clone, Hash, PartialOrd, Ord, PartialEq, Eq)]
-pub enum _NV_ENC_PIC_STRUCT {
-    NV_ENC_PIC_STRUCT_FRAME = 1,
-    NV_ENC_PIC_STRUCT_FIELD_TOP_BOTTOM = 2,
-    NV_ENC_PIC_STRUCT_FIELD_BOTTOM_TOP = 3,
 }
 #[repr(u32)]
 #[derive(Debug, Copy, Clone, Hash, PartialOrd, Ord, PartialEq, Eq)]
@@ -7467,37 +7458,6 @@ pub enum _NV_ENC_LEVEL {
     NV_ENC_LEVEL_AV1_63 = 19,
     NV_ENC_LEVEL_AV1_73 = 23,
     NV_ENC_LEVEL_AV1_AUTOSELECT = 24,
-}
-#[repr(u32)]
-#[derive(Debug, Copy, Clone, Hash, PartialOrd, Ord, PartialEq, Eq)]
-pub enum _NVENCSTATUS {
-    NV_ENC_SUCCESS = 0,
-    NV_ENC_ERR_NO_ENCODE_DEVICE = 1,
-    NV_ENC_ERR_UNSUPPORTED_DEVICE = 2,
-    NV_ENC_ERR_INVALID_ENCODERDEVICE = 3,
-    NV_ENC_ERR_INVALID_DEVICE = 4,
-    NV_ENC_ERR_DEVICE_NOT_EXIST = 5,
-    NV_ENC_ERR_INVALID_PTR = 6,
-    NV_ENC_ERR_INVALID_EVENT = 7,
-    NV_ENC_ERR_INVALID_PARAM = 8,
-    NV_ENC_ERR_INVALID_CALL = 9,
-    NV_ENC_ERR_OUT_OF_MEMORY = 10,
-    NV_ENC_ERR_ENCODER_NOT_INITIALIZED = 11,
-    NV_ENC_ERR_UNSUPPORTED_PARAM = 12,
-    NV_ENC_ERR_LOCK_BUSY = 13,
-    NV_ENC_ERR_NOT_ENOUGH_BUFFER = 14,
-    NV_ENC_ERR_INVALID_VERSION = 15,
-    NV_ENC_ERR_MAP_FAILED = 16,
-    NV_ENC_ERR_NEED_MORE_INPUT = 17,
-    NV_ENC_ERR_ENCODER_BUSY = 18,
-    NV_ENC_ERR_EVENT_NOT_REGISTERD = 19,
-    NV_ENC_ERR_GENERIC = 20,
-    NV_ENC_ERR_INCOMPATIBLE_CLIENT_KEY = 21,
-    NV_ENC_ERR_UNIMPLEMENTED = 22,
-    NV_ENC_ERR_RESOURCE_REGISTER_FAILED = 23,
-    NV_ENC_ERR_RESOURCE_NOT_REGISTERED = 24,
-    NV_ENC_ERR_RESOURCE_NOT_MAPPED = 25,
-    NV_ENC_ERR_NEED_MORE_OUTPUT = 26,
 }
 #[repr(u32)]
 #[derive(Debug, Copy, Clone, Hash, PartialOrd, Ord, PartialEq, Eq)]
@@ -7866,6 +7826,38 @@ where
         }
     }
 }
+impl _NV_ENC_PARAMS_FRAME_FIELD_MODE {
+    pub const NV_ENC_PARAMS_FRAME_FIELD_MODE_FRAME: _NV_ENC_PARAMS_FRAME_FIELD_MODE =
+        _NV_ENC_PARAMS_FRAME_FIELD_MODE(1);
+}
+impl _NV_ENC_PARAMS_FRAME_FIELD_MODE {
+    pub const NV_ENC_PARAMS_FRAME_FIELD_MODE_FIELD: _NV_ENC_PARAMS_FRAME_FIELD_MODE =
+        _NV_ENC_PARAMS_FRAME_FIELD_MODE(2);
+}
+impl _NV_ENC_PARAMS_FRAME_FIELD_MODE {
+    pub const NV_ENC_PARAMS_FRAME_FIELD_MODE_MBAFF: _NV_ENC_PARAMS_FRAME_FIELD_MODE =
+        _NV_ENC_PARAMS_FRAME_FIELD_MODE(3);
+}
+impl _NV_ENC_STATE_RESTORE_TYPE {
+    pub const NV_ENC_STATE_RESTORE_FULL: _NV_ENC_STATE_RESTORE_TYPE = _NV_ENC_STATE_RESTORE_TYPE(1);
+}
+impl _NV_ENC_STATE_RESTORE_TYPE {
+    pub const NV_ENC_STATE_RESTORE_RATE_CONTROL: _NV_ENC_STATE_RESTORE_TYPE =
+        _NV_ENC_STATE_RESTORE_TYPE(2);
+}
+impl _NV_ENC_STATE_RESTORE_TYPE {
+    pub const NV_ENC_STATE_RESTORE_ENCODE: _NV_ENC_STATE_RESTORE_TYPE =
+        _NV_ENC_STATE_RESTORE_TYPE(3);
+}
+impl _NV_ENC_PIC_STRUCT {
+    pub const NV_ENC_PIC_STRUCT_FRAME: _NV_ENC_PIC_STRUCT = _NV_ENC_PIC_STRUCT(1);
+}
+impl _NV_ENC_PIC_STRUCT {
+    pub const NV_ENC_PIC_STRUCT_FIELD_TOP_BOTTOM: _NV_ENC_PIC_STRUCT = _NV_ENC_PIC_STRUCT(2);
+}
+impl _NV_ENC_PIC_STRUCT {
+    pub const NV_ENC_PIC_STRUCT_FIELD_BOTTOM_TOP: _NV_ENC_PIC_STRUCT = _NV_ENC_PIC_STRUCT(3);
+}
 impl _NV_ENC_LEVEL {
     pub const NV_ENC_LEVEL_HEVC_1: _NV_ENC_LEVEL = _NV_ENC_LEVEL::NV_ENC_LEVEL_H264_3;
 }
@@ -7910,6 +7902,87 @@ impl _NV_ENC_LEVEL {
 }
 impl _NV_ENC_LEVEL {
     pub const NV_ENC_TIER_AV1_1: _NV_ENC_LEVEL = _NV_ENC_LEVEL::NV_ENC_TIER_HEVC_HIGH;
+}
+impl _NVENCSTATUS {
+    pub const NV_ENC_SUCCESS: _NVENCSTATUS = _NVENCSTATUS(0);
+}
+impl _NVENCSTATUS {
+    pub const NV_ENC_ERR_NO_ENCODE_DEVICE: _NVENCSTATUS = _NVENCSTATUS(1);
+}
+impl _NVENCSTATUS {
+    pub const NV_ENC_ERR_UNSUPPORTED_DEVICE: _NVENCSTATUS = _NVENCSTATUS(2);
+}
+impl _NVENCSTATUS {
+    pub const NV_ENC_ERR_INVALID_ENCODERDEVICE: _NVENCSTATUS = _NVENCSTATUS(3);
+}
+impl _NVENCSTATUS {
+    pub const NV_ENC_ERR_INVALID_DEVICE: _NVENCSTATUS = _NVENCSTATUS(4);
+}
+impl _NVENCSTATUS {
+    pub const NV_ENC_ERR_DEVICE_NOT_EXIST: _NVENCSTATUS = _NVENCSTATUS(5);
+}
+impl _NVENCSTATUS {
+    pub const NV_ENC_ERR_INVALID_PTR: _NVENCSTATUS = _NVENCSTATUS(6);
+}
+impl _NVENCSTATUS {
+    pub const NV_ENC_ERR_INVALID_EVENT: _NVENCSTATUS = _NVENCSTATUS(7);
+}
+impl _NVENCSTATUS {
+    pub const NV_ENC_ERR_INVALID_PARAM: _NVENCSTATUS = _NVENCSTATUS(8);
+}
+impl _NVENCSTATUS {
+    pub const NV_ENC_ERR_INVALID_CALL: _NVENCSTATUS = _NVENCSTATUS(9);
+}
+impl _NVENCSTATUS {
+    pub const NV_ENC_ERR_OUT_OF_MEMORY: _NVENCSTATUS = _NVENCSTATUS(10);
+}
+impl _NVENCSTATUS {
+    pub const NV_ENC_ERR_ENCODER_NOT_INITIALIZED: _NVENCSTATUS = _NVENCSTATUS(11);
+}
+impl _NVENCSTATUS {
+    pub const NV_ENC_ERR_UNSUPPORTED_PARAM: _NVENCSTATUS = _NVENCSTATUS(12);
+}
+impl _NVENCSTATUS {
+    pub const NV_ENC_ERR_LOCK_BUSY: _NVENCSTATUS = _NVENCSTATUS(13);
+}
+impl _NVENCSTATUS {
+    pub const NV_ENC_ERR_NOT_ENOUGH_BUFFER: _NVENCSTATUS = _NVENCSTATUS(14);
+}
+impl _NVENCSTATUS {
+    pub const NV_ENC_ERR_INVALID_VERSION: _NVENCSTATUS = _NVENCSTATUS(15);
+}
+impl _NVENCSTATUS {
+    pub const NV_ENC_ERR_MAP_FAILED: _NVENCSTATUS = _NVENCSTATUS(16);
+}
+impl _NVENCSTATUS {
+    pub const NV_ENC_ERR_NEED_MORE_INPUT: _NVENCSTATUS = _NVENCSTATUS(17);
+}
+impl _NVENCSTATUS {
+    pub const NV_ENC_ERR_ENCODER_BUSY: _NVENCSTATUS = _NVENCSTATUS(18);
+}
+impl _NVENCSTATUS {
+    pub const NV_ENC_ERR_EVENT_NOT_REGISTERD: _NVENCSTATUS = _NVENCSTATUS(19);
+}
+impl _NVENCSTATUS {
+    pub const NV_ENC_ERR_GENERIC: _NVENCSTATUS = _NVENCSTATUS(20);
+}
+impl _NVENCSTATUS {
+    pub const NV_ENC_ERR_INCOMPATIBLE_CLIENT_KEY: _NVENCSTATUS = _NVENCSTATUS(21);
+}
+impl _NVENCSTATUS {
+    pub const NV_ENC_ERR_UNIMPLEMENTED: _NVENCSTATUS = _NVENCSTATUS(22);
+}
+impl _NVENCSTATUS {
+    pub const NV_ENC_ERR_RESOURCE_REGISTER_FAILED: _NVENCSTATUS = _NVENCSTATUS(23);
+}
+impl _NVENCSTATUS {
+    pub const NV_ENC_ERR_RESOURCE_NOT_REGISTERED: _NVENCSTATUS = _NVENCSTATUS(24);
+}
+impl _NVENCSTATUS {
+    pub const NV_ENC_ERR_RESOURCE_NOT_MAPPED: _NVENCSTATUS = _NVENCSTATUS(25);
+}
+impl _NVENCSTATUS {
+    pub const NV_ENC_ERR_NEED_MORE_OUTPUT: _NVENCSTATUS = _NVENCSTATUS(26);
 }
 impl Default for _NV_ENC_CAPS_PARAM {
     fn default() -> Self {

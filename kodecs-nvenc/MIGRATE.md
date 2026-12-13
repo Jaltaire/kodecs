@@ -2,6 +2,39 @@
 
 How to update your code for each breaking change, newest first.
 
+## kodecs-nvenc 0.4 -> 0.5
+
+`Session::encode_picture` returns `Result<Option<Submission<I>>, Rejected<I>>`.
+`Ok(None)` means the driver accepted the picture but needs more input before
+it produces output. That output is lost, the session refuses every later
+picture with `ErrorKind::InvalidCall`, and keeps both buffers until end of
+stream, so restart the stream in a new session. Sessions refuse lookahead and
+B-frames, so a low-latency session should never see it.
+
+A `MappedResource<T>` is an encoder input only when `T: 'static`, because a
+session holding it for more input keeps a type-erased share of its
+registration, releasing the owner itself if the `RegisteredResource` drops
+first. Markers that own their allocation already are; a borrowing marker must
+own (or `Rc`/`Arc`) what it borrowed instead.
+
+```rust
+let Some(submission) = session.encode_picture(input, output, params)? else {
+    return Err("the driver held a frame".into());
+};
+```
+
+`BufferLock::write_rows` is safe and returns `Result<(), EncodeError>`. Drop the
+`unsafe` block and handle `ErrorKind::InvalidParam`, which it returns, writing
+nothing, when the rows would end past the locked picture or `src` is shorter
+than `rows * row_bytes`.
+
+`sys::nvEncodeAPI::NVENCSTATUS`, `NV_ENC_PIC_STRUCT`,
+`NV_ENC_PARAMS_FRAME_FIELD_MODE`, and `NV_ENC_STATE_RESTORE_TYPE` are newtypes
+over `u32` with an associated constant per value, not Rust enums. Paths such as
+`NVENCSTATUS::NV_ENC_SUCCESS` still work, but `use` cannot import the
+constants; replace `value as u32` with `value.0`, and add a wildcard arm to
+exhaustive matches.
+
 ## kodecs-nvenc 0.3 -> 0.4
 
 `Session` is `Session<S>`, where `S` is `Active` (the default, so `Session` still

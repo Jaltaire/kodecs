@@ -4,6 +4,8 @@ mod api;
 mod buffer;
 
 mod encoder;
+#[cfg(test)]
+mod mock;
 mod result;
 mod session;
 

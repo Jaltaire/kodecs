@@ -213,13 +213,13 @@ impl Api {
 		#[cfg(not(target_os = "linux"))]
 		const CANDIDATES: &[&str] = &[];
 
+		// Owns the library for the process, so the resolved function pointers stay valid.
+		static LIBRARY: OnceLock<libloading::Library> = OnceLock::new();
 		// SAFETY: loading the NVIDIA driver library runs its initializers, which
-		// is sound for driver libs. The handle is leaked so the resolved function
-		// pointers stay valid for the process lifetime.
+		// is sound for driver libs.
 		unsafe {
-			let library = crate::loader::open(CANDIDATES)?;
+			let library = crate::loader::open(&LIBRARY, CANDIDATES)?;
 			// Each symbol matches the SDK declaration, with an integer-compatible Status return.
-
 			Ok(Api {
 				create_video_parser: crate::loader::symbol(library, "cuvidCreateVideoParser")?,
 				parse_video_data: crate::loader::symbol(library, "cuvidParseVideoData")?,

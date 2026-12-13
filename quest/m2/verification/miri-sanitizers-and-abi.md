@@ -50,4 +50,3 @@ Implementation:
 ## Required
 
 - [VA-API soundness and mock](/quest/m1/kodecs-vaapi-soundness-and-mock.md) - fixes `proc_pipeline` Stacked Borrows UB and adds the offline `VaApi` mock for Miri
-- [NVENC soundness](/quest/m1/kodecs-nvenc-soundness.md) - fixes NVENC soundness before Miri

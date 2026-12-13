@@ -1,3 +1,5 @@
+use std::sync::OnceLock;
+
 /// An error while loading an NVIDIA video driver API.
 #[derive(Debug, Clone, thiserror::Error)]
 #[non_exhaustive]
@@ -38,17 +40,24 @@ pub enum LoadError {
 	Api(#[from] crate::EncodeError),
 }
 
-/// Open a driver library and keep its symbols valid for the life of the process.
+/// Open the first loadable candidate into `slot`, which owns it beside the
+/// function table resolved from it, so its symbols stay valid for the process.
 ///
 /// # Safety
 ///
 /// The candidates must be trusted driver libraries with safe initializers.
-pub(crate) unsafe fn open(candidates: &[&str]) -> Result<&'static libloading::Library, LoadError> {
+pub(crate) unsafe fn open(
+	slot: &'static OnceLock<libloading::Library>,
+	candidates: &[&str],
+) -> Result<&'static libloading::Library, LoadError> {
+	if let Some(library) = slot.get() {
+		return Ok(library);
+	}
 	let mut failures = Vec::new();
 	for &name in candidates {
 		match unsafe { libloading::Library::new(name) } {
-			Ok(library) => return Ok(Box::leak(Box::new(library))),
-			Err(error) => failures.push(format!("{name}: {error}")),
+			Ok(library) => return Ok(slot.get_or_init(|| library)),
+			Err(error) => failures.push(format!("{name}: {}", describe(&error))),
 		}
 	}
 	Err(LoadError::Library {
@@ -69,6 +78,18 @@ pub(crate) unsafe fn symbol<T: Copy>(
 		.map(|symbol| *symbol)
 		.map_err(|error| LoadError::Symbol {
 			name,
-			reason: error.to_string(),
+			reason: describe(&error),
 		})
 }
+
+/// libloading's `Display` says only "dlopen failed"; `dlerror()`'s message is its source.
+fn describe(error: &libloading::Error) -> String {
+	match std::error::Error::source(error) {
+		Some(source) => format!("{error}: {source}"),
+		None => error.to_string(),
+	}
+}
+
+// The tests open Linux libraries by soname.
+#[cfg(all(test, target_os = "linux"))]
+mod test;

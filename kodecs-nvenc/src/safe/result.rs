@@ -180,21 +180,12 @@ impl Error for EncodeError {
 
 macro_rules! statuses {
 	($($code:ident => $kind:ident),+ $(,)?) => {
-		impl NVENCSTATUS {
+		impl StatusExt for NVENCSTATUS {
 			fn result_without_string(self) -> Result<(), EncodeError> {
 				match self {
 					Self::NV_ENC_SUCCESS => Ok(()),
 					$(Self::$code => Err(EncodeError::new(ErrorKind::$kind, None)),)+
-				}
-			}
-
-			fn from_raw(raw: u32) -> Result<Self, EncodeError> {
-				const NV_ENC_SUCCESS: u32 = NVENCSTATUS::NV_ENC_SUCCESS as u32;
-				$(const $code: u32 = NVENCSTATUS::$code as u32;)+
-				match raw {
-					NV_ENC_SUCCESS => Ok(Self::NV_ENC_SUCCESS),
-					$($code => Ok(Self::$code),)+
-					_ => Err(EncodeError::new(ErrorKind::Generic, Some(format!("unknown NVENC status {raw}")))),
+					Self(raw) => Err(EncodeError::new(ErrorKind::Generic, Some(format!("unknown NVENC status {raw}")))),
 				}
 			}
 		}
@@ -230,18 +221,23 @@ statuses!(
 	NV_ENC_ERR_NEED_MORE_OUTPUT => NeedMoreOutput,
 );
 
-pub(super) trait StatusExt {
-	fn result(self, encoder: &Encoder) -> Result<(), EncodeError>;
+pub(super) trait StatusExt: Sized {
 	fn result_without_string(self) -> Result<(), EncodeError>;
-}
 
-impl StatusExt for u32 {
 	fn result(self, encoder: &Encoder) -> Result<(), EncodeError> {
-		NVENCSTATUS::from_raw(self)?.result(encoder)
-	}
-
-	fn result_without_string(self) -> Result<(), EncodeError> {
-		NVENCSTATUS::from_raw(self)?.result_without_string()
+		self.result_without_string().map_err(|mut err| {
+			err.string = match err.kind {
+				// Avoid getting the string if it is not needed, or already set for an unknown status.
+				ErrorKind::LockBusy | ErrorKind::EncoderBusy | ErrorKind::NeedMoreInput | ErrorKind::OutOfMemory => {
+					None
+				}
+				_ if err.string.is_some() => err.string.take(),
+				// Otherwise allocate an owned `String` with the error.
+				_ => unsafe { last_error_string((encoder.api.get_last_error_string)(encoder.ptr)) },
+			}
+			.filter(|s| !s.is_empty());
+			err
+		})
 	}
 }
 
@@ -256,23 +252,6 @@ unsafe fn last_error_string(ptr: *const c_char) -> Option<String> {
 		return None;
 	}
 	Some(unsafe { CStr::from_ptr(ptr) }.to_string_lossy().into_owned())
-}
-
-impl NVENCSTATUS {
-	fn result(self, encoder: &Encoder) -> Result<(), EncodeError> {
-		self.result_without_string().map_err(|mut err| {
-			err.string = match err.kind {
-				// Avoid getting the string if it is not needed.
-				ErrorKind::LockBusy | ErrorKind::EncoderBusy | ErrorKind::NeedMoreInput | ErrorKind::OutOfMemory => {
-					None
-				}
-				// Otherwise allocate an owned `String` with the error.
-				_ => unsafe { last_error_string((encoder.api.get_last_error_string)(encoder.ptr)) },
-			}
-			.filter(|s| !s.is_empty());
-			err
-		})
-	}
 }
 
 #[cfg(test)]
