@@ -49,6 +49,11 @@ impl Output {
 		self.packets.push_back(Packet::Data(data));
 	}
 
+	/// When an idle link next sends a keepalive.
+	pub(crate) fn next_keepalive(&self) -> Instant {
+		self.keepalive.next_instant()
+	}
+
 	pub(crate) fn ensure_alive(&mut self, now: Instant) {
 		if self.keepalive.check_expired(now).is_some() {
 			self.send_control(now, ControlTypes::KeepAlive)

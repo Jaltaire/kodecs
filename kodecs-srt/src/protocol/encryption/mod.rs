@@ -5,9 +5,13 @@ pub(crate) mod stream;
 
 use std::fmt::Debug;
 
+use bytes::{Bytes, BytesMut};
+
 use crate::{packet::*, settings::*};
 
 use stream::KeyMaterialError;
+#[cfg(test)]
+use stream::StreamEncryptionKeys;
 
 #[derive(Debug, Eq, PartialEq)]
 pub(crate) enum DecryptionError {
@@ -37,16 +41,22 @@ impl Decryption {
 			(DataEncryption::None, Some(_)) => Err(UnexpectedUnencryptedPacket),
 			(DataEncryption::Even | DataEncryption::Odd, None) => Err(UnexpectedEncryptedPacket),
 			(selected_sek, Some(cipher)) => {
-				let mut data = packet.payload.to_vec();
-				let bytes = cipher
-					.stream_keys
-					.apply(selected_sek, packet.seq_number, &mut data)
-					.ok_or(DecryptionFailure)?;
+				if !cipher.stream_keys.has_key(selected_sek) {
+					return Err(DecryptionFailure);
+				}
+				let bytes = apply_in_place(&mut packet.payload, |data| {
+					cipher.stream_keys.apply(selected_sek, packet.seq_number, data)
+				})
+				.ok_or(DecryptionFailure)?;
 				packet.encryption = DataEncryption::None;
-				packet.payload = data.into();
 				Ok(bytes)
 			}
 		}
+	}
+
+	#[cfg(test)]
+	pub(crate) fn stream_keys(&self) -> Option<&StreamEncryptionKeys> {
+		self.cipher.as_ref().map(|cipher| &cipher.stream_keys)
 	}
 
 	/// Takes the keys a peer's key refresh request carries, returning the response that
@@ -59,6 +69,16 @@ impl Decryption {
 		cipher.stream_keys.refresh(&keying_material)?;
 		Ok(keying_material)
 	}
+}
+
+/// Runs `apply` over a payload's bytes in place when nothing else shares them, or over a copy.
+fn apply_in_place(payload: &mut Bytes, apply: impl FnOnce(&mut [u8]) -> Option<usize>) -> Option<usize> {
+	let mut data = std::mem::take(payload)
+		.try_into_mut()
+		.unwrap_or_else(|shared| BytesMut::from(&shared[..]));
+	let applied = apply(&mut data);
+	*payload = data.freeze();
+	applied
 }
 
 #[derive(Debug)]
@@ -129,21 +149,20 @@ impl Encryption {
 			let km = state
 				.cipher
 				.stream_keys
-				.commission_next_key(state.active_sek)
+				.commission_next_key(state.active_sek, &mut state.cipher.rng)
 				.expect("active key is installed");
 			state.rotation = Rotation::Announced(km);
 			state.until_retry = 0;
 		}
-		let mut data = packet.payload.to_vec();
-		state
-			.cipher
-			.stream_keys
-			.apply(state.active_sek, packet.seq_number, &mut data)
-			.expect("active key is installed");
-		packet.payload = data.into();
+		let keys = &state.cipher.stream_keys;
+		apply_in_place(&mut packet.payload, |data| {
+			keys.apply(state.active_sek, packet.seq_number, data)
+		})
+		.expect("active key is installed");
 		packet.encryption = state.active_sek;
 		state.sent += 1;
 
+		let refresh = &state.cipher.key_refresh;
 		if let Rotation::Announced(km) = &state.rotation {
 			if state.until_retry == 0 {
 				state.until_retry = refresh.pre_announcement_period().min(1_000);
@@ -152,6 +171,11 @@ impl Encryption {
 			state.until_retry -= 1;
 		}
 		Ok(None)
+	}
+
+	#[cfg(test)]
+	pub(crate) fn stream_keys(&self) -> Option<&StreamEncryptionKeys> {
+		self.0.as_ref().map(|state| &state.cipher.stream_keys)
 	}
 
 	/// Stops announcing key material once the peer echoes it back.
@@ -167,96 +191,4 @@ impl Encryption {
 }
 
 #[cfg(test)]
-mod tests {
-	use super::*;
-
-	fn key_settings() -> KeySettings {
-		KeySettings {
-			direction: MediaDirection::Send,
-			key_size: KeySize::AES192,
-			passphrase: Passphrase::try_from("1234567890".to_string()).unwrap(),
-		}
-	}
-
-	fn new_settings() -> CipherSettings {
-		CipherSettings::new_random(&key_settings(), &Default::default())
-	}
-
-	fn data_packet(encryption: DataEncryption, payload: &str) -> DataPacket {
-		DataPacket {
-			seq_number: SeqNumber::new_truncate(3),
-			message_loc: PacketLocation::ONLY,
-			in_order_delivery: false,
-			encryption,
-			retransmitted: false,
-			message_number: MsgNumber::new_truncate(1),
-			timestamp: TimeStamp::MIN,
-			dest_sockid: SocketId(0),
-			payload: bytes::Bytes::copy_from_slice(payload.as_bytes()),
-		}
-	}
-
-	fn decrypt(decryption: &Decryption, packet: &DataPacket) -> Result<DataPacket, DecryptionError> {
-		let mut packet = packet.clone();
-		decryption.decrypt(&mut packet)?;
-		Ok(packet)
-	}
-
-	#[test]
-	fn round_trip() {
-		let settings = new_settings();
-		let original_packet = data_packet(DataEncryption::None, "test round_trip");
-
-		let mut encryption = Encryption::new(Some(settings.clone()));
-		let mut encrypted_packet = original_packet.clone();
-		let key_material = encryption
-			.encrypt(&mut encrypted_packet, 0, DataEncryption::None)
-			.unwrap();
-		assert_ne!(encrypted_packet, original_packet);
-		assert_eq!(key_material, None);
-
-		let decryption = Decryption::new(Some(settings));
-		let mut decrypted_packet = encrypted_packet;
-		assert_eq!(
-			decryption.decrypt(&mut decrypted_packet),
-			Ok(original_packet.payload.len())
-		);
-		assert_eq!(decrypted_packet, original_packet);
-	}
-
-	#[test]
-	fn decryption_failure() {
-		use DecryptionError::*;
-		let with_keys = || Decryption::new(Some(new_settings()));
-		let without_keys = || Decryption::new(None);
-		let new_packet = |encryption| data_packet(encryption, "test decryption_failure");
-
-		let packet = new_packet(DataEncryption::None);
-		assert_eq!(decrypt(&with_keys(), &packet), Err(UnexpectedUnencryptedPacket));
-		assert_eq!(decrypt(&without_keys(), &packet), Ok(packet));
-
-		for sek in [DataEncryption::Even, DataEncryption::Odd] {
-			let packet = new_packet(sek);
-			assert_eq!(decrypt(&without_keys(), &packet), Err(UnexpectedEncryptedPacket));
-		}
-	}
-
-	#[test]
-	fn a_key_covers_less_than_one_sequence_space_including_unsent_packets() {
-		let mut sender = Encryption::new(Some(new_settings()));
-		let packet = data_packet(DataEncryption::None, "payload");
-		let mut first = packet.clone();
-		sender.encrypt(&mut first, 0, DataEncryption::None).unwrap();
-		let mut last = packet.clone();
-		last.seq_number = packet.seq_number - 1;
-		sender
-			.encrypt(&mut last, u64::from(SeqNumber::MAX) - 1, DataEncryption::Even)
-			.unwrap();
-		let mut repeated = packet.clone();
-		assert_eq!(
-			sender.encrypt(&mut repeated, u64::from(SeqNumber::MAX), DataEncryption::Even),
-			Err(KeyExpired)
-		);
-		assert_eq!(repeated, packet);
-	}
-}
+mod test;

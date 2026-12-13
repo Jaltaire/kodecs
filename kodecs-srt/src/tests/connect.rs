@@ -156,9 +156,6 @@ fn precise_ts0() {
 	let r_sa = ([127, 0, 0, 1], 2222).into();
 	let s_sa: SocketAddr = ([127, 0, 0, 1], 2224).into();
 
-	let s_sid = SocketId(1234);
-	let r_sid = SocketId(5678);
-
 	let rtt2 = Duration::from_millis(500);
 
 	let start = Instant::ZERO;
@@ -168,7 +165,6 @@ fn precise_ts0() {
 			r_sa,
 			s_sa.ip(),
 			ConnInitSettings {
-				local_sockid: s_sid,
 				send_latency: Duration::from_millis(2000),
 				..ConnInitSettings::default()
 			},
@@ -181,9 +177,9 @@ fn precise_ts0() {
 			start,
 			r_sa,
 			ConnInitSettings {
-				local_sockid: r_sid,
 				..ConnInitSettings::default()
 			},
+			&mut StdRng::seed_from_u64(1),
 		),
 		None,
 	);
@@ -231,9 +227,6 @@ fn do_lossy_connect(seed: u64) {
 	let c_sa: SocketAddr = ([127, 0, 0, 1], 2222).into();
 	let l_sa: SocketAddr = ([127, 0, 0, 1], 2224).into();
 
-	let r_sid = SocketId(1234);
-	let s_sid = SocketId(2234);
-
 	let start = Instant::ZERO;
 
 	let conn = NetworkSimulator::new(c_sa, l_sa);
@@ -249,7 +242,6 @@ fn do_lossy_connect(seed: u64) {
 			l_sa,
 			c_sa.ip(),
 			ConnInitSettings {
-				local_sockid: s_sid,
 				..ConnInitSettings::default()
 			},
 		),
@@ -261,9 +253,9 @@ fn do_lossy_connect(seed: u64) {
 			start,
 			l_sa,
 			ConnInitSettings {
-				local_sockid: r_sid,
 				..ConnInitSettings::default()
 			},
+			&mut StdRng::seed_from_u64(1),
 		),
 		None,
 	);
@@ -292,7 +284,6 @@ fn encrypted_connect() {
 			l_sa,
 			c_sa.ip(),
 			ConnInitSettings {
-				local_sockid: SocketId(2234),
 				key_settings: Some(key_settings(KeySize::AES192)),
 				..ConnInitSettings::default()
 			},
@@ -304,9 +295,9 @@ fn encrypted_connect() {
 			start,
 			l_sa,
 			ConnInitSettings {
-				local_sockid: SocketId(1234),
 				..ConnInitSettings::default()
 			},
+			&mut StdRng::seed_from_u64(1),
 		),
 		Some(KeySettings {
 			direction: MediaDirection::Receive,
@@ -328,10 +319,10 @@ fn encrypted_connect() {
 		start,
 	);
 
-	let caller_keys = caller.settings().cipher.clone().expect("the caller encrypts");
-	let listener_keys = listener.settings().cipher.clone().expect("the listener encrypts");
-	assert_eq!(caller_keys.stream_keys, listener_keys.stream_keys);
-	assert_eq!(listener_keys.stream_keys.key_size(), KeySize::AES192);
+	let caller_keys = caller.stream_keys().expect("the caller encrypts");
+	let listener_keys = listener.stream_keys().expect("the listener encrypts");
+	assert_eq!(caller_keys, listener_keys);
+	assert_eq!(listener_keys.key_size(), KeySize::AES192);
 
 	let mut now = start.saturating_add(Duration::from_secs(1));
 	let payload = bytes::Bytes::from_static(b"encrypted payload");
@@ -424,7 +415,7 @@ fn complete(mut conn: Conn, start: Instant) -> (DuplexConnection, DuplexConnecti
 
 /// A caller starting at sequence number 0, so the test can predict what it sends.
 fn connect(remote: SocketAddr, local: std::net::IpAddr, settings: ConnInitSettings) -> CallerPhase {
-	let mut connect = Connect::new(remote, local, settings, None);
+	let mut connect = Connect::new(remote, local, settings, None, &mut StdRng::seed_from_u64(2));
 	connect.starting_send_seqnum = SeqNumber::new_truncate(0);
 	CallerPhase::Configured(connect)
 }

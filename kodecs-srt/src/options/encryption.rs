@@ -137,6 +137,12 @@ impl Passphrase {
 	}
 }
 
+impl Drop for Passphrase {
+	fn drop(&mut self) {
+		zeroize::Zeroize::zeroize(&mut self.0);
+	}
+}
+
 impl Display for Passphrase {
 	fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
 		Debug::fmt(self, f)

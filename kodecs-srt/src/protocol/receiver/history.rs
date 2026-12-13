@@ -41,10 +41,6 @@ impl AckHistoryWindow {
 		lrsn - self.largest_ack2_dsn
 	}
 
-	pub(super) fn is_finished(&self, lrsn: SeqNumber) -> bool {
-		self.buffer.is_empty() || lrsn >= self.largest_ack2_dsn
-	}
-
 	pub(super) fn reset(&mut self, lrsn: SeqNumber) {
 		self.buffer.clear();
 		self.largest_ack2_dsn = lrsn;

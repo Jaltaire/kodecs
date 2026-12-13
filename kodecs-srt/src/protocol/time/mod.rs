@@ -6,10 +6,7 @@ pub(crate) use base::*;
 pub(crate) use rtt::*;
 pub(crate) use timer::*;
 
-use std::{
-	cmp::{max, min},
-	time::Duration,
-};
+use std::{cmp::max, time::Duration};
 
 use crate::Instant;
 
@@ -21,6 +18,8 @@ use crate::Instant;
 #[derive(Debug)]
 pub(crate) struct Timers {
 	snd: Timer,
+	/// Whether the sender last had nothing to pace.
+	snd_idle: bool,
 
 	//   ACK is used to trigger an acknowledgement (ACK). Its period is set by
 	//   the congestion control module. However, UDT will send an ACK no
@@ -43,12 +42,12 @@ pub(crate) struct Timers {
 impl Timers {
 	pub(crate) const SYN: Duration = Duration::from_millis(10);
 
-	pub(crate) fn new(now: Instant, statistics_interval: Duration, peer_idle_timeout: Duration) -> Self {
-		let nak = Self::nak_period(&Rtt::default());
+	pub(crate) fn new(now: Instant, statistics_interval: Duration, peer_idle_timeout: Duration, rtt: &Rtt) -> Self {
 		Self {
 			snd: Timer::new(now, Duration::from_millis(1)),
+			snd_idle: true,
 			full_ack: Timer::new(now, Self::SYN),
-			nak: Timer::new(now, nak),
+			nak: Timer::new(now, Self::nak_period(rtt)),
 			peer_idle: Timer::new(now, peer_idle_timeout),
 			// this isn't in the spec, but it's in the reference implementation
 			// https://github.com/Haivision/srt/blob/1d7b391905d7e344d80b86b39ac5c90fda8764a9/srtcore/core.cpp#L10610-L10614
@@ -56,30 +55,39 @@ impl Timers {
 		}
 	}
 
-	pub(crate) fn next_timer(
-		&self,
-		now: Instant,
-		has_packets_to_send: bool,
-		next_message: Option<Instant>,
-		unacked_packets: u32,
-	) -> Instant {
-		let timer = min(self.peer_idle.next_instant(), self.nak.next_instant());
-		let timer = next_message.map_or(timer, |message| min(timer, message));
-		let timer = if unacked_packets > 0 {
-			min(self.full_ack.next_instant(), timer)
-		} else {
-			timer
-		};
-		let timer = if has_packets_to_send {
-			min(self.snd.next_instant(), timer)
-		} else {
-			timer
-		};
-
-		max(now, timer)
+	/// When the pacing timer next fires, if the sender is `busy`.
+	pub(crate) fn next_snd(&self, busy: bool) -> Option<Instant> {
+		busy.then(|| self.snd.next_instant())
 	}
 
-	pub(crate) fn check_snd(&mut self, now: Instant) -> Option<u32> {
+	pub(crate) fn next_full_ack(&self) -> Instant {
+		self.full_ack.next_instant()
+	}
+
+	pub(crate) fn next_nak(&self) -> Instant {
+		self.nak.next_instant()
+	}
+
+	pub(crate) fn next_peer_idle(&self) -> Instant {
+		self.peer_idle.next_instant()
+	}
+
+	pub(crate) fn next_statistics(&self) -> Instant {
+		self.statistics.next_instant()
+	}
+
+	/// The send periods elapsed for a `busy` sender. An idle sender earns no credit: one that
+	/// becomes busy a period after its last send sends one period's worth, then paces from
+	/// there rather than bursting what it missed.
+	pub(crate) fn check_snd(&mut self, now: Instant, busy: bool) -> Option<u32> {
+		if !busy {
+			self.snd_idle = true;
+			return None;
+		}
+		if std::mem::take(&mut self.snd_idle) && self.snd.next_instant() <= now {
+			self.snd.reset(now);
+			return Some(1);
+		}
 		self.snd.check_expired(now)
 	}
 
@@ -120,101 +128,4 @@ impl Timers {
 }
 
 #[cfg(test)]
-mod tests {
-	use proptest::prelude::*;
-
-	use super::*;
-
-	use crate::packet::TimeSpan;
-
-	proptest! {
-		#[test]
-		fn nak(simulated_rtt in 0i32..500_000) {
-			let mut rtt = Rtt::default();
-			for _ in 0..1000 {
-				rtt.update(TimeSpan::from_micros(simulated_rtt));
-			}
-
-			let ms = Duration::from_millis;
-			let rtt_mean = rtt.mean_as_duration();
-			let rtt_variance = rtt.variance_as_duration();
-
-			// above lower bound of NAK
-			prop_assume!((rtt_mean + 4 * rtt_variance) / 2 > ms(20));
-
-			let start = Instant::ZERO;
-			let mut timers = Timers::new(start, ms(10_000), ms(5_000));
-
-			timers.update_rtt(&rtt);
-
-			// NAKInterval = min(RTT + 4 * RTTVar / 2, 20ms) - i.e. floor 20ms
-			assert_eq!(timers.nak.next_instant() - start, (rtt_mean + 4 * rtt_variance) / 2);
-
-			// ACK is always 10ms
-			assert_eq!(timers.full_ack.next_instant() - start, ms(10));
-		}
-
-		#[test]
-		fn nak_lower_bound(simulated_rtt in 10_000i32..100_000) {
-			let mut rtt = Rtt::default();
-			for _ in 0..1000 {
-				rtt.update(TimeSpan::from_micros(simulated_rtt));
-			}
-
-			let ms = Duration::from_millis;
-			let rtt_mean = rtt.mean_as_duration();
-			let rtt_variance = rtt.variance_as_duration();
-
-			// below lower bound of NAK
-			prop_assume!((rtt_mean + 4 * rtt_variance) / 2 <= ms(20));
-
-			let start = Instant::ZERO;
-			let mut timers = Timers::new(start, ms(10_000), ms(5_000));
-
-			timers.update_rtt(&rtt);
-
-			// NAKInterval = min(RTT + 4 * RTTVar / 2, 20ms) - i.e. floor 20ms
-			assert_eq!(timers.nak.next_instant() - start, ms(20));
-
-			// ACK is always 10ms
-			assert_eq!(timers.full_ack.next_instant() - start, ms(10));
-		}
-	}
-
-	#[test]
-	fn next_timer() {
-		let ms = TimeSpan::from_millis;
-		let start = Instant::ZERO;
-		let mut timers = Timers::new(start, Duration::MAX, Duration::from_millis(5_000));
-
-		// next timer should be ack, 10ms
-		let now = start;
-		let actual_timer = timers.next_timer(now, false, None, 1);
-		assert_eq!(TimeSpan::from_interval(now, actual_timer), ms(10));
-
-		// ack should be disabled if there are no packets waiting acknowledgement
-		let actual_timer = timers.next_timer(now, false, None, 0);
-		assert!(TimeSpan::from_interval(now, actual_timer) > ms(10));
-
-		// fast forward the clock, ACK will fire before other timers
-		let now = start + ms(15);
-		// only ACK timer should fire
-		assert!(timers.check_full_ack(now).is_some());
-		assert!(timers.check_nak(now).is_none());
-		assert!(!timers.peer_idle_expired(now));
-
-		// NAK will have a lower bound period of 20ms
-		let nak = ms(20);
-		let actual_timer = timers.next_timer(now, false, Some(start + ms(10_000)), 1);
-		assert_eq!(TimeSpan::from_interval(start, actual_timer), nak);
-
-		// the NAK timer should trigger
-		assert!(timers.check_full_ack(actual_timer).is_some());
-		assert!(timers.check_nak(actual_timer).is_some());
-		assert!(!timers.peer_idle_expired(actual_timer));
-
-		timers.peer_received(actual_timer);
-		assert!(!timers.peer_idle_expired(start + ms(5000)));
-		assert!(timers.peer_idle_expired(actual_timer + ms(5000)));
-	}
-}
+mod test;

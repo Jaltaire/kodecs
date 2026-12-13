@@ -15,8 +15,9 @@ use crate::{
 	protocol::{
 		encryption::{Decryption, DecryptionError},
 		output::Output,
-		time::Timers,
+		time::{Rtt, Timers},
 	},
+	settings::CipherSettings,
 	statistics::SocketStatistics,
 };
 
@@ -61,22 +62,32 @@ pub(crate) struct Receiver {
 }
 
 impl Receiver {
-	pub(crate) fn new(settings: ConnectionSettings) -> Self {
+	pub(crate) fn new(settings: &ConnectionSettings, cipher: Option<CipherSettings>) -> Self {
+		let max_payload_size = usize::try_from(settings.max_recv_payload_size.0).unwrap_or(usize::MAX);
 		Self {
-			arq: AutomaticRepeatRequestAlgorithm::new(
+			arq: AutomaticRepeatRequestAlgorithm::with_link(
 				settings.socket_start_time,
 				settings.recv_tsbpd_latency,
 				settings.too_late_packet_drop,
 				settings.init_seq_num,
 				settings.recv_buffer_size,
+				Rtt::initial(settings.rtt),
+				// A NAK's header matches a data packet's, so its loss list gets a payload's bytes in
+				// 32-bit words.
+				max_payload_size / 4,
 			),
-			decryption: Decryption::new(settings.cipher),
-			max_payload_size: usize::try_from(settings.max_recv_payload_size.0).unwrap_or(usize::MAX),
+			decryption: Decryption::new(cipher),
+			max_payload_size,
 		}
 	}
 
-	pub(crate) fn is_flushed(&self) -> bool {
-		self.arq.is_flushed()
+	/// Whether every received packet has been released to the application.
+	pub(crate) fn is_drained(&self) -> bool {
+		self.arq.is_drained()
+	}
+
+	pub(crate) fn has_loss(&self) -> bool {
+		self.arq.has_loss()
 	}
 
 	pub(crate) fn rx_acknowledged_time(&self) -> Duration {

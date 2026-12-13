@@ -69,20 +69,24 @@ impl Timer {
 	}
 
 	pub(crate) fn set_period(&mut self, period: Duration) {
-		self.period = period;
+		self.period = max(period, Self::MIN_PERIOD);
 	}
 
+	/// The whole periods elapsed by `now`, if any, moving on by them. The count saturates, but the
+	/// timer still moves to the period boundary just before `now`, so no credit carries over.
 	pub(crate) fn check_expired(&mut self, now: Instant) -> Option<u32> {
-		if self.period.as_nanos() == 0 {
-			return Some(1);
+		if now < self.next_instant() {
+			return None;
 		}
-		if now >= self.next_instant() {
-			let elapsed = now - self.last;
-			let elapsed_periods = (elapsed.as_nanos() / self.period.as_nanos()) as u32;
-			self.last = self.last.saturating_add(self.period.saturating_mul(elapsed_periods));
-			Some(elapsed_periods)
-		} else {
-			None
-		}
+		let elapsed = (now - self.last).as_nanos();
+		let period = self.period.as_nanos();
+		// Below one period, so it fits in a duration.
+		let phase = elapsed % period;
+		let phase = Duration::new((phase / 1_000_000_000) as u64, (phase % 1_000_000_000) as u32);
+		self.last = now.saturating_sub(phase);
+		Some(u32::try_from(elapsed / period).unwrap_or(u32::MAX))
 	}
 }
+
+#[cfg(test)]
+mod test;

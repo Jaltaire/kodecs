@@ -4,11 +4,12 @@ use std::net::{IpAddr, SocketAddr};
 use crate::Instant;
 
 use ConnectError::*;
-use rand::random;
+use rand::CryptoRng;
 use tracing::info;
 
 use crate::{
-	connection::Connection, options::StreamId, packet::*, protocol::handshake::Handshake, settings::ConnInitSettings,
+	connection::Connection, options::StreamId, packet::*, protocol::handshake::Handshake, rng::Rng,
+	settings::ConnInitSettings,
 };
 
 use super::{
@@ -100,7 +101,10 @@ pub struct Connect<S: ConnectState = Configured> {
 	local_addr: IpAddr,
 	init_settings: ConnInitSettings,
 	streamid: Option<StreamId>,
+	pub(crate) local_sockid: SocketId,
 	pub(crate) starting_send_seqnum: SeqNumber,
+	/// Draws the connection's keys.
+	rng: Rng,
 	state: S,
 }
 
@@ -111,26 +115,33 @@ impl<S: ConnectState> Connect<S> {
 			local_addr: self.local_addr,
 			init_settings: self.init_settings,
 			streamid: self.streamid,
+			local_sockid: self.local_sockid,
 			starting_send_seqnum: self.starting_send_seqnum,
+			rng: self.rng,
 			state,
 		}
 	}
 }
 
 impl Connect<Configured> {
-	/// Configure a new caller handshake targeting `remote`.
+	/// Configure a new caller handshake targeting `remote`, drawing its socket id, sequence
+	/// numbers, and keys from `rng`.
 	pub fn new(
 		remote: SocketAddr,
 		local_addr: IpAddr,
 		init_settings: ConnInitSettings,
 		streamid: Option<StreamId>,
+		rng: &mut (impl CryptoRng + ?Sized),
 	) -> Self {
+		let mut rng = Rng::from_source(rng);
 		Connect {
 			remote,
 			local_addr,
 			init_settings,
 			streamid,
-			starting_send_seqnum: random(),
+			local_sockid: rng.random(),
+			starting_send_seqnum: rng.random(),
+			rng,
 			state: Configured,
 		}
 	}
@@ -144,7 +155,7 @@ impl Connect<Configured> {
 				init_seq_num: self.starting_send_seqnum,
 				max_segment_size: self.init_settings.max_segment_size,
 				max_flow_size: self.init_settings.max_flow_size,
-				socket_id: self.init_settings.local_sockid,
+				socket_id: self.local_sockid,
 				shake_type: ShakeType::Induction,
 				peer_addr: self.local_addr,
 				syn_cookie: 0,
@@ -164,15 +175,19 @@ impl Connect<InductionWait> {
 	}
 
 	/// Process an incoming packet while waiting for the listener's induction response.
-	pub fn handle_packet(self, packet: ReceivePacketResult, now: Instant) -> InductionStep {
+	pub fn handle_packet(mut self, packet: ReceivePacketResult, now: Instant) -> InductionStep {
 		use ReceivePacketError::*;
 		match packet {
-			Ok((packet, _)) if packet.dest_sockid() != self.init_settings.local_sockid => InductionStep::Pending(self),
+			Ok((packet, _)) if packet.dest_sockid() != self.local_sockid => InductionStep::Pending(self),
 			Ok((Packet::Control(control), from)) => match control.control_type {
 				ControlTypes::Handshake(info) => match (info.shake_type, &info.info, from) {
 					(ShakeType::Induction, HandshakeVsInfo::V5 { .. }, from) if from == self.remote => {
-						let (hsv5, initiator) =
-							start_hsv5_initiation(self.init_settings.clone(), self.streamid.as_deref().cloned(), now);
+						let (hsv5, initiator) = start_hsv5_initiation(
+							self.init_settings.clone(),
+							self.streamid.as_deref().cloned(),
+							now,
+							&mut self.rng,
+						);
 						let syn_cookie = info.syn_cookie;
 						let init_seq_num = self.starting_send_seqnum;
 
@@ -182,7 +197,7 @@ impl Connect<InductionWait> {
 							dest_sockid: SocketId(0),
 							control_type: ControlTypes::Handshake(HandshakeControlInfo {
 								shake_type: ShakeType::Conclusion,
-								socket_id: self.init_settings.local_sockid,
+								socket_id: self.local_sockid,
 								info: hsv5,
 								init_seq_num,
 								..info
@@ -228,7 +243,7 @@ impl Connect<ConclusionWait> {
 	pub fn handle_packet(self, packet: ReceivePacketResult, now: Instant) -> ConclusionStep {
 		use ReceivePacketError::*;
 		match packet {
-			Ok((packet, _)) if packet.dest_sockid() != self.init_settings.local_sockid => ConclusionStep::Pending(self),
+			Ok((packet, _)) if packet.dest_sockid() != self.local_sockid => ConclusionStep::Pending(self),
 			Ok((Packet::Control(control), from)) => match control.control_type {
 				ControlTypes::Handshake(shake) => {
 					// libsrt can rebuild a reply to a retry with a zero cookie.
@@ -268,7 +283,9 @@ impl Connect<ConclusionWait> {
 								local_addr,
 								init_settings,
 								streamid,
+								local_sockid,
 								starting_send_seqnum,
+								rng,
 								state:
 									ConclusionWait {
 										packet,
@@ -277,33 +294,40 @@ impl Connect<ConclusionWait> {
 										initiator,
 									},
 							} = self;
-							let settings = match initiator.finish_hsv5_initiation(&shake, from, now) {
-								Ok(s) => s,
-								Err((_, e @ ConnectError::IncompatibleMediaDirection)) => {
-									return ConclusionStep::Failure(io::Error::new(ErrorKind::ConnectionRefused, e));
-								}
-								Err((initiator, rr)) => {
-									return ConclusionStep::NotHandled(
-										Connect {
-											remote,
-											local_addr,
-											init_settings,
-											streamid,
-											starting_send_seqnum,
-											state: ConclusionWait {
-												packet,
-												syn_cookie,
-												init_seq_num,
-												initiator,
+							let (settings, cipher) =
+								match initiator.finish_hsv5_initiation(&shake, from, local_sockid, now) {
+									Ok(s) => s,
+									Err((_, e @ ConnectError::IncompatibleMediaDirection)) => {
+										return ConclusionStep::Failure(io::Error::new(
+											ErrorKind::ConnectionRefused,
+											e,
+										));
+									}
+									Err((initiator, rr)) => {
+										return ConclusionStep::NotHandled(
+											Connect {
+												remote,
+												local_addr,
+												init_settings,
+												streamid,
+												local_sockid,
+												starting_send_seqnum,
+												rng,
+												state: ConclusionWait {
+													packet,
+													syn_cookie,
+													init_seq_num,
+													initiator,
+												},
 											},
-										},
-										rr,
-									);
-								}
-							};
+											rr,
+										);
+									}
+								};
 
 							ConclusionStep::Connected(Connection {
 								settings,
+								cipher,
 								handshake: Handshake::Connector,
 							})
 						}
@@ -342,8 +366,9 @@ impl Connect<ConclusionWait> {
 mod test {
 	use std::time::Duration;
 
+	use crate::rng::test_rng;
 	use assert_matches::assert_matches;
-	use rand::random;
+	use rand::SeedableRng;
 
 	use crate::{
 		options::{self, PacketCount, PacketSize},
@@ -353,6 +378,13 @@ mod test {
 	use super::*;
 
 	const TEST_SOCKID: SocketId = SocketId(7655);
+
+	fn random<T>() -> T
+	where
+		rand::distr::StandardUniform: rand::distr::Distribution<T>,
+	{
+		test_rng().random()
+	}
 
 	#[test]
 	fn reject() {
@@ -419,11 +451,10 @@ mod test {
 	}
 
 	fn test_connect(sid: Option<StreamId>) -> Connect<Configured> {
-		Connect::new(
+		let mut connect = Connect::new(
 			test_remote(),
 			[127, 0, 0, 1].into(),
 			ConnInitSettings {
-				local_sockid: TEST_SOCKID,
 				send_latency: Duration::from_millis(20),
 				recv_latency: Duration::from_millis(20),
 				bandwidth: Default::default(),
@@ -439,6 +470,9 @@ mod test {
 				key_refresh: Default::default(),
 			},
 			sid,
-		)
+			&mut rand::rngs::StdRng::seed_from_u64(1),
+		);
+		connect.local_sockid = TEST_SOCKID;
+		connect
 	}
 }

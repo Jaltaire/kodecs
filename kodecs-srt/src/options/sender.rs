@@ -93,6 +93,10 @@ impl Validation for Sender {
 		use OptionsError::*;
 		if self.flow_control_window_size < PacketCount(32) {
 			Err(FlowControlWindowMin(self.flow_control_window_size))
+		} else if self.buffer_size < ByteCount(46592) {
+			// 32 full packets, as the receive buffer's floor: an empty buffer would hold
+			// nothing yet never evict.
+			Err(SendBufferMin(self.buffer_size))
 		} else if self.peer_latency > MAX_LATENCY {
 			Err(LatencyOutOfRange(self.peer_latency))
 		} else {
@@ -115,5 +119,11 @@ mod tests {
 		};
 
 		assert_eq!(result.is_valid(), Err(FlowControlWindowMin(PacketCount(31))));
+
+		let result = Sender {
+			buffer_size: ByteCount(0),
+			..Default::default()
+		};
+		assert_eq!(result.is_valid(), Err(SendBufferMin(ByteCount(0))));
 	}
 }

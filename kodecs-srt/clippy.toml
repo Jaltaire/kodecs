@@ -1,0 +1,22 @@
+# Sans-io: time comes from the driver's Instant and randomness from its injected RNG, so
+# every protocol-visible value is reproducible from the driver's inputs.
+disallowed-methods = [
+    { path = "std::time::Instant::now", reason = "use the driver's crate::Instant" },
+    { path = "std::time::Instant::elapsed", reason = "use the driver's crate::Instant" },
+    { path = "std::time::SystemTime::now", reason = "use the driver's crate::Instant" },
+    { path = "std::time::SystemTime::elapsed", reason = "wall time never measures elapsed time" },
+    { path = "std::thread::sleep", reason = "drive time with the driver's crate::Instant" },
+    { path = "rand::random", reason = "draw from the injected crate::rng::Rng" },
+    { path = "rand::random_iter", reason = "draw from the injected crate::rng::Rng" },
+    { path = "rand::random_range", reason = "draw from the injected crate::rng::Rng" },
+    { path = "rand::random_bool", reason = "draw from the injected crate::rng::Rng" },
+    { path = "rand::random_ratio", reason = "draw from the injected crate::rng::Rng" },
+    { path = "rand::fill", reason = "draw from the injected crate::rng::Rng" },
+    { path = "rand::rng", reason = "draw from the injected crate::rng::Rng" },
+]
+
+disallowed-types = [
+    { path = "std::time::SystemTime", reason = "use the driver's crate::Instant" },
+    { path = "std::time::Instant", reason = "use the driver's crate::Instant" },
+    { path = "rand::rngs::ThreadRng", reason = "draw from the injected crate::rng::Rng" },
+]

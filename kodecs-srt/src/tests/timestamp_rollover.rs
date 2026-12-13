@@ -39,7 +39,6 @@ fn timestamp_rollover() {
 		max_flow_size: PacketCount(8192),
 		send_tsbpd_latency: Duration::from_millis(20),
 		recv_tsbpd_latency: Duration::from_millis(20),
-		cipher: None,
 		stream_id: None,
 		bandwidth: Default::default(),
 		recv_buffer_size: PacketCount(8192),
@@ -64,7 +63,6 @@ fn timestamp_rollover() {
 
 		send_tsbpd_latency: Duration::from_millis(20),
 		recv_tsbpd_latency: Duration::from_millis(20),
-		cipher: None,
 		stream_id: None,
 		bandwidth: Default::default(),
 		recv_buffer_size: PacketCount(8192),
@@ -84,10 +82,12 @@ fn timestamp_rollover() {
 	let mut network = NetworkSimulator::new(s1_addr, s2_addr);
 	let mut sender = DuplexConnection::new(Connection {
 		settings: s1,
+		cipher: None,
 		handshake: Handshake::Connector,
 	});
 	let mut receiver = DuplexConnection::new(Connection {
 		settings: s2,
+		cipher: None,
 		handshake: Handshake::Connector,
 	});
 	input_data_simulation(
@@ -101,7 +101,12 @@ fn timestamp_rollover() {
 	let mut received = vec![];
 	let mut dropped = vec![];
 	let mut next_data = 1;
+	// About seven wakes a packet; a timer that fires every pacing period instead would take
+	// millions, and minutes.
+	let mut wakes = 0u64;
 	loop {
+		wakes += 1;
+		assert!(wakes < 400_000, "woke {wakes} times by {now:?}");
 		let sender_next_time = if sender.is_open() {
 			assert_eq!(sender.next_data(now), None);
 

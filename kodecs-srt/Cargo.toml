@@ -20,15 +20,17 @@ fuzz = []
 
 [dependencies]
 # HaiCrypt: AES-CTR payloads, with stream keys wrapped (RFC 3394) under a PBKDF2-HMAC-SHA1 key.
-aes = "0.9.4"
-aes-kw = { version = "0.3.1", default-features = false }
+aes = { version = "0.9.4", features = ["zeroize"] }
+aes-kw = { version = "0.3.1", default-features = false, features = ["zeroize"] }
 array-init = "2.0.0"
 arraydeque = "0.5.1"
 bitflags = "2.0.2"
-bytes = "1"
+bytes = "1.10.0"
 cipher = "0.5.2"
-ctr = "0.10.1"
+ctr = { version = "0.10.1", features = ["zeroize"] }
 derive_more = { version = "2", features = ["add", "deref", "display", "into", "mul"] }
+# Keys the listener's SYN cookies.
+hmac = "0.13.0"
 keyed_priority_queue = "0.4.1"
 pbkdf2 = "0.13.0"
 rand = "0.10.1"
@@ -36,6 +38,8 @@ sha1 = "0.11.0"
 streaming-stats = "0.2.3"
 thiserror = "2"
 tracing = "0.1"
+# Zeroes keys, passphrases, and their scratch buffers once dropped.
+zeroize = "1.9.2"
 
 [dev-dependencies]
 assert_matches = "1.0.0"

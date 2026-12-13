@@ -27,9 +27,8 @@ Implementation:
 - Bump `kla` in `kodecs-srt/Cargo.toml` `[dev-dependencies]` to the first
   release shipping `kla::history`.
 - **Listener and caller handshake history model (`listener/mod.rs`, `listener/session.rs`, `pending_connection/connect.rs`)**:
-  - Replay fresh `MultiplexListener` (with deterministic RNG/cookie key from
-    [kodecs-srt-dos-and-correctness](/quest/m1/kodecs-srt-dos-and-correctness.md))
-    and 1 to 2 `Connect` callers across bounded sequences (depth 4 to 6) of
+  - Replay fresh `MultiplexListener` (seeded through its injected RNG, which also
+    keys its cookies) and 1 to 2 `Connect` callers across bounded sequences (depth 4 to 6) of
     induction/conclusion delivery, loss, duplication, reordering, SYN-cookie
     bucket ticks, caller restart/replacement from the same address, and async
     `AccessControlResponse` (`Accepted`, `Rejected`, `Dropped`).
@@ -52,5 +51,4 @@ Implementation:
 
 ## Required
 
-- [Fix kodecs-srt DoS and correctness](/quest/m1/kodecs-srt-dos-and-correctness.md) - supplies deterministic RNG injection and listener `retired` bounds
 - [Model-check kodecs-srt key rotation, shutdown, and ARQ with kla](/quest/m2/verification/kla-srt-graph.md) - wires `kla` dev-dependency and `kla.opt-level = 3` for `kodecs-srt`

@@ -8,7 +8,7 @@ use std::{
 
 use crate::Instant;
 
-use crate::{connection::ConnectionSettings, options::*, packet::*, settings::*};
+use crate::{connection::ConnectionSettings, options::*, packet::*, rng::Rng, settings::*};
 
 use super::{ConnectError, ConnectionReject};
 
@@ -73,13 +73,16 @@ fn supports_direction(settings: &KeySettings, peer: SrtShakeFlags) -> bool {
 	reason = "short-lived and one per connection, so boxing buys nothing"
 )]
 pub(super) enum GenHsv5Result {
-	Accept(HandshakeVsInfo, ConnectionSettings),
+	Accept(HandshakeVsInfo, ConnectionSettings, Option<CipherSettings>),
 	Reject(ConnectionReject),
 }
 
+#[expect(clippy::too_many_arguments, reason = "the handshake's parts, once per connection")]
 pub(super) fn gen_access_control_response(
 	now: Instant,
 	settings: &mut ConnInitSettings,
+	local_sockid: SocketId,
+	rng: &mut Rng,
 	from: SocketAddr,
 	with_hsv5: HandshakeControlInfo,
 	incoming: HsV5Info,
@@ -114,7 +117,7 @@ pub(super) fn gen_access_control_response(
 			if !supports_direction(ks, hs.flags) {
 				return GenHsv5Result::Reject(ConnectionReject::Rejecting(ServerRejectReason::BadMode.into()));
 			}
-			match CipherSettings::new(ks, &settings.key_refresh, km) {
+			match CipherSettings::new(ks, &settings.key_refresh, km, rng) {
 				// libsrt's response echoes the request.
 				Ok(cipher) => (Some(cipher), Some(SrtControlPacket::KeyRefreshResponse(km.clone()))),
 				Err(_) => {
@@ -158,7 +161,6 @@ pub(super) fn gen_access_control_response(
 			socket_start_time: now.saturating_sub(INITIAL_RTT / 2), // initiate happened 0.5RTT ago
 			remote_sockid: with_hsv5.socket_id,
 			init_seq_num: with_hsv5.init_seq_num,
-			cipher,
 			stream_id: incoming.sid,
 			max_flow_size: min(settings.max_flow_size, with_hsv5.max_flow_size),
 			max_payload_size: payload_size(settings, with_hsv5.max_segment_size),
@@ -166,7 +168,7 @@ pub(super) fn gen_access_control_response(
 			send_tsbpd_latency: send_latency,
 			recv_tsbpd_latency: recv_latency,
 			bandwidth: settings.bandwidth.clone(),
-			local_sockid: settings.local_sockid,
+			local_sockid,
 			recv_buffer_size: settings.recv_buffer_size,
 			send_buffer_size: settings.send_buffer_size,
 			statistics_interval: settings.statistics_interval,
@@ -175,10 +177,11 @@ pub(super) fn gen_access_control_response(
 			peer_too_late_packet_drop: hs.flags.contains(SrtShakeFlags::TSBPDRCV | SrtShakeFlags::TLPKTDROP),
 			peer_last_seen: now,
 		},
+		cipher,
 	)
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug)]
 pub(super) struct StartedInitiator {
 	sent_keys: Option<KeyingMaterialMessage>,
 	cipher: Option<CipherSettings>,
@@ -191,13 +194,14 @@ pub(super) fn start_hsv5_initiation(
 	settings: ConnInitSettings,
 	streamid: Option<String>,
 	now: Instant,
+	rng: &mut Rng,
 ) -> (HandshakeVsInfo, StartedInitiator) {
 	// An empty stream id has no SID extension: a zero-length block is malformed on the wire.
 	let streamid = streamid.filter(|id| !id.is_empty());
 	let cipher = settings
 		.key_settings
 		.as_ref()
-		.map(|ks| CipherSettings::new_random(ks, &settings.key_refresh));
+		.map(|ks| CipherSettings::new_random(ks, &settings.key_refresh, rng));
 	let sent_keys = cipher.as_ref().and_then(CipherSettings::wrap_keying_material);
 
 	(
@@ -248,8 +252,9 @@ impl StartedInitiator {
 		self,
 		response: &HandshakeControlInfo,
 		from: SocketAddr,
+		local_sockid: SocketId,
 		now: Instant,
-	) -> Result<ConnectionSettings, (Self, ConnectError)> {
+	) -> Result<(ConnectionSettings, Option<CipherSettings>), (Self, ConnectError)> {
 		let incoming = match &response.info {
 			HandshakeVsInfo::V5(hs) => hs,
 			i => return Err((self, ConnectError::UnsupportedProtocolVersion(i.version()))),
@@ -270,13 +275,12 @@ impl StartedInitiator {
 		{
 			return Err((self, ConnectError::IncompatibleMediaDirection));
 		}
-		Ok(ConnectionSettings {
+		let settings = ConnectionSettings {
 			remote: from,
 			rtt: now - self.initiate_time,
 			socket_start_time: self.initiate_time,
 			init_seq_num: response.init_seq_num,
 			remote_sockid: response.socket_id,
-			cipher: self.cipher,
 			stream_id: self.streamid,
 			max_flow_size: min(self.settings.max_flow_size, response.max_flow_size),
 			max_payload_size: payload_size(&self.settings, response.max_segment_size),
@@ -284,7 +288,7 @@ impl StartedInitiator {
 			send_tsbpd_latency: max(wire_latency(self.settings.send_latency), hs.recv_latency),
 			recv_tsbpd_latency: max(wire_latency(self.settings.recv_latency), hs.send_latency),
 			bandwidth: self.settings.bandwidth,
-			local_sockid: self.settings.local_sockid,
+			local_sockid,
 			recv_buffer_size: self.settings.recv_buffer_size,
 			send_buffer_size: self.settings.send_buffer_size,
 			statistics_interval: self.settings.statistics_interval,
@@ -292,7 +296,8 @@ impl StartedInitiator {
 			too_late_packet_drop: self.settings.too_late_packet_drop && hs.flags.contains(SrtShakeFlags::TSBPDSND),
 			peer_too_late_packet_drop: hs.flags.contains(SrtShakeFlags::TSBPDRCV | SrtShakeFlags::TLPKTDROP),
 			peer_last_seen: now,
-		})
+		};
+		Ok((settings, self.cipher))
 	}
 }
 
@@ -308,9 +313,12 @@ mod tests {
 	/// An empty stream id sends no SID extension, whose empty block a peer would refuse.
 	#[test]
 	fn an_empty_stream_id_sends_no_extension() {
-		let (HandshakeVsInfo::V5(info), _) =
-			start_hsv5_initiation(ConnInitSettings::default(), Some(String::new()), Instant::ZERO)
-		else {
+		let (HandshakeVsInfo::V5(info), _) = start_hsv5_initiation(
+			ConnInitSettings::default(),
+			Some(String::new()),
+			Instant::ZERO,
+			&mut crate::rng::test_rng(),
+		) else {
 			panic!("HSv5");
 		};
 		assert_eq!(info.sid, None);

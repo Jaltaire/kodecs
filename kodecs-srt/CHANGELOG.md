@@ -7,6 +7,42 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- **Breaking:** `MultiplexListener::new` and `Connect::new` take an RNG
+  (`&mut impl CryptoRng`), which seeds every socket id, starting sequence number, SYN
+  cookie key, and encryption key, so a seeded driver replays a session exactly. See
+  [MIGRATE.md](MIGRATE.md).
+- **Breaking:** a sender buffer below 46592 bytes fails validation with
+  `OptionsError::SendBufferMin`.
+- `DuplexConnection::next_timer` wakes only for a deadline that is armed: a NAK only while
+  a packet is missing, a retransmission timeout, a shutdown or drain deadline, a keepalive,
+  or a statistics report. A quiet connection no longer wakes every 20 ms, and polling at a
+  deadline acts on it.
+- A statistics report `check_timers` finds due waits for `should_update_statistics`.
+- A NAK carries at most a segment's payload of losses, and only those it carries back off.
+- A listener remembers at most two callers per address. A third caller from the same
+  address is refused until the oldest retired caller's cookie expires (at most two
+  minutes), and cookies are HMAC-SHA1 under a random key.
+- A key refresh that would put back a replaced key is acknowledged but changes nothing.
+  A replaced key is zeroized at rotation, leaving only its SHA-1 digest for that check.
+  Keys, key-encrypting keys, and passphrases are zeroized on drop.
+- Retransmission timeouts are capped at the peer idle timeout, and the initial RTT at
+  100 ms.
+- An ACK with a negative RTT is refused with `PacketParseError::NegativeRtt`.
+
+### Added
+
+- `MultiplexListener::next_timer`, when the listener next needs `Input::Timer`.
+
+### Fixed
+
+- A connection closes once the application took the media, without waiting for an ACK2
+  the peer stops sending after a SHUTDOWN.
+- A late packet drops on time behind a full flow window.
+- Time, timer, rate, and sequence-number arithmetic saturates instead of overflowing or
+  dividing by zero on a peer's values.
+
 ## [0.4.1](https://github.com/moq-dev/kodecs/compare/kodecs-srt-v0.4.0...kodecs-srt-v0.4.1) - 2026-12-13
 
 ### Other

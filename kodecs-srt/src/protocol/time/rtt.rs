@@ -1,7 +1,8 @@
-use std::{convert::TryInto, time::Duration};
+use std::time::Duration;
 
 use crate::packet::TimeSpan;
 
+/// A round-trip time estimate. Both parts are never negative, whatever a peer reports.
 #[derive(Debug, Eq, PartialEq, Clone, Copy)]
 pub(crate) struct Rtt {
 	mean: TimeSpan,
@@ -18,16 +19,33 @@ impl Default for Rtt {
 }
 
 impl Rtt {
-	pub(crate) fn new(mean: TimeSpan, variance: TimeSpan) -> Self {
-		Self { mean, variance }
+	/// An estimate from its parts, or `None` if either is negative.
+	pub(crate) fn new(mean: TimeSpan, variance: TimeSpan) -> Option<Self> {
+		(mean >= TimeSpan::ZERO && variance >= TimeSpan::ZERO).then_some(Self { mean, variance })
 	}
 
+	/// The estimate before any sample: a mean of the handshake's `rtt` and half that as its
+	/// variance, as libsrt's. A caller's measurement spans its retries and the listener's
+	/// access control, so the mean is at most libsrt's initial 100 ms.
+	pub(crate) fn initial(rtt: Duration) -> Self {
+		let mean = TimeSpan::saturating_from(rtt.min(Duration::from_millis(100)));
+		Self {
+			mean,
+			variance: mean / 2,
+		}
+	}
+
+	/// Folds in a sample, ignoring a negative one.
 	pub(crate) fn update(&mut self, rtt: TimeSpan) {
-		self.mean = TimeSpan::from_micros(((self.mean.as_micros() as i64 * 7 + rtt.as_micros() as i64) / 8) as i32);
-		self.variance = TimeSpan::from_micros(
-			((self.variance.as_micros() as i64 * 3 + (self.mean.as_micros() as i64 - rtt.as_micros() as i64).abs()) / 4)
-				as i32,
-		);
+		if rtt < TimeSpan::ZERO {
+			return;
+		}
+		let (mean, sample) = (i64::from(self.mean.as_micros()), i64::from(rtt.as_micros()));
+		let mean = (mean * 7 + sample) / 8;
+		let variance = (i64::from(self.variance.as_micros()) * 3 + (mean - sample).abs()) / 4;
+		// Weighted means of values within an i32 stay within one.
+		self.mean = TimeSpan::from_micros(mean as i32);
+		self.variance = TimeSpan::from_micros(variance as i32);
 	}
 
 	pub(crate) fn mean(&self) -> TimeSpan {
@@ -39,10 +57,10 @@ impl Rtt {
 	}
 
 	pub(crate) fn mean_as_duration(&self) -> Duration {
-		Duration::from_micros(self.mean.as_micros().try_into().unwrap())
+		self.mean.as_duration()
 	}
 
 	pub(crate) fn variance_as_duration(&self) -> Duration {
-		Duration::from_micros(self.variance.as_micros().try_into().unwrap())
+		self.variance.as_duration()
 	}
 }

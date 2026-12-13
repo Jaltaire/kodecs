@@ -4,6 +4,7 @@ pub(crate) use crate::{
 	options::{KeySize, MediaDirection, Passphrase},
 	packet::KeyingMaterialMessage,
 	protocol::encryption::stream::{KeyMaterialError, StreamEncryptionKeys},
+	rng::Rng,
 };
 
 /// A connection's passphrase, and the key size it generates keys at when it sends them first.
@@ -76,21 +77,29 @@ impl KeyMaterialRefreshSettings {
 	}
 }
 
-/// An encrypted connection's keys and key refresh schedule.
-#[derive(Clone, Debug, Eq, PartialEq)]
+/// An encrypted connection's keys and key refresh schedule, owned by the one direction that
+/// sends or receives media, so neither its keys nor their expanded ciphers are ever copied.
+#[derive(Debug, Eq, PartialEq)]
 pub(crate) struct CipherSettings {
 	pub(crate) direction: MediaDirection,
 	pub(crate) key_refresh: KeyMaterialRefreshSettings,
 	pub(crate) stream_keys: StreamEncryptionKeys,
+	/// Draws the keys of later refreshes.
+	pub(crate) rng: Rng,
 }
 
 impl CipherSettings {
 	/// New random keys, for the side that sends them first.
-	pub(crate) fn new_random(key_settings: &KeySettings, km_refresh: &KeyMaterialRefreshSettings) -> Self {
+	pub(crate) fn new_random(
+		key_settings: &KeySettings,
+		km_refresh: &KeyMaterialRefreshSettings,
+		rng: &mut Rng,
+	) -> Self {
 		Self {
 			direction: key_settings.direction,
 			key_refresh: km_refresh.clone(),
-			stream_keys: StreamEncryptionKeys::new_random(&key_settings.passphrase, key_settings.key_size),
+			stream_keys: StreamEncryptionKeys::new_random(&key_settings.passphrase, key_settings.key_size, rng),
+			rng: rng.fork(),
 		}
 	}
 
@@ -99,15 +108,31 @@ impl CipherSettings {
 		settings: &KeySettings,
 		km_refresh: &KeyMaterialRefreshSettings,
 		key_material: &KeyingMaterialMessage,
+		rng: &mut Rng,
 	) -> Result<Self, KeyMaterialError> {
 		Ok(Self {
 			direction: settings.direction,
 			stream_keys: StreamEncryptionKeys::unwrap_from(&settings.passphrase, key_material)?,
 			key_refresh: km_refresh.clone(),
+			rng: rng.fork(),
 		})
 	}
 
 	pub(crate) fn wrap_keying_material(&self) -> Option<KeyingMaterialMessage> {
 		self.stream_keys.wrap()
+	}
+
+	/// The peer's copy of these keys, as it unwraps them from the key material.
+	#[cfg(test)]
+	pub(crate) fn peer(&self, key_settings: &KeySettings) -> Self {
+		Self {
+			direction: match key_settings.direction {
+				MediaDirection::Send => MediaDirection::Receive,
+				MediaDirection::Receive => MediaDirection::Send,
+			},
+			key_refresh: self.key_refresh.clone(),
+			stream_keys: self.stream_keys.peer(&key_settings.passphrase),
+			rng: crate::rng::test_rng(),
+		}
 	}
 }

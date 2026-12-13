@@ -42,4 +42,3 @@ Implementation:
 ## Required
 
 - [RTMP DoS and protocol](/quest/m1/kodecs-rtmp-dos-and-protocol.md) - fixes wire bugs before live FFmpeg interop
-- [SRT DoS and correctness](/quest/m1/kodecs-srt-dos-and-correctness.md) - fixes state-machine, clock, and RNG determinism before simulation and interop

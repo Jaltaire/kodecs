@@ -16,6 +16,7 @@ use crate::{
 		output::Output,
 		time::{TimeBase, Timers},
 	},
+	settings::CipherSettings,
 	statistics::SocketStatistics,
 };
 
@@ -32,11 +33,11 @@ pub(crate) struct Sender {
 }
 
 impl Sender {
-	pub(crate) fn new(settings: ConnectionSettings) -> Self {
+	pub(crate) fn new(settings: &ConnectionSettings, cipher: Option<CipherSettings>) -> Self {
 		Self {
 			time_base: TimeBase::new(settings.socket_start_time),
-			encapsulation: Encapsulation::new(&settings),
-			send_buffer: SendBuffer::new(&settings),
+			encapsulation: Encapsulation::new(settings),
+			send_buffer: SendBuffer::new(settings, cipher),
 			congestion_control: SenderCongestionControl::new(settings.bandwidth.clone()),
 		}
 	}
@@ -45,10 +46,16 @@ impl Sender {
 		self.send_buffer.is_flushed()
 	}
 
-	/// Whether the pacing timer has work, given the sender's drain `deadline` once closing.
-	pub(crate) fn has_packets_to_send(&self, deadline: Option<Instant>) -> bool {
-		self.send_buffer
-			.has_packets_to_send(deadline.map(|deadline| self.time_base.timestamp_from(deadline)))
+	/// Whether the pacing timer has work at `now`, given the sender's drain `deadline` once
+	/// closing.
+	pub(crate) fn has_packets_to_send(&self, now: Instant, deadline: Option<Instant>) -> bool {
+		self.send_buffer.has_packets_to_send(now, deadline)
+	}
+
+	/// The earliest retransmission timeout or late packet drop, which the pacing timer serves
+	/// once it passes.
+	pub(crate) fn next_deadline(&self, now: Instant) -> Option<Instant> {
+		self.send_buffer.next_deadline(now)
 	}
 
 	pub(crate) fn tx_buffered_time(&self) -> Duration {
@@ -61,6 +68,11 @@ impl Sender {
 
 	pub(crate) fn tx_buffered_bytes(&self) -> u64 {
 		u64::try_from(self.send_buffer.len_bytes()).unwrap()
+	}
+
+	#[cfg(test)]
+	pub(crate) fn stream_keys(&self) -> Option<&crate::protocol::encryption::stream::StreamEncryptionKeys> {
+		self.send_buffer.encryption.stream_keys()
 	}
 
 	#[cfg(any(test, feature = "fuzz"))]
@@ -184,15 +196,8 @@ impl<'a> SenderContext<'a> {
 
 	pub(crate) fn on_snd_event(&mut self, now: Instant, elapsed_periods: u32) {
 		use SenderAction::*;
-		let ts_now = self.sender.time_base.timestamp_from(now);
-		let deadline = self
-			.status
-			.sender_deadline()
-			.map(|deadline| self.sender.time_base.timestamp_from(deadline));
-		let actions = self
-			.sender
-			.send_buffer
-			.next_snd_actions(ts_now, elapsed_periods, deadline);
+		let deadline = self.status.sender_deadline();
+		let actions = self.sender.send_buffer.next_snd_actions(now, elapsed_periods, deadline);
 		for action in actions {
 			match action {
 				Close => {

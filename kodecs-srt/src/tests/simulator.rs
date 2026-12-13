@@ -50,6 +50,9 @@ pub(super) fn input_data_simulation(start: Instant, count: usize, pace: Duration
 pub(super) struct PeerSimulator {
 	addr: SocketAddr,
 	input: BinaryHeap<ScheduledInput>,
+	/// Timer wakes in a row at the current instant, which a connection that makes no progress
+	/// repeats forever.
+	idle_wakes: (Instant, u32),
 }
 
 impl PeerSimulator {
@@ -57,6 +60,7 @@ impl PeerSimulator {
 		PeerSimulator {
 			addr,
 			input: BinaryHeap::new(),
+			idle_wakes: (Instant::ZERO, 0),
 		}
 	}
 
@@ -70,8 +74,14 @@ impl PeerSimulator {
 
 	pub(super) fn select_next_input(&mut self, now: Instant, next_timer: Instant) -> (Instant, Input) {
 		if self.has_scheduled_input(next_timer) {
+			self.idle_wakes = (now, 0);
 			self.input.pop().map(|i| (max(now, i.0), i.1)).unwrap()
 		} else {
+			// Only a wake at the current instant can repeat without time moving on.
+			let (at, wakes) = self.idle_wakes;
+			let wakes = if next_timer <= now && at == now { wakes + 1 } else { 0 };
+			assert!(wakes < 1000, "{} asks to wake at {now:?} without progress", self.addr);
+			self.idle_wakes = (now, wakes);
 			(next_timer, Input::Timer)
 		}
 	}
@@ -146,10 +156,12 @@ impl RandomLossSimulation {
 		let network = NetworkSimulator::new(receiver.remote, sender.remote);
 		let sender = DuplexConnection::new(Connection {
 			settings: sender,
+			cipher: None,
 			handshake: Handshake::Connector,
 		});
 		let receiver = DuplexConnection::new(Connection {
 			settings: receiver,
+			cipher: None,
 			handshake: Handshake::Connector,
 		});
 
@@ -179,7 +191,6 @@ impl RandomLossSimulation {
 			max_flow_size: PacketCount(8192),
 			send_tsbpd_latency: latency,
 			recv_tsbpd_latency: latency,
-			cipher: None,
 			stream_id: None,
 			bandwidth: Default::default(),
 			recv_buffer_size: PacketCount(8192),

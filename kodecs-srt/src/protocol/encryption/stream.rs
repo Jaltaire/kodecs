@@ -1,19 +1,16 @@
 //! The even and odd stream encryption keys, wrapped into and out of key material.
 
-use std::fmt::Debug;
+use std::{collections::VecDeque, fmt::Debug};
 
-use cipher::{KeyIvInit, StreamCipher};
+use zeroize::Zeroizing;
 
 use crate::{
 	options::{KeySize, Passphrase},
 	packet::*,
+	rng::Rng,
 };
 
 use super::key::*;
-
-type Aes128Ctr = ctr::Ctr64BE<aes::Aes128>;
-type Aes192Ctr = ctr::Ctr64BE<aes::Aes192>;
-type Aes256Ctr = ctr::Ctr64BE<aes::Aes256>;
 
 #[derive(Debug, Eq, PartialEq)]
 pub(crate) enum KeyMaterialError {
@@ -33,28 +30,33 @@ pub(crate) enum KeyMaterialError {
 }
 
 /// The stream keys, and the passphrase key that wraps them, derived once per connection.
-#[derive(Clone, Debug, Eq, PartialEq)]
+///
+/// Owned by the one direction that uses them: neither the keys nor their expanded ciphers are
+/// ever copied.
+#[derive(Debug, Eq, PartialEq)]
 pub(crate) struct StreamEncryptionKeys {
 	salt: Salt,
 	kek: KeyEncryptionKey,
-	even_key: Option<EncryptionKey>,
-	odd_key: Option<EncryptionKey>,
-	/// The keys a refresh replaced in each slot, which a late copy of an older refresh can't
-	/// put back.
-	replaced_even: Option<EncryptionKey>,
-	replaced_odd: Option<EncryptionKey>,
+	even_key: Option<StreamKey>,
+	odd_key: Option<StreamKey>,
+	/// Digests of the keys refreshes replaced, newest last, which no later key material may
+	/// put back. The keys themselves are zeroized as they are replaced.
+	retired: VecDeque<KeyDigest>,
 }
 
+/// How many replaced keys a receiver remembers: key material replayed from further back gets
+/// through, which at libsrt's default of a refresh every 2^24 packets is hours of media.
+const RETIRED_KEYS: usize = 16;
+
 impl StreamEncryptionKeys {
-	pub(crate) fn new_random(passphrase: &Passphrase, key_size: KeySize) -> Self {
-		let salt = Salt::new_random();
+	pub(crate) fn new_random(passphrase: &Passphrase, key_size: KeySize, rng: &mut Rng) -> Self {
+		let salt = Salt::new_random(rng);
 		Self {
 			kek: KeyEncryptionKey::new(passphrase, key_size, &salt),
 			salt,
-			even_key: Some(EncryptionKey::new_random(key_size)),
-			odd_key: Some(EncryptionKey::new_random(key_size)),
-			replaced_even: None,
-			replaced_odd: None,
+			even_key: Some(StreamKey::new(EncryptionKey::new_random(key_size, rng))),
+			odd_key: Some(StreamKey::new(EncryptionKey::new_random(key_size, rng))),
+			retired: VecDeque::new(),
 		}
 	}
 
@@ -71,14 +73,18 @@ impl StreamEncryptionKeys {
 		self.even_key
 			.as_ref()
 			.or(self.odd_key.as_ref())
-			.map_or(KeySize::Unspecified, EncryptionKey::size)
+			.map_or(KeySize::Unspecified, |key| key.key().size())
 	}
 
 	/// Replaces the key `active_sek` isn't using with a new one, returning the key material
 	/// that announces it.
-	pub(crate) fn commission_next_key(&mut self, active_sek: DataEncryption) -> Option<KeyingMaterialMessage> {
+	pub(crate) fn commission_next_key(
+		&mut self,
+		active_sek: DataEncryption,
+		rng: &mut Rng,
+	) -> Option<KeyingMaterialMessage> {
 		use DataEncryption::*;
-		let key = EncryptionKey::new_random(self.key_size());
+		let key = StreamKey::new(EncryptionKey::new_random(self.key_size(), rng));
 		match active_sek {
 			Even => self.odd_key = Some(key),
 			Odd => self.even_key = Some(key),
@@ -98,33 +104,46 @@ impl StreamEncryptionKeys {
 		Ok(StreamEncryptionKeys {
 			salt,
 			kek,
-			even_key,
-			odd_key,
-			replaced_even: None,
-			replaced_odd: None,
+			even_key: even_key.map(StreamKey::new),
+			odd_key: odd_key.map(StreamKey::new),
+			retired: VecDeque::new(),
 		})
 	}
 
 	/// Takes the keys a key refresh carries, under the passphrase key the connection already
 	/// has, so a refresh costs an unwrap rather than a key derivation.
+	///
+	/// Each new key replaces its slot's, as libsrt's pre-announcement of the next key and its
+	/// later message with that key alone both do, so missing one still leaves the other to
+	/// install it. Key material that would put back a key a refresh replaced, such as a late
+	/// copy or a replay of an older refresh, changes nothing but is still `Ok`, so the peer,
+	/// which retries until answered, hears back.
 	pub(crate) fn refresh(&mut self, key_material: &KeyingMaterialMessage) -> Result<(), KeyMaterialError> {
 		let (salt, key_size) = Self::check(key_material)?;
 		if salt != self.salt || key_size != self.key_size() {
 			return Err(KeyMaterialError::Rekeyed);
 		}
 		let (even, odd) = Self::unwrap_keys(&self.kek, key_material)?;
-		Self::install(&mut self.even_key, &mut self.replaced_even, even);
-		Self::install(&mut self.odd_key, &mut self.replaced_odd, odd);
-		Ok(())
-	}
-
-	/// Put a refreshed `key` in `slot`, unless it is the key a refresh already replaced there,
-	/// which only a late copy of an older refresh carries.
-	fn install(slot: &mut Option<EncryptionKey>, replaced: &mut Option<EncryptionKey>, key: Option<EncryptionKey>) {
-		let Some(key) = key else { return };
-		if slot.as_ref() != Some(&key) && replaced.as_ref() != Some(&key) {
-			*replaced = slot.replace(key);
+		if [&even, &odd]
+			.into_iter()
+			.flatten()
+			.any(|key| self.retired.contains(&key.digest()))
+		{
+			return Ok(());
 		}
+		for (slot, key) in [(&mut self.even_key, even), (&mut self.odd_key, odd)] {
+			let Some(key) = key else { continue };
+			if slot.as_ref().map(StreamKey::key) == Some(&key) {
+				continue;
+			}
+			if let Some(replaced) = slot.replace(StreamKey::new(key)) {
+				if self.retired.len() == RETIRED_KEYS {
+					self.retired.pop_front();
+				}
+				self.retired.push_back(replaced.key().digest());
+			}
+		}
+		Ok(())
 	}
 
 	/// The salt and key size of key material that agrees with itself.
@@ -182,12 +201,9 @@ impl StreamEncryptionKeys {
 			(None, None) => return None,
 		};
 
-		let mut keys = Vec::new();
-		if let Some(k) = &self.even_key {
-			keys.extend(k.as_bytes());
-		}
-		if let Some(k) = &self.odd_key {
-			keys.extend(k.as_bytes());
+		let mut keys = Zeroizing::new(Vec::new());
+		for key in [&self.even_key, &self.odd_key].into_iter().flatten() {
+			keys.extend(key.key().as_bytes());
 		}
 
 		Some(KeyingMaterialMessage {
@@ -205,20 +221,16 @@ impl StreamEncryptionKeys {
 	/// `None` without that key.
 	pub(crate) fn apply(&self, sek_selection: DataEncryption, seq_number: SeqNumber, data: &mut [u8]) -> Option<usize> {
 		let sek = self.get_key(sek_selection)?;
-		let iv = self.salt.generate_stream_iv_for(seq_number);
-		let iv = iv.as_bytes().into();
-
-		use EncryptionKey::*;
-		match sek {
-			Bytes16(key) => Aes128Ctr::new(key.into(), iv).apply_keystream(data),
-			Bytes24(key) => Aes192Ctr::new(key.into(), iv).apply_keystream(data),
-			Bytes32(key) => Aes256Ctr::new(key.into(), iv).apply_keystream(data),
-		};
-
+		sek.apply(&self.salt.generate_stream_iv_for(seq_number), data);
 		Some(data.len())
 	}
 
-	fn get_key(&self, active: DataEncryption) -> Option<&EncryptionKey> {
+	/// Whether `sek_selection` names a key this side has.
+	pub(crate) fn has_key(&self, sek_selection: DataEncryption) -> bool {
+		self.get_key(sek_selection).is_some()
+	}
+
+	fn get_key(&self, active: DataEncryption) -> Option<&StreamKey> {
 		use crate::packet::DataEncryption::*;
 		match active {
 			Even => self.even_key.as_ref(),
@@ -226,159 +238,13 @@ impl StreamEncryptionKeys {
 			None => Option::None,
 		}
 	}
+
+	/// The copy of these keys the peer unwraps from their key material.
+	#[cfg(test)]
+	pub(crate) fn peer(&self, passphrase: &Passphrase) -> Self {
+		Self::unwrap_from(passphrase, &self.wrap().unwrap()).unwrap()
+	}
 }
 
 #[cfg(test)]
-mod test {
-	use super::*;
-	use assert_matches::assert_matches;
-
-	fn passphrase(text: &str) -> Passphrase {
-		Passphrase::try_from(text.to_string()).unwrap()
-	}
-
-	fn key(bytes: &[u8]) -> Option<EncryptionKey> {
-		EncryptionKey::try_from(bytes)
-	}
-
-	#[test]
-	fn wrap_keys() {
-		let salt = b"\x00\x00\x00\x00\x00\x00\x00\x00\x85\x2c\x3c\xcd\x02\x65\x1a\x22";
-		let salt_ = Salt::try_from(salt).unwrap();
-		let stream_encryption = StreamEncryptionKeys {
-			kek: KeyEncryptionKey::new(&passphrase("password123"), KeySize::AES128, &salt_),
-			salt: salt_,
-			odd_key: None,
-			even_key: key(b"\r\xab\xc8n/2\xb4\xa7\xb9\xbb\xa2\xf31*\xe4\""),
-			replaced_even: None,
-			replaced_odd: None,
-		};
-
-		let expected_wrapped_keys = b"31ea\x11\xe8\xb0P\xfe\x99\x9f\xd5h\xc2b\xfb\x1a3\xcc\xc8\x9cNw\xca";
-		let expected_keying_material = KeyingMaterialMessage {
-			pt: PacketType::KeyingMaterial,
-			key_flags: KeyFlags::EVEN,
-			keki: 0,
-			cipher: CipherType::Ctr,
-			auth: Auth::None,
-			salt: salt.to_vec(),
-			wrapped_keys: expected_wrapped_keys.to_vec(),
-		};
-
-		let keying_material = stream_encryption.wrap();
-		assert_eq!(keying_material, Some(expected_keying_material));
-	}
-
-	#[test]
-	fn bad_password() {
-		let key_material = KeyingMaterialMessage {
-			pt: PacketType::KeyingMaterial,
-			key_flags: KeyFlags::ODD,
-			keki: 0,
-			cipher: CipherType::Ctr,
-			auth: Auth::None,
-			salt: b"\x00\x00\x00\x00\x00\x00\x00\x00\x85\x2c\x3c\xcd\x02\x65\x1a\x22"[..].into(),
-			wrapped_keys: b"31ea\x11\xe8\xb0P\xfe\x99\x9f\xd5h\xc2b\xfb\x1a3\xcc\xc8\x9cNw\xca"[..].into(),
-		};
-
-		let res = StreamEncryptionKeys::unwrap_from(&passphrase("badpassword"), &key_material);
-
-		assert_matches!(res, Err(KeyMaterialError::BadSecret));
-	}
-
-	#[test]
-	fn wrap_key2() {
-		let salt = b"\x00\x00\x00\x00\x00\x00\x00\x00n\xd5+\x196\nq8";
-
-		let keying_material = KeyingMaterialMessage {
-			pt: PacketType::KeyingMaterial,
-			key_flags: KeyFlags::ODD,
-			keki: 0,
-			cipher: CipherType::Ctr,
-			auth: Auth::None,
-			salt: salt.to_vec(),
-			wrapped_keys: b"U\x06\xe9\xfd\xdfd\xf1'nr\xf4\xe9f\x81#(\xb7\xb5D\x19{\x9b\xcdx".to_vec(),
-		};
-
-		let unwrapped = StreamEncryptionKeys::unwrap_from(&passphrase("password123"), &keying_material).unwrap();
-		assert_eq!(unwrapped.key_size(), KeySize::AES128);
-		assert_eq!(unwrapped.wrap(), Some(keying_material));
-	}
-
-	/// Each key size round-trips with both keys, and key material that contradicts itself is
-	/// refused rather than trusted.
-	#[test]
-	fn unwrap_checks_the_key_material() {
-		let pass = passphrase("password123");
-		for size in [KeySize::AES128, KeySize::AES192, KeySize::AES256] {
-			let keys = StreamEncryptionKeys::new_random(&pass, size);
-			let km = keys.wrap().unwrap();
-			assert_eq!(km.key_len(), size.as_usize());
-			assert_eq!(StreamEncryptionKeys::unwrap_from(&pass, &km), Ok(keys));
-		}
-
-		let km = StreamEncryptionKeys::new_random(&pass, KeySize::AES128).wrap().unwrap();
-		// Both keys read as one of twice the size, which then fails to unwrap.
-		let one_flag = KeyingMaterialMessage {
-			key_flags: KeyFlags::EVEN,
-			..km.clone()
-		};
-		assert_eq!(
-			StreamEncryptionKeys::unwrap_from(&pass, &one_flag),
-			Err(KeyMaterialError::BadSecret)
-		);
-
-		let malformed = [
-			KeyingMaterialMessage {
-				key_flags: KeyFlags::empty(),
-				..km.clone()
-			},
-			KeyingMaterialMessage {
-				salt: vec![0; 8],
-				..km.clone()
-			},
-			KeyingMaterialMessage {
-				wrapped_keys: vec![0; 8],
-				..km.clone()
-			},
-		];
-		for km in malformed {
-			assert_eq!(
-				StreamEncryptionKeys::unwrap_from(&pass, &km),
-				Err(KeyMaterialError::Malformed)
-			);
-		}
-
-		let gcm = KeyingMaterialMessage {
-			cipher: CipherType::Cbc,
-			..km
-		};
-		assert_eq!(
-			StreamEncryptionKeys::unwrap_from(&pass, &gcm),
-			Err(KeyMaterialError::UnsupportedCipher(CipherType::Cbc))
-		);
-	}
-
-	/// A refresh reuses the connection's passphrase key, and one that would need it derived
-	/// again is refused.
-	#[test]
-	fn refresh_keeps_the_salt_and_size() {
-		let pass = passphrase("password123");
-		let mut receiver = StreamEncryptionKeys::new_random(&pass, KeySize::AES128);
-		let mut sender = receiver.clone();
-
-		let km = sender.commission_next_key(DataEncryption::Even).unwrap();
-		assert_eq!(receiver.refresh(&km), Ok(()));
-		assert_eq!(receiver.wrap(), sender.wrap());
-
-		let other_salt = StreamEncryptionKeys::new_random(&pass, KeySize::AES128).wrap().unwrap();
-		assert_eq!(receiver.refresh(&other_salt), Err(KeyMaterialError::Rekeyed));
-
-		let other_size = KeyingMaterialMessage {
-			salt: km.salt.clone(),
-			..StreamEncryptionKeys::new_random(&pass, KeySize::AES256).wrap().unwrap()
-		};
-		assert_eq!(receiver.refresh(&other_size), Err(KeyMaterialError::Rekeyed));
-		assert_eq!(receiver.wrap(), sender.wrap());
-	}
-}
+mod test;

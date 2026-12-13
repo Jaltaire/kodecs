@@ -134,7 +134,7 @@ proptest! {
 			let Ok(km) = KeyingMaterialMessage::parse(&mut &bytes[..]) else {
 				continue;
 			};
-			let _ = CipherSettings::new(&key_settings(), &Default::default(), &km);
+			let _ = CipherSettings::new(&key_settings(), &Default::default(), &km, &mut crate::rng::test_rng());
 			for packet in [SrtControlPacket::KeyRefreshRequest(Box::new(km.clone())), SrtControlPacket::KeyRefreshResponse(Box::new(km))] {
 				let packet = Packet::Control(ControlPacket {
 					timestamp: TimeStamp::from_micros(0),
@@ -158,7 +158,7 @@ proptest! {
 			key_settings: passphrase.then(key_settings),
 			..ConnInitSettings::default()
 		};
-		let mut listener = MultiplexListener::new(start(), "127.0.0.1:9001".parse().unwrap(), settings);
+		let mut listener = MultiplexListener::new(start(), "127.0.0.1:9001".parse().unwrap(), settings, &mut crate::fuzz::seeded());
 		let mut now = start();
 		for (datagram, port, gap) in datagrams {
 			now = now.saturating_add(Duration::from_micros(gap));

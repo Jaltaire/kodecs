@@ -46,10 +46,8 @@ Implementation:
     `Decryption`, `StreamEncryptionKeys`, `SendBuffer`, `ReceiveBuffer`,
     `AckHistoryWindow`, `Rtt`, and their helper types), feeding every field that
     steps or rules read into `Hash`:
-    - On the encryption key/cipher holder (where
-      [kodecs-srt-dos-and-correctness](/quest/m1/kodecs-srt-dos-and-correctness.md)
-      caches expanded `aes::Aes{128,192,256}` block ciphers that lack
-      `Eq`/`Hash`), implement `PartialEq`/`Eq`/`Hash` manually to compare and
+    - On the encryption key/cipher holder (`StreamKey`, which caches expanded
+      `aes::Aes{128,192,256}` block ciphers that lack `Eq`/`Hash`), implement `PartialEq`/`Eq`/`Hash` manually to compare and
       hash the key bytes and metadata while skipping the cached cipher (which is
       a pure function of the key bytes).
     - Replace `SendBuffer::rto_queue`'s `KeyedPriorityQueue` (which lacks
@@ -95,10 +93,6 @@ Implementation:
     rotation, graceful drain, and loss recovery, and confirm each invariant and
     liveness property fails on a temporarily broken variant during development.
   - Verify total `kla` test runtime stays within a few seconds under `just ci`.
-
-## Required
-
-- [Fix kodecs-srt DoS and correctness](/quest/m1/kodecs-srt-dos-and-correctness.md) - lands deterministic RNG injection, replaces cyclic `rto_queue` ordering, and fixes the known KM-replay and `AckHistoryWindow::is_finished` bugs before model checking
 
 ## Related
 

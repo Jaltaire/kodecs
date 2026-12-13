@@ -64,11 +64,13 @@ impl NextInputContext {
 		Self(context)
 	}
 
+	/// The input reporting how the action went, or [`Input::Timer`] for an action with nothing
+	/// to report: waiting for input or closing.
 	pub fn input_from<T, E>(self, result: Result<T, E>) -> Input {
-		let result_of = self.0.unwrap();
-		match result {
-			Ok(_) => Input::Success(result_of),
-			Err(_) => Input::Failure(result_of),
+		match (self.0, result) {
+			(Some(result_of), Ok(_)) => Input::Success(result_of),
+			(Some(result_of), Err(_)) => Input::Failure(result_of),
+			(None, _) => Input::Timer,
 		}
 	}
 }

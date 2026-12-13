@@ -7,9 +7,14 @@ use std::fmt;
 #[derive(Copy, Clone, Eq, PartialEq, Hash)]
 pub struct SocketId(pub u32);
 
+/// Never zero, which a handshake reserves for a peer that doesn't know the socket yet.
 impl Distribution<SocketId> for StandardUniform {
 	fn sample<R: Rng + ?Sized>(&self, rng: &mut R) -> SocketId {
-		SocketId(rng.next_u32())
+		loop {
+			if let Some(id) = std::num::NonZeroU32::new(rng.next_u32()) {
+				return SocketId(id.get());
+			}
+		}
 	}
 }
 

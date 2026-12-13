@@ -1,15 +1,12 @@
 use std::time::Duration;
 
 use crate::options::Validation;
-use rand::random;
-
 use crate::{options, packet::Packet};
 
 use super::*;
 
 #[derive(Debug, Clone)]
 pub struct ConnInitSettings {
-	pub(crate) local_sockid: SocketId,
 	pub(crate) send_latency: Duration,
 	pub(crate) recv_latency: Duration,
 	pub(crate) peer_idle_timeout: Duration,
@@ -47,7 +44,6 @@ impl TryFrom<options::SocketOptions> for ConnInitSettings {
 		let period = usize::try_from(refresh.period.0).map_err(|_| invalid())?;
 		let announce = usize::try_from(refresh.pre_announcement_period.0).map_err(|_| invalid())?;
 		Ok(Self {
-			local_sockid: random(),
 			send_latency: options.sender.peer_latency,
 			recv_latency: options.receiver.latency,
 			peer_idle_timeout: options.session.peer_idle_timeout,

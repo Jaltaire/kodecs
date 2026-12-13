@@ -55,6 +55,9 @@ pub enum OptionsError {
 
 	#[error("The peer idle timeout must be nonzero.")]
 	PeerIdleTimeoutZero,
+
+	#[error("Send buffer too small {0}")]
+	SendBufferMin(ByteCount),
 }
 
 /// The largest latency the handshake carries: its fields are 16-bit milliseconds.

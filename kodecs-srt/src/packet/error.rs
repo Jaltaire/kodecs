@@ -21,6 +21,11 @@ pub enum PacketParseError {
 	StreamTypeNotUtf8(Utf8Error),
 	ZeroAckSequenceNumber,
 	BadFilter(String),
+	/// An ACK reporting a negative round-trip time or variance, in microseconds.
+	NegativeRtt {
+		mean: i32,
+		variance: i32,
+	},
 }
 
 impl fmt::Display for PacketParseError {

@@ -58,7 +58,7 @@ impl ArrivalSpeed {
 			return None;
 		}
 
-		let mut window: [_; 16] = from_iter(self.packet_history_window.iter()).unwrap();
+		let mut window: [_; 16] = from_iter(self.packet_history_window.iter())?;
 
 		// the median AI
 		let ai = window
@@ -81,17 +81,20 @@ impl ArrivalSpeed {
 		// average of the left values AI', and the packet arrival speed is
 		// 1/AI' (number of packets per second). Otherwise, return 0.
 
-		let sum_us = filtered.iter().map(|(dt, _)| i64::from(dt.as_micros())).sum::<i64>() as u64; // all these dts are guaranteed to be positive
+		// A driver's clock can stand still or step back, leaving no positive interval to divide.
+		let sum_us = filtered.iter().map(|(dt, _)| i64::from(dt.as_micros())).sum::<i64>();
+		let sum_us = u64::try_from(sum_us).ok().filter(|sum| *sum > 0)?;
 
 		let sum_bytes: u64 = filtered.iter().map(|(_, size)| size).sum();
 
 		// 1e6 / (sum / len) = len * 1e6 / sum
-		let rr_packets = (1_000_000 * filtered.len()) as u64 / sum_us;
+		let rr_packets = (1_000_000 * filtered.len() as u64) / sum_us;
 
 		// 1e6 / (sum / bytes) = bytes * 1e6 / sum
-		let rr_bytes = sum_bytes * 1_000_000 / sum_us;
+		let rr_bytes = sum_bytes.saturating_mul(1_000_000) / sum_us;
 
-		Some((rr_packets as u32, rr_bytes as u32))
+		let saturate = |rate: u64| u32::try_from(rate).unwrap_or(u32::MAX);
+		Some((saturate(rr_packets), saturate(rr_bytes)))
 	}
 }
 
@@ -124,9 +127,11 @@ impl LinkCapacityEstimate {
 		//  intervals (PI) using the values in Packet Pair Window, and the
 		//  link capacity is 1/PI (number of packets per second).
 		let window = self.packet_pair_window.iter().copied();
-		let mut sorted: [TimeSpan; 16] = from_iter(window).unwrap();
+		let mut sorted: [TimeSpan; 16] = from_iter(window)?;
 		sorted.sort_unstable();
-		Some((1. / (sorted[7].as_secs_f64())) as u32)
+		// A median pair that arrived together, or out of order, measures no capacity.
+		let median = sorted[7].as_secs_f64();
+		(median > 0.).then(|| (1. / median) as u32)
 	}
 
 	pub(super) fn record_data_packet(&mut self, now: Instant, seq_number: SeqNumber) {
@@ -162,15 +167,41 @@ pub(crate) struct AutomaticRepeatRequestAlgorithm {
 	ack_history_window: AckHistoryWindow,
 
 	rtt: Rtt,
+
+	/// The most loss list entries a NAK carries: as many as fit the negotiated payload.
+	nak_capacity: usize,
 }
 
 impl AutomaticRepeatRequestAlgorithm {
+	#[cfg(test)]
 	pub(crate) fn new(
 		socket_start_time: Instant,
 		tsbpd_latency: Duration,
 		too_late_packet_drop: bool,
 		init_seq_num: SeqNumber,
 		buffer_size_packets: PacketCount,
+	) -> Self {
+		Self::with_link(
+			socket_start_time,
+			tsbpd_latency,
+			too_late_packet_drop,
+			init_seq_num,
+			buffer_size_packets,
+			Rtt::default(),
+			usize::MAX,
+		)
+	}
+
+	/// A receiver starting from the handshake's `rtt`, whose NAKs carry at most `nak_capacity`
+	/// loss list entries.
+	pub(crate) fn with_link(
+		socket_start_time: Instant,
+		tsbpd_latency: Duration,
+		too_late_packet_drop: bool,
+		init_seq_num: SeqNumber,
+		buffer_size_packets: PacketCount,
+		rtt: Rtt,
+		nak_capacity: usize,
 	) -> Self {
 		Self {
 			link_capacity_estimate: LinkCapacityEstimate::new(),
@@ -183,7 +214,9 @@ impl AutomaticRepeatRequestAlgorithm {
 				buffer_size_packets,
 			),
 			ack_history_window: AckHistoryWindow::new(tsbpd_latency, init_seq_num),
-			rtt: Rtt::default(),
+			rtt,
+			// A range takes two entries, so a NAK always fits one.
+			nak_capacity: nak_capacity.max(2),
 		}
 	}
 
@@ -196,8 +229,15 @@ impl AutomaticRepeatRequestAlgorithm {
 		self.receive_buffer.assert_bounded();
 	}
 
-	pub(crate) fn is_flushed(&self) -> bool {
-		self.receive_buffer.is_empty() && self.ack_history_window.is_finished(self.receive_buffer.next_ack_dsn())
+	/// Whether every received message was released or dropped. Only this matters once the
+	/// network is gone.
+	pub(crate) fn is_drained(&self) -> bool {
+		self.receive_buffer.is_empty()
+	}
+
+	/// Whether a packet is missing, which the NAK timer reports.
+	pub(crate) fn has_loss(&self) -> bool {
+		self.receive_buffer.has_loss()
 	}
 
 	pub(crate) fn unacked_packet_count(&self) -> u32 {
@@ -245,7 +285,8 @@ impl AutomaticRepeatRequestAlgorithm {
 	}
 
 	pub(crate) fn on_nak_event(&mut self, now: Instant) -> Option<CompressedLossList> {
-		self.receive_buffer.prepare_loss_list(now, self.rtt.mean())
+		self.receive_buffer
+			.prepare_loss_list(now, self.rtt.mean(), self.nak_capacity)
 	}
 
 	pub(crate) fn handle_data_packet(
@@ -311,356 +352,4 @@ impl AutomaticRepeatRequestAlgorithm {
 }
 
 #[cfg(test)]
-mod automatic_repeat_request_algorithm {
-	use assert_matches::assert_matches;
-	use bytes::Bytes;
-
-	use DataPacketAction::*;
-
-	use super::*;
-
-	fn basic_pack() -> DataPacket {
-		DataPacket {
-			seq_number: SeqNumber(0),
-			message_loc: PacketLocation::FIRST,
-			in_order_delivery: false,
-			encryption: DataEncryption::None,
-			retransmitted: false,
-			message_number: MsgNumber(0),
-			timestamp: TimeStamp::from_micros(0),
-			dest_sockid: SocketId(4),
-			payload: Bytes::from(vec![0; 10]),
-		}
-	}
-
-	#[test]
-	fn handle_data_packet_with_loss() {
-		let start = Instant::ZERO;
-		let init_seq_num = SeqNumber(5);
-		let mut arq =
-			AutomaticRepeatRequestAlgorithm::new(start, Duration::from_secs(2), true, init_seq_num, PacketCount(8192));
-
-		assert_eq!(arq.on_full_ack_event(start), None);
-		assert_eq!(arq.on_nak_event(start), None);
-		assert_eq!(
-			arq.pop_next_message(start.saturating_add(Duration::from_secs(10))),
-			Ok(None)
-		);
-		assert!(arq.is_flushed());
-
-		assert_eq!(
-			arq.handle_data_packet(
-				start,
-				DataPacket {
-					seq_number: init_seq_num,
-					..basic_pack()
-				}
-			),
-			Ok(Received {
-				lrsn: init_seq_num + 1,
-				recovered: false
-			})
-		);
-		assert!(!arq.is_flushed());
-		assert_eq!(
-			arq.handle_data_packet(
-				start,
-				DataPacket {
-					seq_number: init_seq_num + 3,
-					..basic_pack()
-				}
-			),
-			Ok(ReceivedWithLoss((init_seq_num + 1..init_seq_num + 3).into()))
-		);
-
-		assert!(!arq.is_flushed());
-
-		assert_eq!(
-			arq.pop_next_message(start.saturating_add(Duration::from_secs(10))),
-			Err(MessageError {
-				too_late_packets: SeqNumber(5)..SeqNumber(9),
-				delay: TimeSpan::from_millis(8_000)
-			})
-		);
-	}
-
-	#[test]
-	fn ack_event() {
-		let start = Instant::ZERO;
-		let init_seq_num = SeqNumber(1);
-		let mut arq =
-			AutomaticRepeatRequestAlgorithm::new(start, Duration::from_secs(2), true, init_seq_num, PacketCount(8192));
-
-		assert_eq!(
-			arq.handle_data_packet(
-				start,
-				DataPacket {
-					seq_number: init_seq_num,
-					..basic_pack()
-				}
-			),
-			Ok(Received {
-				lrsn: init_seq_num + 1,
-				recovered: false
-			})
-		);
-		assert_eq!(
-			arq.handle_data_packet(
-				start,
-				DataPacket {
-					seq_number: init_seq_num + 1,
-					..basic_pack()
-				}
-			),
-			Ok(Received {
-				lrsn: init_seq_num + 2,
-				recovered: false
-			})
-		);
-		assert_eq!(
-			arq.on_full_ack_event(start),
-			Some(Acknowledgement::Full(
-				init_seq_num + 2,
-				AckStatistics {
-					rtt: Rtt::default(),
-					buffer_available: 8190,
-					packet_receive_rate: None,
-					estimated_link_capacity: None,
-					data_receive_rate: None
-				},
-				FullAckSeqNumber::INITIAL
-			))
-		);
-
-		assert_eq!(
-			arq.handle_data_packet(
-				start,
-				DataPacket {
-					seq_number: init_seq_num + 2,
-					..basic_pack()
-				}
-			),
-			Ok(Received {
-				lrsn: init_seq_num + 3,
-				recovered: false
-			})
-		);
-		assert!(!arq.is_flushed());
-	}
-
-	#[test]
-	fn ack2_packet() {
-		let start = Instant::ZERO;
-		let init_seq_num = SeqNumber(1);
-		let mut arq =
-			AutomaticRepeatRequestAlgorithm::new(start, Duration::from_secs(2), true, init_seq_num, PacketCount(8192));
-
-		let _ = arq.handle_data_packet(
-			start,
-			DataPacket {
-				seq_number: init_seq_num,
-				..basic_pack()
-			},
-		);
-		let _ = arq.handle_data_packet(
-			start,
-			DataPacket {
-				seq_number: init_seq_num + 1,
-				..basic_pack()
-			},
-		);
-		let _ = arq.on_full_ack_event(start);
-		let _ = arq.handle_data_packet(
-			start,
-			DataPacket {
-				seq_number: init_seq_num + 2,
-				..basic_pack()
-			},
-		);
-		assert_eq!(arq.rtt.mean(), Rtt::default().mean());
-		assert!(!arq.is_flushed());
-
-		let rtt = arq.handle_ack2_packet(
-			start.saturating_add(Duration::from_millis(1)),
-			FullAckSeqNumber::INITIAL,
-		);
-		assert_ne!(rtt.map(|r| r.mean()), Some(Rtt::default().mean()));
-		assert!(!arq.is_flushed());
-	}
-
-	#[test]
-	fn is_flushed() {
-		let start = Instant::ZERO;
-		let init_seq_num = SeqNumber(1);
-		let mut arq =
-			AutomaticRepeatRequestAlgorithm::new(start, Duration::from_secs(1), true, init_seq_num, PacketCount(8192));
-
-		let _ = arq.handle_data_packet(
-			start,
-			DataPacket {
-				seq_number: init_seq_num,
-				message_loc: PacketLocation::ONLY,
-				..basic_pack()
-			},
-		);
-
-		assert_eq!(
-			arq.on_full_ack_event(start),
-			Some(Acknowledgement::Full(
-				init_seq_num + 1,
-				AckStatistics {
-					rtt: Rtt::default(),
-					buffer_available: 8191,
-					packet_receive_rate: None,
-					estimated_link_capacity: None,
-					data_receive_rate: None
-				},
-				FullAckSeqNumber::INITIAL
-			))
-		);
-
-		let now = start.saturating_add(Duration::from_millis(10));
-		assert_matches!(arq.handle_ack2_packet(now, FullAckSeqNumber::INITIAL), Some(_));
-		assert_eq!(arq.pop_next_message(now), Ok(None));
-
-		let now = start.saturating_add(Duration::from_secs(10));
-		assert_eq!(arq.pop_next_message(now), Ok(Some((start, Bytes::from(vec![0u8; 10])))));
-		assert!(arq.is_flushed());
-	}
-
-	#[test]
-	fn nak_event() {
-		let start = Instant::ZERO;
-		let tsbpd_latency = Duration::from_secs(2);
-		let init_seq_num = SeqNumber(5);
-		let mut arq = AutomaticRepeatRequestAlgorithm::new(start, tsbpd_latency, true, init_seq_num, PacketCount(8192));
-
-		let now = start;
-		let _ = arq.handle_data_packet(
-			now,
-			DataPacket {
-				seq_number: init_seq_num,
-				..basic_pack()
-			},
-		);
-		let _ = arq.handle_data_packet(
-			now,
-			DataPacket {
-				seq_number: init_seq_num + 4,
-				..basic_pack()
-			},
-		);
-		assert_eq!(arq.on_nak_event(now), None);
-
-		let now = start + arq.rtt.mean();
-		assert_eq!(arq.on_nak_event(now), None);
-
-		let now = start + arq.rtt.mean() * 4;
-		assert_eq!(arq.on_nak_event(now), Some((init_seq_num + 1..init_seq_num + 4).into()));
-
-		let now = start + arq.rtt.mean() * 5;
-		assert_eq!(arq.on_nak_event(now), None);
-
-		let now = start + arq.rtt.mean() * 8;
-		assert_eq!(arq.on_nak_event(now), Some((init_seq_num + 1..init_seq_num + 4).into()));
-
-		let now = start
-			.saturating_add(tsbpd_latency)
-			.saturating_add(Duration::from_millis(10));
-		// should drop late messages, not pop them
-		assert_eq!(
-			arq.pop_next_message(now),
-			Err(MessageError {
-				too_late_packets: SeqNumber(5)..SeqNumber(10),
-				delay: TimeSpan::from_millis(10)
-			})
-		);
-		assert_eq!(arq.on_nak_event(now), None);
-	}
-
-	#[test]
-	fn arrival_speed() {
-		let seconds = Duration::from_secs;
-		let mut now = Instant::ZERO;
-
-		let mut arrival_speed = ArrivalSpeed::new();
-
-		let bytes_per_second = 1_000_000;
-		let packets_per_second = bytes_per_second / 1_000;
-		let packet_interval = seconds(1) / packets_per_second;
-		for _ in 1..=7 {
-			assert_eq!(arrival_speed.calculate(), None);
-			now = now.saturating_add(packet_interval);
-			arrival_speed.record_data_packet(now, 1_000);
-		}
-
-		// these outliers should be tossed out
-		assert_eq!(arrival_speed.calculate(), None);
-		now = now.saturating_add(packet_interval / 8);
-		arrival_speed.record_data_packet(now, 1_000);
-
-		assert_eq!(arrival_speed.calculate(), None);
-		now = now.saturating_add(packet_interval * 8);
-		arrival_speed.record_data_packet(now, 1_000);
-
-		for _ in 10..=17 {
-			assert_eq!(arrival_speed.calculate(), None);
-			now = now.saturating_add(packet_interval);
-			arrival_speed.record_data_packet(now, 1_000);
-		}
-
-		assert_eq!(arrival_speed.calculate(), Some((packets_per_second, bytes_per_second)));
-	}
-
-	#[test]
-	fn link_capacity_estimate() {
-		let seconds = Duration::from_secs;
-		let mut now = Instant::ZERO;
-		let mut data_seq_number = SeqNumber(0);
-		let mut link_capacity_estimate = LinkCapacityEstimate::new();
-
-		assert_eq!(link_capacity_estimate.calculate(), None);
-
-		for pairs in 1..=16 {
-			let packets_per_second = pairs * 100;
-			for _ in 1..=16 {
-				now = now.saturating_add(seconds(1) / packets_per_second);
-				link_capacity_estimate.record_data_packet(now, data_seq_number);
-				data_seq_number += 1;
-			}
-		}
-
-		assert_eq!(link_capacity_estimate.calculate(), Some(900));
-
-		let packets_per_second = 1700;
-		let interval = seconds(1) / packets_per_second;
-		// skip seq_number % 16 == 0
-		for n in 0..16 {
-			if n != 0 {
-				now = now.saturating_add(interval);
-				link_capacity_estimate.record_data_packet(now, data_seq_number);
-			}
-			data_seq_number += 1;
-		}
-		assert_eq!(link_capacity_estimate.calculate(), Some(900));
-
-		// skip seq_number % 16 == 1
-		for n in 0..16 {
-			if n != 1 {
-				now = now.saturating_add(interval);
-				link_capacity_estimate.record_data_packet(now, data_seq_number);
-			}
-			data_seq_number += 1;
-		}
-		assert_eq!(link_capacity_estimate.calculate(), Some(900));
-
-		// the median calculation should update as the oldest data packet pairs leave
-		// the link capacity estimate window window
-		for _ in 1..=2 {
-			now = now.saturating_add(interval);
-			link_capacity_estimate.record_data_packet(now, data_seq_number);
-			data_seq_number += 1;
-		}
-		assert_eq!(link_capacity_estimate.calculate(), Some(1_000));
-	}
-}
+mod test;

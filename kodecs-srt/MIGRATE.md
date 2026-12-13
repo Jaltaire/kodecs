@@ -1,5 +1,16 @@
 # Migrating kodecs-srt
 
+## kodecs-srt 0.4 -> 0.5
+
+- Pass an RNG as the last argument of `MultiplexListener::new` and `Connect::new`:
+  `&mut rand::rng()` in production, or a seeded `StdRng` to replay a session. They draw
+  socket ids, sequence numbers, cookie keys, and encryption keys from it.
+- `next_timer` no longer wakes a quiet connection every NAK period. A driver that slept
+  until it and acted on what was due needs no change; one that relied on the periodic
+  wakeups for its own work must schedule that itself.
+- Match `OptionsError::SendBufferMin` if you match `OptionsError` exhaustively, and keep
+  `sender.buffer_size` at 46592 bytes or more.
+
 ## kodecs-srt 0.3 -> 0.4
 
 `caller::Connect` is `Connect<S>`. The handshake moves through `Configured`

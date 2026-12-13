@@ -31,6 +31,12 @@ impl SessionState {
 		matches!(self, Self::ConclusionWait(_) | Self::AccessControlWait(_))
 	}
 
+	/// Whether its caller is remembered once it ends: it answered the caller, so a late copy
+	/// of the conclusion must not open it again. One that never answered can start over.
+	pub(super) fn retires(&self) -> bool {
+		matches!(self, Self::Open | Self::Rejecting(_))
+	}
+
 	pub(super) fn handle_packet(
 		&mut self,
 		now: Instant,
