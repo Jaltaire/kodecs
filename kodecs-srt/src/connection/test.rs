@@ -71,7 +71,8 @@ fn media(seq: SeqNumber, payload: &'static [u8]) -> (Packet, SocketAddr) {
 }
 
 // libsrt v1.5.6, CUDT::handleSocketPacketReception: bufidx >= capacity
-// rejects an arrival and breaks an empty TSBPD/TLPKTDROP connection.
+// rejects an arrival and breaks an empty TSBPD/TLPKTDROP connection. That receiver resumes at the
+// arrival instead, counting the gap as dropped, since a sender drops too-late packets unannounced.
 #[test]
 fn receive_window_edges() {
 	let now = Instant::ZERO;
@@ -101,17 +102,14 @@ fn receive_window_edges() {
 					);
 					assert_eq!(c.statistics().rx_unique_data, 1 + u64::from(occupied));
 				} else if !occupied && late_drop {
-					assert_matches!(
-						action,
-						SendPacket((
-							Control(ControlPacket {
-								control_type: Shutdown,
-								..
-							}),
-							_
-						))
+					assert_matches!(action, WaitForData(_));
+					assert_eq!(
+						c.next_data(now.saturating_add(TSBPD)).map(|m| m.1),
+						Some(Bytes::from_static(b"last"))
 					);
-					assert_eq!(c.handle_input(now, Input::PacketSent), Close);
+					assert_eq!(c.statistics().rx_rejected_data, 0);
+					assert_eq!(c.statistics().rx_dropped_data, u64::from(offset));
+					continue;
 				} else {
 					assert_matches!(action, WaitForData(_));
 					assert_eq!(

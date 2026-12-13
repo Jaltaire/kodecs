@@ -562,11 +562,7 @@ impl DuplexConnection {
 		self.stats.rx_all_bytes += u64::try_from(packet.wire_size()).unwrap();
 		match packet {
 			Packet::Data(_) if self.encrypted == Some(MediaDirection::Send) => self.abort(now),
-			Packet::Data(data) => {
-				if self.receiver().handle_data_packet(now, data).is_err() {
-					self.abort(now);
-				}
-			}
+			Packet::Data(data) => self.receiver().handle_data_packet(now, data),
 			Packet::Control(control) => self.handle_control_packet(now, control),
 		}
 	}

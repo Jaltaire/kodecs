@@ -23,7 +23,6 @@ use crate::{
 
 #[derive(Debug, Eq, PartialEq)]
 pub(crate) enum DataPacketError {
-	SequenceDiscrepancy,
 	// "Dropping packet {}, receive buffer full"
 	BufferFull {
 		seq_number: SeqNumber,
@@ -123,7 +122,7 @@ impl<'a> ReceiverContext<'a> {
 		}
 	}
 
-	pub(crate) fn handle_data_packet(&mut self, now: Instant, data: DataPacket) -> Result<(), DataPacketError> {
+	pub(crate) fn handle_data_packet(&mut self, now: Instant, data: DataPacket) {
 		use Acknowledgement::*;
 		use ControlTypes::*;
 		let bytes = data.wire_size() as u64;
@@ -137,7 +136,7 @@ impl<'a> ReceiverContext<'a> {
 		if data.payload.len() > self.receiver.max_payload_size {
 			self.stats.rx_rejected_data += 1;
 			self.stats.rx_rejected_bytes += bytes;
-			return Ok(());
+			return;
 		}
 		let mut data = data;
 		let data = match self.receiver.decryption.decrypt(&mut data) {
@@ -177,12 +176,9 @@ impl<'a> ReceiverContext<'a> {
 			Err(e) => {
 				use DataPacketError::*;
 				match e {
-					SequenceDiscrepancy | BufferFull { .. } | PacketTooEarly { .. } => {
+					BufferFull { .. } | PacketTooEarly { .. } => {
 						self.stats.rx_rejected_data += 1;
 						self.stats.rx_rejected_bytes += bytes;
-						if e == SequenceDiscrepancy {
-							return Err(e);
-						}
 					}
 					PacketTooLate { .. } => self.stats.rx_belated_data += 1,
 					DecryptionError(_) => {
@@ -193,7 +189,8 @@ impl<'a> ReceiverContext<'a> {
 				}
 			}
 		}
-		Ok(())
+		// Resynchronizing past an unannounced gap counts it as dropped.
+		self.stats.record_receiver_drops(self.receiver.arq.permanent_drops());
 	}
 
 	pub(crate) fn handle_ack2_packet(&mut self, now: Instant, seq_num: FullAckSeqNumber) {

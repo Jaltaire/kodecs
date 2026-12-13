@@ -765,3 +765,49 @@ fn a_nak_carries_whole_runs_within_its_capacity() {
 		losses(&[1, 3, 4, 5, 7, 9, 10])
 	);
 }
+
+/// An empty live receiver resumes at a packet past its capacity, counting the gap the sender
+/// dropped without notice, while one without late drop or with packets buffered refuses it.
+#[test]
+fn an_empty_buffer_resynchronizes_past_its_capacity() {
+	let start = Instant::ZERO;
+	let at = |seq_number| DataPacket {
+		seq_number,
+		..basic_pack()
+	};
+	let mut buf = ReceiveBuffer::new(start, Duration::ZERO, true, SeqNumber(5), PacketCount(10));
+	assert_eq!(
+		buf.push_packet(start, at(SeqNumber(25))),
+		Ok(Received {
+			lrsn: SeqNumber(26),
+			recovered: false
+		})
+	);
+	assert_eq!(buf.permanent_drops(), 20);
+	buf.assert_bounded();
+	assert_eq!(buf.pop_next_message(start).map(|m| m.is_some()), Ok(true));
+	assert!(matches!(
+		buf.push_packet(start, at(SeqNumber(24))),
+		Err(PacketTooLate { .. })
+	));
+
+	// Packets still buffered mark the gap as the sender's to fill, not to skip.
+	assert_eq!(
+		buf.push_packet(start, at(SeqNumber(26))),
+		Ok(Received {
+			lrsn: SeqNumber(27),
+			recovered: false
+		})
+	);
+	assert!(matches!(
+		buf.push_packet(start, at(SeqNumber(40))),
+		Err(PacketTooEarly { .. })
+	));
+
+	let mut buf = ReceiveBuffer::new(start, Duration::ZERO, false, SeqNumber(5), PacketCount(10));
+	assert!(matches!(
+		buf.push_packet(start, at(SeqNumber(25))),
+		Err(PacketTooEarly { .. })
+	));
+	assert_eq!(buf.permanent_drops(), 0);
+}

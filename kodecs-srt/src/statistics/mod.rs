@@ -99,7 +99,8 @@ pub struct SocketStatistics {
 	/// buffered packet exceeds the greater of one second and 125% of the send TSBPD latency.
 	pub tx_dropped_data: u64, // pktSndDropTotal
 
-	/// Sequences made permanently undeliverable by a drop request or playout skip.
+	/// Sequences made permanently undeliverable by a drop request, a playout skip, or an
+	/// empty receiver resynchronizing past its forward window with too-late drop on.
 	pub rx_dropped_data: u64, // pktRcvDropTotal
 
 	/// The total number of packets that failed to be decrypted at the receiver side.
@@ -126,6 +127,9 @@ pub struct SocketStatistics {
 	/// Wire bytes for [`Self::rx_rejected_data`].
 	pub rx_rejected_bytes: u64,
 	/// Data packets exceeding the negotiated payload size or the forward receive window.
+	///
+	/// With too-late drop on, an empty receiver accepts a packet past its window instead and
+	/// counts the skipped sequences in [`Self::rx_dropped_data`].
 	pub rx_rejected_data: u64,
 
 	/// Wire bytes for [`Self::rx_decrypt_errors`].

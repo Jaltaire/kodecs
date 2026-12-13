@@ -237,7 +237,16 @@ impl ReceiveBuffer {
 		}
 		if u64::from(offset) >= self.max_buffer_size.0 {
 			if self.buffer.is_empty() && self.too_late_packet_drop {
-				return Err(DataPacketError::SequenceDiscrepancy);
+				// The sender dropped what the full buffer refused as too late without announcing
+				// it, as libsrt's does, so resume at its next packet and count the gap as dropped.
+				self.permanent_drops += u64::from(offset);
+				self.seqno0 = data.seq_number;
+				self.lrsn = data.seq_number;
+				self.append_data(data);
+				return Ok(DataPacketAction::Received {
+					lrsn: self.lrsn,
+					recovered: false,
+				});
 			}
 			if self.buffer_available() == 0 {
 				return Err(DataPacketError::BufferFull {

@@ -243,7 +243,8 @@ fn run(mut scenario: Scenario) -> Outcome {
 		while flights.peek().is_some_and(|Reverse(flight)| flight.at <= t) {
 			let Reverse(flight) = flights.pop().unwrap();
 			if flight.to_receiver {
-				delivered_to_receiver += 1;
+				// A closed receiver takes nothing, such as an ACK2 to an ACK that crossed the Shutdown.
+				delivered_to_receiver += u64::from(receiver.is_open());
 				receiver.handle_packet_input(local(t), Ok((flight.packet, SENDER.into())));
 			} else {
 				sender.handle_packet_input(t, Ok((flight.packet, RECEIVER.into())));
@@ -511,4 +512,24 @@ fn a_fast_link_recovers_despite_a_slow_rtt_guess() {
 		assert_eq!(outcome.lost, 0, "{outcome:?}");
 		assert!(outcome.receiver.rx_retransmit_data > 0, "nothing was retransmitted");
 	}
+}
+
+/// A receiving application that stalls long enough that the sender drops more than a receive
+/// buffer's worth of packets as too late, announcing nothing: the receiver resumes at the
+/// sender's next packet instead of aborting, and counts every skipped message as dropped.
+#[test]
+fn a_stall_past_the_receive_buffer_resynchronizes() {
+	let mut scenario = Scenario::new(14);
+	// 500 packets a second fill the 256-packet buffer half a second in, and the sender gives up
+	// on the packets it holds back a second after their send time, long before the 3 s stall ends.
+	scenario.messages = 4_000;
+	scenario.pace = Duration::from_millis(2);
+	scenario.latency = Duration::from_millis(120);
+	scenario.recv_buffer = PacketCount(256);
+	scenario.stall = Some((Duration::from_millis(1_000), Duration::from_millis(4_000)));
+	let outcome = run(scenario);
+	assert!(outcome.lost > 256, "the sender dropped too little to skip: {outcome:?}");
+	// Everything after the stall's backlog plays out: a closed receiver would release none of it.
+	assert!(outcome.released > 2_000, "{outcome:?}");
+	assert_eq!(outcome.released + outcome.lost, 4_000, "{outcome:?}");
 }
