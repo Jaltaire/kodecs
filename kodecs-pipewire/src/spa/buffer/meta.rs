@@ -6,17 +6,21 @@ pub use sys::{
 
 /// A cursor record and its inline image, bounded by the enclosing metadata size.
 pub struct MetaCursor<'a> {
+	/// Copy of the cursor ID, position, hotspot and bitmap offset.
 	pub header: sys::spa_meta_cursor,
 	bytes: &'a [u8],
 }
 
 impl<'a> MetaCursor<'a> {
+	/// Read the cursor header and borrow the metadata, returning `None` for a short header.
 	pub fn from_bytes(bytes: &'a [u8]) -> Option<Self> {
 		bytes.get(..size_of::<sys::spa_meta_cursor>())?;
 		// The header contains only integer fields. SPA permits an unaligned byte slice here.
 		let header = unsafe { bytes.as_ptr().cast::<sys::spa_meta_cursor>().read_unaligned() };
 		Some(Self { header, bytes })
 	}
+	/// Borrow the bitmap with its header, or return `None` for absent or out-of-bounds image data.
+	/// The slice spans the absolute byte stride times the height, including row padding.
 	pub fn bitmap(&self) -> Option<(sys::spa_meta_bitmap, &'a [u8])> {
 		let offset = self.header.bitmap_offset as usize;
 		if self.header.id == 0 || offset < size_of::<sys::spa_meta_cursor>() {

@@ -21,6 +21,7 @@ pub(crate) use box_::*;
 mod rc;
 pub use rc::*;
 
+/// Object ID for the core itself, used for connection-wide requests.
 pub const PW_ID_CORE: u32 = crate::sys::PW_ID_CORE;
 
 /// Transparent wrapper around a [core](self).
@@ -35,14 +36,17 @@ pub const PW_ID_CORE: u32 = crate::sys::PW_ID_CORE;
 pub struct Core(crate::sys::pw_core);
 
 impl Core {
+	/// Borrow the underlying C structure.
 	pub fn as_raw(&self) -> &crate::sys::pw_core {
 		&self.0
 	}
 
+	/// Return a non-owning pointer valid only for this borrow.
 	pub fn as_raw_ptr(&self) -> *mut crate::sys::pw_core {
 		std::ptr::addr_of!(self.0).cast_mut()
 	}
 
+	/// Build callbacks for this thread. Keep the registered listener alive to receive events.
 	#[must_use = "Use the builder to register event callbacks"]
 	pub fn add_listener_local(&self) -> ListenerLocalBuilder<'_> {
 		ListenerLocalBuilder {
@@ -51,9 +55,9 @@ impl Core {
 		}
 	}
 
-	/// Do server roundtrip.
+	/// Request a server round trip without waiting, returning a SPA error if submission fails.
 	///
-	/// Ask the server to emit the [`done`](ListenerLocalBuilder::done) event with `seq`.
+	/// Ask the server to emit the [`done`](ListenerLocalBuilder::done) event. Match it against the returned sequence.
 	///
 	/// Since methods are handled in-order and events are delivered in-order, this can be used as a barrier
 	/// to ensure all previous methods and the resulting events have been handled.
@@ -112,6 +116,7 @@ pub struct Listener {
 }
 
 impl Listener {
+	/// Stop receiving events by dropping this registration.
 	pub fn unregister(self) {
 		// Consuming the listener will call drop()
 	}
@@ -279,6 +284,8 @@ impl<'a> ListenerLocalBuilder<'a> {
 	}
 }
 
+/// Core information borrowed for the duration of an info callback.
+/// Text replaces invalid UTF-8 and maps null pointers to empty strings.
 pub struct Info {
 	ptr: ptr::NonNull<crate::sys::pw_core_info>,
 }
@@ -288,35 +295,43 @@ impl Info {
 		Self { ptr: info }
 	}
 
+	/// Core object ID.
 	pub fn id(&self) -> u32 {
 		unsafe { self.ptr.as_ref().id }
 	}
 
+	/// Cookie identifying this server instance.
 	pub fn cookie(&self) -> u32 {
 		unsafe { self.ptr.as_ref().cookie }
 	}
 
+	/// User running the server.
 	pub fn user_name(&self) -> Cow<'_, str> {
 		unsafe { crate::lossy(self.ptr.as_ref().user_name) }
 	}
 
+	/// Host running the server.
 	pub fn host_name(&self) -> Cow<'_, str> {
 		unsafe { crate::lossy(self.ptr.as_ref().host_name) }
 	}
 
+	/// Server version string.
 	pub fn version(&self) -> Cow<'_, str> {
 		unsafe { crate::lossy(self.ptr.as_ref().version) }
 	}
 
+	/// Name of the remote core.
 	pub fn name(&self) -> Cow<'_, str> {
 		unsafe { crate::lossy(self.ptr.as_ref().name) }
 	}
 
+	/// Fields updated by this event.
 	pub fn change_mask(&self) -> ChangeMask {
 		let mask = unsafe { self.ptr.as_ref().change_mask };
 		ChangeMask::from_bits_retain(mask)
 	}
 
+	/// Server properties, if supplied in this event.
 	pub fn props(&self) -> Option<&crate::spa::utils::dict::DictRef> {
 		let props_ptr: *mut crate::spa::utils::dict::DictRef = unsafe { self.ptr.as_ref().props.cast() };
 
@@ -340,8 +355,10 @@ impl fmt::Debug for Info {
 }
 
 bitflags! {
+	/// Fields updated in a core info event.
 	#[derive(Debug, PartialEq, Eq, Clone, Copy)]
 	pub struct ChangeMask: u64 {
+		/// Core properties changed.
 		const PROPS = crate::sys::PW_CORE_CHANGE_MASK_PROPS as u64;
 	}
 }

@@ -7,6 +7,7 @@ use bitflags::bitflags;
 use std::fmt;
 
 bitflags! {
+	/// Access rights for a client on a global object.
 	#[derive(Debug, PartialEq, Eq, Clone, Copy)]
 	pub struct PermissionFlags: u32 {
 		/// An object with this permission is visible to the client. The client will receive registry events for the object and can interact with it.
@@ -15,8 +16,9 @@ bitflags! {
 		const W = crate::sys::PW_PERM_W;
 		/// An object with this permission allows invoking methods on the object. Some of those methods will only query state, others will modify the object. Modifying the object through one of these methods requires the [`W`](Self::W) permission.
 		const X = crate::sys::PW_PERM_X;
-		/// An object this permission can be used as the subject in metadata.
+		/// An object with this permission can be used as the subject in metadata.
 		const M = crate::sys::PW_PERM_M;
+		/// Allow linking nodes even when one cannot see the other.
 		const L = crate::sys::PW_PERM_L;
 	}
 }
@@ -27,6 +29,7 @@ bitflags! {
 pub struct Permission(crate::sys::pw_permission);
 
 impl Permission {
+	/// Pair a global object ID with its granted rights.
 	pub fn new(id: u32, flags: PermissionFlags) -> Self {
 		Self(crate::sys::pw_permission {
 			id,
@@ -34,18 +37,22 @@ impl Permission {
 		})
 	}
 
+	/// Global object ID covered by this entry.
 	pub fn id(&self) -> u32 {
 		self.0.id
 	}
 
+	/// Change which global object this entry covers.
 	pub fn set_id(&mut self, id: u32) {
 		self.0.id = id;
 	}
 
+	/// Rights granted by this entry.
 	pub fn permission_flags(&self) -> PermissionFlags {
 		PermissionFlags::from_bits_retain(self.0.permissions)
 	}
 
+	/// Replace the rights granted by this entry.
 	pub fn set_permission_flags(&mut self, flags: PermissionFlags) {
 		self.0.permissions = flags.bits();
 	}

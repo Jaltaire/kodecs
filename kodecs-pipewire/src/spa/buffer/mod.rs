@@ -5,11 +5,13 @@ pub mod meta;
 
 use std::{fmt::Debug, os::fd::RawFd};
 
+/// Backing storage for a buffer plane.
 #[derive(Copy, Clone, PartialEq, Eq)]
 pub struct DataType(crate::spa::sys::spa_data_type);
 
 #[expect(non_upper_case_globals, reason = "pipewire-rs API names")]
 impl DataType {
+	/// No valid backing storage.
 	pub const Invalid: Self = Self(crate::spa::sys::SPA_DATA_Invalid);
 	/// Pointer to memory, the data field in struct [`Data`] is set.
 	pub const MemPtr: Self = Self(crate::spa::sys::SPA_DATA_MemPtr);
@@ -20,10 +22,12 @@ impl DataType {
 	/// Memory is identified with an id
 	pub const MemId: Self = Self(crate::spa::sys::SPA_DATA_MemId);
 
+	/// Wrap a storage type ID, preserving unknown values.
 	pub fn from_raw(raw: crate::spa::sys::spa_data_type) -> Self {
 		Self(raw)
 	}
 
+	/// Return the SPA storage type ID.
 	pub fn as_raw(&self) -> crate::spa::sys::spa_data_type {
 		self.0
 	}
@@ -47,6 +51,7 @@ impl std::fmt::Debug for DataType {
 }
 
 bitflags::bitflags! {
+	/// Access and mapping flags for one plane.
 	#[derive(Debug, PartialEq, Eq, Clone, Copy)]
 	pub struct DataFlags: u32 {
 		/// Data is readable
@@ -55,33 +60,40 @@ bitflags::bitflags! {
 		const WRITABLE = 1<<1;
 		/// Data pointer can be changed
 		const DYNAMIC = 1<<2;
+		/// Both readable and writable.
 		const READWRITE = Self::READABLE.bits() | Self::WRITABLE.bits();
 	}
 }
 
+/// One buffer plane, including storage and a separately described valid region.
 #[repr(transparent)]
 pub struct Data(crate::spa::sys::spa_data);
 
 impl Data {
+	/// Borrow the plane descriptor without taking ownership of its memory or descriptor.
 	pub fn as_raw(&self) -> &crate::spa::sys::spa_data {
 		&self.0
 	}
 
+	/// How this plane is backed.
 	pub fn type_(&self) -> DataType {
 		DataType::from_raw(self.0.type_)
 	}
 
+	/// Access rights and mapping behavior.
 	pub fn flags(&self) -> DataFlags {
 		DataFlags::from_bits_retain(self.0.flags)
 	}
 
+	/// Raw descriptor field. Only meaningful for descriptor-backed storage. Do not close it.
 	pub fn fd(&self) -> RawFd {
 		// We don't have a reliable way of checking if the fd is invalid or uninitialized, so we just return it as a RawFd.
 		// The client side will need to use unsafe if they want to manipulate the file descriptor.
 		self.0.fd as RawFd
 	}
 
-	/// Borrow the mapped bytes of a readable plane.
+	/// Borrow the entire plane mapping, or `None` if unmapped or unreadable.
+	/// Consult [`Self::chunk`] for the valid region within these bytes.
 	pub fn data(&self) -> Option<&[u8]> {
 		if self.0.data.is_null() || !self.flags().contains(DataFlags::READABLE) {
 			return None;
@@ -109,6 +121,7 @@ impl Debug for Data {
 }
 
 bitflags::bitflags! {
+	/// Status of the data in a chunk.
 	#[derive(Debug, PartialEq, Eq, Clone, Copy)]
 	pub struct ChunkFlags: i32 {
 		/// Chunk data is corrupted in some way
@@ -116,38 +129,47 @@ bitflags::bitflags! {
 	}
 }
 
+/// The valid region of a plane. Check offsets and lengths against the mapping before slicing.
 #[repr(transparent)]
 pub struct Chunk(crate::spa::sys::spa_chunk);
 
 impl Chunk {
+	/// Borrow the underlying chunk descriptor.
 	pub fn as_raw(&self) -> &crate::spa::sys::spa_chunk {
 		&self.0
 	}
 
+	/// Number of valid bytes.
 	pub fn size(&self) -> u32 {
 		self.0.size
 	}
 
+	/// Set the valid byte count through this reference.
 	pub fn size_mut(&mut self) -> &mut u32 {
 		&mut self.0.size
 	}
 
+	/// Start of valid data in bytes, modulo the plane capacity.
 	pub fn offset(&self) -> u32 {
 		self.0.offset
 	}
 
+	/// Edit the byte offset into the plane.
 	pub fn offset_mut(&mut self) -> &mut u32 {
 		&mut self.0.offset
 	}
 
+	/// Signed step in bytes between consecutive rows or samples.
 	pub fn stride(&self) -> i32 {
 		self.0.stride
 	}
 
+	/// Edit the signed stride in bytes.
 	pub fn stride_mut(&mut self) -> &mut i32 {
 		&mut self.0.stride
 	}
 
+	/// Status flags for this region.
 	pub fn flags(&self) -> ChunkFlags {
 		ChunkFlags::from_bits_retain(self.0.flags)
 	}
@@ -169,6 +191,8 @@ impl Debug for Chunk {
 pub struct Buffer(crate::spa::sys::spa_buffer);
 
 impl Buffer {
+	/// Borrow an existing SPA buffer exclusively without taking ownership.
+	///
 	/// # Safety
 	/// The buffer and its plane, chunk, mapping, and metadata allocations must
 	/// be valid for their advertised lengths and exclusively borrowed for the returned lifetime,
@@ -188,6 +212,7 @@ impl Buffer {
 	}
 
 	/// Mutably borrow the mapped bytes of writable plane `index`.
+	/// Returns `None` for an absent, unmapped or read-only plane.
 	///
 	/// Planes can share memory, such as NV12's two planes in one `MemFd`, so only one is
 	/// borrowed at a time.

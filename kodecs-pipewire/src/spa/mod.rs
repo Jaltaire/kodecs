@@ -1,4 +1,5 @@
 //! SPA types for video and audio streaming.
+/// Buffer storage, valid byte ranges and per-frame metadata.
 pub mod buffer;
 pub use buffer::meta;
 pub mod param;
@@ -9,6 +10,7 @@ pub mod utils;
 /// C ABI declarations generated from the PipeWire SPA headers.
 #[expect(clippy::allow_attributes, reason = "bindgen output")]
 #[allow(
+	missing_docs,
 	non_upper_case_globals,
 	non_camel_case_types,
 	non_snake_case,

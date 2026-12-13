@@ -34,7 +34,9 @@ pub struct LoopRc {
 }
 
 impl LoopRc {
-	/// Create a new [`LoopRc`].
+	/// Initialize PipeWire and create the loop without running it.
+	/// Returns [`Error::Load`] if the library is unavailable or [`Error::CreationFailed`]
+	/// if PipeWire cannot construct the loop.
 	pub fn new(properties: Option<&crate::spa::utils::dict::DictRef>) -> Result<Self, Error> {
 		let loop_ = LoopBox::new(properties)?;
 
@@ -59,6 +61,7 @@ impl LoopRc {
 		}
 	}
 
+	/// Make a weak reference that does not keep the object alive.
 	pub fn downgrade(&self) -> LoopWeak {
 		let weak = Rc::downgrade(&self.inner);
 		LoopWeak { weak }
@@ -91,6 +94,7 @@ pub struct LoopWeak {
 }
 
 impl LoopWeak {
+	/// Acquire a strong reference, or return `None` if the last owner has dropped.
 	pub fn upgrade(&self) -> Option<LoopRc> {
 		self.weak.upgrade().map(|inner| LoopRc { inner })
 	}

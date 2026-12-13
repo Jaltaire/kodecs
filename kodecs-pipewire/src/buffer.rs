@@ -74,7 +74,8 @@ impl Buffer<'_> {
 		unsafe { &*buffer.cast::<crate::spa::buffer::Buffer>() }.datas()
 	}
 
-	/// Mutably borrow the mapped bytes of writable plane `index`, `None` on an input stream.
+	/// Mutably borrow the mapped bytes of writable plane `index`.
+	/// Returns `None` on input or for a missing, unmapped or read-only plane.
 	///
 	/// Planes can share memory, such as NV12's two planes in one `MemFd`, so only one is
 	/// borrowed at a time:
@@ -110,6 +111,7 @@ impl Buffer<'_> {
 		self.spa()?.chunk_mut(index)
 	}
 
+	/// Suggested playback amount for this cycle, in frames for audio. Zero means no suggestion.
 	pub fn requested(&self) -> u64 {
 		unsafe { self.buf.as_ref().requested }
 	}

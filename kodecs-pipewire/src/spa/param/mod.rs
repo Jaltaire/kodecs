@@ -3,9 +3,11 @@
 
 //! Types for dealing with SPA parameters.
 
+/// Audio sample layouts, rates and channel positions.
 pub mod audio;
 pub mod format;
 pub mod format_utils;
+/// Video pixel layouts, dimensions, timing and colorimetry.
 pub mod video;
 
 /// Different parameter types that can be queried

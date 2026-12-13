@@ -44,6 +44,17 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 Objects are not [`Send`]; drive a [`main_loop::MainLoop`] on its own thread and talk to
 it through a [`channel`].
 
+## Callbacks and blocking
+
+[`main_loop::MainLoop::run`] blocks until quit. Use [`loop_::Loop::iterate`] for a bounded
+wait. Requests such as [`core::Core::sync`] return before the reply. Keep driving the
+loop to receive events, including errors reported later by the server.
+
+Keep the listener returned by `register`. Dropping it stops future callbacks, even if
+the current callback drops it. Callbacks run on the registering thread and may reenter
+when you call PipeWire. Release mutable borrows before such calls. Blocking inside a
+callback stalls the loop, and panicking across the C callback boundary aborts the process.
+
 ## Smart pointers to PipeWire objects
 
 `*Rc` types share ownership of an object and hold a reference to the objects it depends
@@ -52,6 +63,7 @@ an `*Rc`'s object without keeping it alive. [`properties::PropertiesBox`] unique
 properties dictionary.
 "#
 )]
+#![warn(missing_docs)]
 #![cfg(target_os = "linux")]
 #![cfg_attr(
 	not(test),
@@ -85,6 +97,7 @@ pub mod fuzz;
 pub mod keys;
 pub mod loop_;
 pub mod main_loop;
+/// Metadata properties attached to global objects.
 pub mod metadata;
 pub mod node;
 pub mod permissions;
@@ -93,6 +106,7 @@ pub mod proxy;
 pub mod registry;
 pub mod spa;
 pub mod stream;
+/// PipeWire interface names advertised by the registry.
 pub mod types;
 
 mod error;
@@ -109,6 +123,7 @@ pub use loader::{LoadError, load};
 /// C ABI declarations generated from the PipeWire client headers.
 #[expect(clippy::allow_attributes, reason = "bindgen output")]
 #[allow(
+	missing_docs,
 	non_upper_case_globals,
 	non_camel_case_types,
 	non_snake_case,

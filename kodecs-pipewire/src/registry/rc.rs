@@ -58,7 +58,8 @@ impl RegistryRc {
 	/// The proxy holds this registry's core, so it stays connected while the proxy lives.
 	///
 	/// # Errors
-	/// If `T` does not match the type of the global object, [`Error::WrongProxyType`] is returned.
+	/// Returns [`Error::WrongProxyType`] for unknown or mismatched interfaces and [`Error::NoMemory`]
+	/// if PipeWire cannot allocate the proxy. Binding does not wait for the server to reply.
 	pub fn bind<T: ProxyT, P: AsRef<crate::spa::utils::dict::DictRef>>(
 		&self,
 		object: &GlobalObject<P>,
@@ -89,6 +90,7 @@ impl RegistryRc {
 			.map_err(|(_, e)| e)
 	}
 
+	/// Make a weak reference that does not keep the object alive.
 	pub fn downgrade(&self) -> RegistryWeak {
 		let weak = Rc::downgrade(&self.inner);
 		RegistryWeak { weak }
@@ -117,6 +119,7 @@ pub struct RegistryWeak {
 }
 
 impl RegistryWeak {
+	/// Acquire a strong reference, or return `None` if the last owner has dropped.
 	pub fn upgrade(&self) -> Option<RegistryRc> {
 		self.weak.upgrade().map(|inner| RegistryRc { inner })
 	}

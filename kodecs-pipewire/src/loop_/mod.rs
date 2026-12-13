@@ -29,6 +29,7 @@ pub use rc::*;
 pub struct Loop(crate::sys::pw_loop);
 
 impl Loop {
+	/// Borrow the underlying C structure.
 	pub fn as_raw(&self) -> &crate::sys::pw_loop {
 		&self.0
 	}
@@ -49,6 +50,7 @@ impl Loop {
 		unsafe { self.0.utils.as_ref() }.expect("pw_loop has no utils").iface
 	}
 
+	/// Return a non-owning pointer valid only for this borrow.
 	pub fn as_raw_ptr(&self) -> *mut crate::sys::pw_loop {
 		std::ptr::addr_of!(self.0).cast_mut()
 	}
@@ -113,7 +115,7 @@ impl Loop {
 	///
 	/// This function will block
 	/// up to the provided timeout and then dispatch the fds with activity.
-	/// The number of dispatched fds is returned.
+	/// Returns the number of dispatched descriptors or a negative error code.
 	///
 	/// This will automatically call [`Self::enter()`] on the loop before iterating, and [`Self::leave()`] afterwards.
 	///
@@ -194,6 +196,9 @@ impl Loop {
 	///     std::mem::forget(loop_.add_io(file, IoFlags::IN, |_| ()));
 	/// }
 	/// ```
+	///
+	/// # Panics
+	/// Panics if PipeWire cannot create the event source.
 	#[must_use]
 	pub fn add_io<I, F>(&self, io: I, event_mask: IoFlags, callback: F) -> IoSource<'_, I>
 	where
@@ -262,6 +267,9 @@ impl Loop {
 	///
 	/// This can be enabled and disabled as needed with the `enabled` parameter,
 	/// and also with the `enable` method on the returned source.
+	///
+	/// # Panics
+	/// Panics if PipeWire cannot create the event source.
 	#[must_use]
 	pub fn add_idle<F>(&self, enabled: bool, callback: F) -> IdleSource<'_>
 	where
@@ -290,6 +298,9 @@ impl Loop {
 	/// Register a new event with a callback that is called when the event happens.
 	///
 	/// The returned [`EventSource`] can be used to trigger the event.
+	///
+	/// # Panics
+	/// Panics if PipeWire cannot create the event source.
 	#[must_use]
 	pub fn add_event<F>(&self, callback: F) -> EventSource<'_>
 	where
@@ -320,6 +331,9 @@ impl Loop {
 	/// The timer will start out inactive, and the returned [`TimerSource`] can be used to arm the timer, or disarm it again.
 	///
 	/// The callback will be provided with the number of timer expirations since the callback was last called.
+	///
+	/// # Panics
+	/// Panics if PipeWire cannot create the event source.
 	#[must_use]
 	pub fn add_timer<F>(&self, callback: F) -> TimerSource<'_>
 	where
@@ -370,8 +384,11 @@ impl Loop {
 /// Timeout for [`Loop::iterate()`]
 #[derive(Debug, Clone)]
 pub enum Timeout {
+	/// Poll ready sources without waiting.
 	None,
+	/// Wait until an event or error wakes the loop.
 	Infinite,
+	/// Wait up to this duration, truncated to whole milliseconds and capped by the loop at `i32::MAX` ms.
 	Finite(Duration),
 }
 
@@ -389,6 +406,7 @@ impl TryFrom<Timeout> for c_int {
 	}
 }
 
+/// A registered event source with a borrowed SPA handle.
 pub trait IsSource {
 	/// Return a valid pointer to a raw `spa_source`.
 	fn as_ptr(&self) -> *mut crate::spa::sys::spa_source;
@@ -527,7 +545,7 @@ impl<'l> TimerSource<'l> {
 	/// Arm or disarm the timer.
 	///
 	/// The timer will be called the next time after the provided `value` duration.
-	/// After that, the timer will be repeatedly called again at the the specified `interval`.
+	/// After that, the timer will be repeatedly called again at the specified `interval`.
 	///
 	/// If `interval` is `None` or zero, the timer will only be called once. \
 	/// If `value` is `None` or zero, the timer will be disabled.

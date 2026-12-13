@@ -7,6 +7,9 @@ use std::io::{Result, Write};
 /// Writes native-endian, eight-byte padded SPA frames.
 pub struct PodSerializer;
 impl PodSerializer {
+	/// Write one padded frame, returning the writer and byte count including padding.
+	/// May block on the writer. Propagates write errors and returns `InvalidData` for
+	/// strings containing NUL, nested objects or lengths that cannot be encoded.
 	pub fn serialize<W: Write>(mut writer: W, value: &Value) -> Result<(W, u64)> {
 		let mut bytes = Vec::new();
 		frame(&mut bytes, value)?;

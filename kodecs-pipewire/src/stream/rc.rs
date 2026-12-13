@@ -35,11 +35,13 @@ pub struct StreamRc {
 }
 
 impl StreamRc {
+	/// Create an unconnected stream that owns its properties and retains the core.
+	/// Returns `InteriorNul` for a NUL in the name or `CreationFailed` if PipeWire cannot create it.
 	pub fn new(core: CoreRc, name: &str, properties: PropertiesBox) -> Result<StreamRc, Error> {
 		StreamRc::new_cstr(core, &CString::new(name)?, properties)
 	}
 
-	/// Initialises a new stream with the given `name` as C String and `properties`.
+	/// Create an unconnected stream with a C name, returning `CreationFailed` if creation fails.
 	pub fn new_cstr(core: CoreRc, name: &CStr, properties: PropertiesBox) -> Result<StreamRc, Error> {
 		unsafe {
 			let stream = crate::loaded().pw_stream_new(core.as_raw_ptr(), name.as_ptr(), properties.into_raw());
@@ -53,6 +55,7 @@ impl StreamRc {
 		}
 	}
 
+	/// Make a weak reference that does not keep the object alive.
 	pub fn downgrade(&self) -> StreamWeak {
 		let weak = Rc::downgrade(&self.inner);
 		StreamWeak { weak }
@@ -81,6 +84,7 @@ pub struct StreamWeak {
 }
 
 impl StreamWeak {
+	/// Acquire a strong reference, or return `None` if the last owner has dropped.
 	pub fn upgrade(&self) -> Option<StreamRc> {
 		self.weak.upgrade().map(|inner| StreamRc { inner })
 	}

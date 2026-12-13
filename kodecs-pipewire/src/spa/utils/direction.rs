@@ -3,18 +3,23 @@
 
 //! SPA direction.
 
+/// Direction of data flow relative to the stream.
 #[derive(Copy, Clone, PartialEq, Eq)]
 pub struct Direction(crate::spa::sys::spa_direction);
 
 #[expect(non_upper_case_globals, reason = "pipewire-rs API names")]
 impl Direction {
+	/// Capture data from the graph.
 	pub const Input: Self = Self(crate::spa::sys::SPA_DIRECTION_INPUT);
+	/// Send playback data to the graph.
 	pub const Output: Self = Self(crate::spa::sys::SPA_DIRECTION_OUTPUT);
 
+	/// Wrap a direction ID, preserving unknown values.
 	pub fn from_raw(raw: crate::spa::sys::spa_direction) -> Self {
 		Self(raw)
 	}
 
+	/// Return the SPA direction ID.
 	pub fn as_raw(&self) -> crate::spa::sys::spa_direction {
 		self.0
 	}

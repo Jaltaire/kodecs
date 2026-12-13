@@ -7,9 +7,13 @@
 pub enum Error {
 	/// `libpipewire-0.3.so.0` or one of its symbols is unavailable.
 	Load(crate::LoadError),
+	/// PipeWire could not create the requested object or connection.
 	CreationFailed,
+	/// PipeWire could not allocate a proxy.
 	NoMemory,
+	/// The interface is unknown or does not match the requested proxy type.
 	WrongProxyType,
+	/// A PipeWire call returned a negative SPA result.
 	SpaError(crate::spa::utils::result::Error),
 	/// [`Stream::connect`](crate::stream::Stream::connect) got a flag [`StreamFlags`](crate::stream::StreamFlags) does not define.
 	UnsupportedFlags,

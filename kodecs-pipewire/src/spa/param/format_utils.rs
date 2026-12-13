@@ -23,6 +23,8 @@ fn object(pod: &Pod) -> Result<PodObject<'_>, Error> {
 	}
 	Ok(obj)
 }
+/// Read the media type and subtype IDs without validating media-specific properties.
+/// Returns `EINVAL` for a malformed object, a non-format POD or missing or undecodable IDs.
 pub fn parse_format(format: &Pod) -> Result<(MediaType, MediaSubtype), Error> {
 	let o = object(format)?;
 	let id = |key| match o

@@ -3,9 +3,11 @@ use std::fmt;
 // Macro generating the ObjectType enum
 macro_rules! object_type {
     ($( ($x:ident, $version:ident) ),*) => {
+        /// Interface type of a PipeWire object.
         #[derive(Debug, Eq, PartialEq, Clone)]
         pub enum ObjectType {
-            $($x,)*
+            $(#[doc = concat!("The `PipeWire:Interface:", stringify!($x), "` interface.")] $x,)*
+            /// An unrecognized interface name, preserved verbatim.
             Other(String),
         }
 
@@ -19,6 +21,7 @@ macro_rules! object_type {
                 }
             }
 
+            /// Borrow the full interface name used by the protocol.
             pub fn to_str(&self) -> &str {
                 match self {
                     $(

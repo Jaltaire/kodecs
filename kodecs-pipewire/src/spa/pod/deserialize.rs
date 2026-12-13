@@ -10,6 +10,8 @@ use std::io::Result;
 /// Reads a streaming POD frame and returns the unused bytes.
 pub struct PodDeserializer;
 impl PodDeserializer {
+	/// Decode the first padded frame, returning the remaining bytes and the owned value.
+	/// Returns `InvalidData` for truncated or unsupported frames and malformed value bodies.
 	pub fn deserialize_any_from(input: &[u8]) -> Result<(&[u8], Value)> {
 		let (kind, body, rest) = split(input)?;
 		Ok((

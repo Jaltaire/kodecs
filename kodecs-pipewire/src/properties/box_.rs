@@ -98,6 +98,7 @@ impl PropertiesBox {
 		Ok(())
 	}
 
+	/// Remove a property. Missing keys and keys containing NUL have no effect.
 	pub fn remove<T>(&mut self, key: T)
 	where
 		T: Into<Vec<u8>>,
@@ -109,6 +110,7 @@ impl PropertiesBox {
 		unsafe { crate::loaded().pw_properties_set(self.as_raw_ptr(), key.as_ptr(), std::ptr::null()) };
 	}
 
+	/// Remove all properties.
 	pub fn clear(&mut self) {
 		unsafe { crate::loaded().pw_properties_clear(self.as_raw_ptr()) }
 	}

@@ -8,6 +8,7 @@ use bitflags::bitflags;
 pub use crate::spa::sys::spa_dict_item;
 use std::{ffi::CStr, fmt, marker::PhantomData};
 
+/// Borrowed SPA dictionary of C string keys and values.
 #[repr(transparent)]
 pub struct DictRef(crate::spa::sys::spa_dict);
 

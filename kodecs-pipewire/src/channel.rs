@@ -82,7 +82,10 @@ pub struct Receiver<T: 'static> {
 impl<T: 'static> Receiver<T> {
 	/// Attach the receiver to a loop with a callback.
 	///
-	/// This will make the loop call the callback with any messages that get sent to the receiver.
+	/// The loop invokes the callback for queued messages on its own thread.
+	///
+	/// # Panics
+	/// Panics if PipeWire cannot register the channel descriptor.
 	#[must_use]
 	pub fn attach<F>(self, loop_: &Loop, callback: F) -> AttachedReceiver<'_, T>
 	where
@@ -159,7 +162,8 @@ impl<T> Clone for Sender<T> {
 impl<T> Sender<T> {
 	/// Send a message to the associated receiver.
 	///
-	/// Never blocks. Fails with the message once the [`Receiver`] drops.
+	/// Locks the queue without waiting for delivery or capacity.
+	/// Returns the unsent message once the [`Receiver`] drops.
 	pub fn send(&self, t: T) -> Result<(), T> {
 		let mut state = self.channel.lock();
 		if state.closed {

@@ -1,6 +1,8 @@
 //! Native-endian SPA POD frames.
+/// Decode native-endian SPA frames.
 pub mod deserialize;
 mod frame;
+/// Encode native-endian SPA frames.
 pub mod serialize;
 use crate::spa::utils::{Choice, Fd, Fraction, Id, Rectangle};
 pub use PropertyFlags as PodPropFlags;
@@ -126,6 +128,7 @@ pub struct Property {
 }
 
 impl Property {
+	/// Build a property with no flags.
 	pub fn new(key: u32, value: Value) -> Self {
 		Self {
 			key,

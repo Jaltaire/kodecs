@@ -41,6 +41,7 @@ impl Proxy {
 		self.ptr.as_ptr()
 	}
 
+	/// Build callbacks for this thread. Keep the registered listener alive to receive events.
 	#[must_use = "Use the builder to register event callbacks"]
 	pub fn add_listener_local(&self) -> ProxyListenerLocalBuilder<'_> {
 		ProxyListenerLocalBuilder {
@@ -49,11 +50,12 @@ impl Proxy {
 		}
 	}
 
+	/// Local proxy ID on this connection, distinct from the global ID.
 	pub fn id(&self) -> u32 {
 		unsafe { crate::loaded().pw_proxy_get_id(self.as_ptr()) }
 	}
 
-	/// Get the type of the proxy as well as it's version.
+	/// Get the type of the proxy as well as its version.
 	pub fn get_type(&self) -> (ObjectType, u32) {
 		unsafe {
 			let mut version = 0;
@@ -123,21 +125,24 @@ macro_rules! impl_proxy_wrapper {
 }
 pub(crate) use impl_proxy_wrapper;
 
-// Trait implemented by high level proxy wrappers
+/// A typed wrapper around a PipeWire proxy.
 pub trait ProxyT {
 	// Add Sized restriction on those methods so it can be used as a
 	// trait object, see E0038
+	/// Interface this wrapper represents.
 	fn type_() -> ObjectType
 	where
 		Self: Sized;
 
+	/// Consume the wrapper and return its proxy, keeping the connection alive.
 	fn upcast(self) -> Proxy;
+	/// Borrow the underlying proxy.
 	fn upcast_ref(&self) -> &Proxy;
 
 	/// Downcast the provided proxy to `Self` without checking that the type matches.
 	///
 	/// This function should not be used by applications.
-	/// If you really do need a way to downcast a proxy to it's type, please open an issue.
+	/// If you really do need a way to downcast a proxy to its type, please open an issue.
 	///
 	/// # Safety
 	/// It must be manually ensured that the provided proxy is actually a proxy representing the created type. \
@@ -147,7 +152,7 @@ pub trait ProxyT {
 		Self: Sized;
 }
 
-// Trait implemented by listener on high level proxy wrappers.
+/// An event registration for a typed proxy.
 pub trait Listener {}
 
 /// An owned listener for proxy events.

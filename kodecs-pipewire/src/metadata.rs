@@ -25,6 +25,7 @@ pub struct Metadata {
 crate::proxy::impl_proxy_wrapper!(Metadata, ObjectType::Metadata);
 
 impl Metadata {
+	/// Build callbacks for this thread. Keep the registered listener alive to receive events.
 	#[must_use = "Use the builder to register event callbacks"]
 	pub fn add_listener_local(&self) -> MetadataListenerLocalBuilder<'_> {
 		MetadataListenerLocalBuilder {
@@ -33,12 +34,16 @@ impl Metadata {
 		}
 	}
 
-	/// Set a metadata property.
+	/// Request a property update, or remove the key with `value = None`.
+	/// Does not wait for the server or report the method status.
 	///
 	/// # Permissions
 	/// Requires [`W`](crate::permissions::PermissionFlags::W) and
 	/// [`X`](crate::permissions::PermissionFlags::X) on the metadata.
 	/// Also requires [`M`](crate::permissions::PermissionFlags::M) on the `subject` global.
+	///
+	/// # Errors
+	/// Returns `InteriorNul` if any argument contains a NUL byte.
 	pub fn set_property(
 		&self,
 		subject: u32,
@@ -53,7 +58,8 @@ impl Metadata {
 		Ok(())
 	}
 
-	/// Set a metadata property.
+	/// Request a property update, or remove the key with `value = None`.
+	/// Does not wait for the server or report the method status.
 	///
 	/// # Permissions
 	/// Requires [`W`](crate::permissions::PermissionFlags::W) and

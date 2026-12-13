@@ -44,14 +44,17 @@ pub use rc::*;
 pub struct Registry(crate::sys::pw_registry);
 
 impl Registry {
+	/// Borrow the underlying C structure.
 	pub fn as_raw(&self) -> &crate::sys::pw_registry {
 		&self.0
 	}
 
+	/// Return a non-owning pointer valid only for this borrow.
 	pub fn as_raw_ptr(&self) -> *mut crate::sys::pw_registry {
 		std::ptr::addr_of!(self.0).cast_mut()
 	}
 
+	/// Build callbacks for this thread. Keep the registered listener alive to receive events.
 	#[must_use = "Use the builder to register event callbacks"]
 	pub fn add_listener_local(&self) -> ListenerLocalBuilder<'_> {
 		ListenerLocalBuilder {
@@ -60,7 +63,8 @@ impl Registry {
 		}
 	}
 
-	/// Attempt to destroy the global object with the specified id on the remote.
+	/// Request removal of the global ID. The result reports submission errors.
+	/// Watch [`ListenerLocalBuilder::global_remove`] for removal.
 	///
 	/// # Permissions
 	/// Requires [`X`](crate::permissions::PermissionFlags::X) permissions on the global.
@@ -121,7 +125,8 @@ pub struct Listener {
 impl<'a> ListenerLocalBuilder<'a> {
 	/// Set the registry `global` event callback of the listener.
 	///
-	/// This event is emitted when a new global object is available.
+	/// Called for initial and newly visible globals. Bind here or copy the announcement with
+	/// [`GlobalObject::to_owned`] before its borrowed properties expire.
 	///
 	/// # Callback parameters
 	/// `global`: The new global object
@@ -235,12 +240,18 @@ impl<'a> ListenerLocalBuilder<'a> {
 	}
 }
 
+/// A registry announcement. Call [`to_owned`](Self::to_owned) to keep it beyond the callback.
 #[derive(Debug)]
 pub struct GlobalObject<P: AsRef<crate::spa::utils::dict::DictRef>> {
+	/// Global ID, which the server can reuse after removal.
 	pub id: u32,
+	/// Access rights granted to this client.
 	pub permissions: PermissionFlags,
+	/// Interface to request when binding a proxy.
 	pub type_: ObjectType,
+	/// Highest interface version advertised by the server.
 	pub version: u32,
+	/// Object properties, if included in the announcement.
 	pub props: Option<P>,
 }
 
@@ -270,6 +281,7 @@ impl GlobalObject<&crate::spa::utils::dict::DictRef> {
 }
 
 impl<P: AsRef<crate::spa::utils::dict::DictRef>> GlobalObject<P> {
+	/// Copy the announcement and its dictionary. The copy does not keep the remote object alive.
 	pub fn to_owned(&self) -> GlobalObject<PropertiesBox> {
 		GlobalObject {
 			id: self.id,

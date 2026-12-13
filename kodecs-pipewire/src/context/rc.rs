@@ -45,6 +45,7 @@ pub struct ContextRc {
 }
 
 impl ContextRc {
+	/// Create a context that retains the loop and consumes the properties. Returns `CreationFailed` on failure.
 	pub fn new<T: IsLoopRc>(loop_: &T, properties: Option<PropertiesBox>) -> Result<Self, Error> {
 		let loop_: Box<dyn AsRef<Loop>> = Box::new(loop_.clone());
 		let props = properties.map_or(ptr::null(), |props| props.into_raw()).cast_mut();
@@ -63,11 +64,14 @@ impl ContextRc {
 
 	// TODO: from_raw()
 
+	/// Make a weak reference that does not keep the object alive.
 	pub fn downgrade(&self) -> ContextWeak {
 		let weak = Rc::downgrade(&self.inner);
 		ContextWeak { weak }
 	}
 
+	/// Start a daemon connection, consuming the properties. Returns `CreationFailed` if setup fails.
+	/// Drive the loop for server replies and subsequent core errors.
 	pub fn connect_rc(&self, properties: Option<PropertiesBox>) -> Result<CoreRc, Error> {
 		let properties = properties.map_or(ptr::null_mut(), |p| p.into_raw());
 
@@ -79,6 +83,8 @@ impl ContextRc {
 		}
 	}
 
+	/// Connect over an existing socket, transferring the descriptor and properties to PipeWire.
+	/// Returns `CreationFailed` if setup fails. Drive the loop for server replies.
 	pub fn connect_fd_rc(&self, fd: OwnedFd, properties: Option<PropertiesBox>) -> Result<CoreRc, Error> {
 		let properties = properties.map_or(ptr::null_mut(), |p| p.into_raw());
 
@@ -114,6 +120,7 @@ pub struct ContextWeak {
 }
 
 impl ContextWeak {
+	/// Acquire a strong reference, or return `None` if the last owner has dropped.
 	pub fn upgrade(&self) -> Option<ContextRc> {
 		self.weak.upgrade().map(|inner| ContextRc { inner })
 	}

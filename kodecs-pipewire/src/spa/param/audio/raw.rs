@@ -9,6 +9,7 @@ use crate::spa::utils::{
 };
 
 bitflags::bitflags! {
+	/// Channel positioning flags for raw audio.
 	#[derive(Debug, PartialEq, Eq, Clone, Copy)]
 	pub struct AudioInfoRawFlags: u32 {
 		/// the position array explicitly contains unpositioned channels.
@@ -22,6 +23,7 @@ bitflags::bitflags! {
 pub struct AudioInfoRaw(crate::spa::sys::spa_audio_info_raw);
 
 impl AudioInfoRaw {
+	/// Start with no format, rate or channels and unspecified channel positions.
 	pub fn new() -> Self {
 		Self(crate::spa::sys::spa_audio_info_raw {
 			format: AudioFormat::Unknown.as_raw(),
@@ -32,39 +34,51 @@ impl AudioInfoRaw {
 		})
 	}
 
+	/// Set the sample format and layout.
 	pub fn set_format(&mut self, format: AudioFormat) {
 		self.0.format = format.as_raw();
 	}
 
+	/// Sample format and layout.
 	pub fn format(&self) -> AudioFormat {
 		AudioFormat::from_raw(self.0.format)
 	}
 
+	/// Set the channel positioning flags.
 	pub fn set_flags(&mut self, flags: AudioInfoRawFlags) {
 		self.0.flags = flags.bits();
 	}
 
+	/// Channel positioning flags.
 	pub fn flags(&self) -> AudioInfoRawFlags {
 		AudioInfoRawFlags::from_bits_retain(self.0.flags)
 	}
 
+	/// Set the sample rate in Hz.
 	pub fn set_rate(&mut self, rate: u32) {
 		self.0.rate = rate;
 	}
 
+	/// Sample rate in Hz.
 	pub fn rate(&self) -> u32 {
 		self.0.rate
 	}
 
+	/// Set the channel count without changing the position array.
+	///
+	/// # Panics
+	/// Panics above [`MAX_CHANNELS`](super::MAX_CHANNELS).
 	pub fn set_channels(&mut self, channels: u32) {
 		assert!(channels as usize <= self.0.position.len());
 		self.0.channels = channels;
 	}
 
+	/// Number of samples in one audio frame, one per channel.
 	pub fn channels(&self) -> u32 {
 		self.0.channels
 	}
 
+	/// Replace the SPA channel IDs in sample order. A zero first ID sets `UNPOSITIONED`, otherwise it is cleared.
 	pub fn set_position(&mut self, position: [u32; crate::spa::sys::SPA_AUDIO_MAX_CHANNELS as usize]) {
 		self.0.position = position;
 		if position[0] == 0 {
@@ -74,16 +88,26 @@ impl AudioInfoRaw {
 		};
 	}
 
+	/// SPA channel IDs in sample order. Only the first [`channels`](Self::channels) entries apply.
 	pub fn position(&self) -> [u32; crate::spa::sys::SPA_AUDIO_MAX_CHANNELS as usize] {
 		self.0.position
 	}
 
-	/// helper function to parse format properties type
+	/// Apply negotiated audio properties, retaining omitted format, rate and channel count.
+	/// Clears all flags if there is one position ID per channel. Otherwise resets the
+	/// positions and replaces all flags with `UNPOSITIONED`.
+	///
+	/// Returns `EINVAL` without modifying `self` for a non-format object, invalid framing,
+	/// a malformed audio property, negative rates or channel counts, or more than
+	/// [`MAX_CHANNELS`](super::MAX_CHANNELS) channels. Properties of an unexpected type are ignored.
 	pub fn parse(&mut self, format: &crate::spa::pod::Pod) -> Result<SpaSuccess, Error> {
 		crate::spa::param::format_utils::audio(format, self)
 	}
 
 	/// Obtain an [`AudioInfoRaw`] from a raw `spa_audio_info_raw` variant.
+	///
+	/// # Panics
+	/// Panics if the channel count exceeds the position array length.
 	pub fn from_raw(raw: crate::spa::sys::spa_audio_info_raw) -> Self {
 		assert!(raw.channels as usize <= raw.position.len());
 		Self(raw)

@@ -24,6 +24,8 @@ impl Pod {
 		// Pod is transparent over the whole frame, including its padding.
 		Some(unsafe { &*(frame as *const [u8] as *const Pod) })
 	}
+	/// Borrow a complete padded POD from a C pointer.
+	///
 	/// # Safety
 	/// The eight-byte-aligned pointer must address the entire padded frame,
 	/// initialized and immutable for the returned lifetime.
@@ -38,12 +40,16 @@ impl Pod {
 		let bytes = unsafe { std::slice::from_raw_parts(ptr.cast(), len) };
 		unsafe { &*(bytes as *const [u8] as *const Pod) }
 	}
+	/// Borrow the header, payload and trailing padding.
 	pub fn as_bytes(&self) -> &[u8] {
 		&self.0
 	}
+	/// Return the borrowed frame address for C calls. Do not mutate or free it.
 	pub fn as_raw_ptr(&self) -> *mut sys::spa_pod {
 		self.0.as_ptr().cast_mut().cast()
 	}
+	/// Read the object header and property frames without decoding their values.
+	/// Returns `InvalidData` for a non-object or incomplete framing.
 	pub fn as_object(&self) -> Result<PodObject<'_>> {
 		let (kind, body, _) = split(self.as_bytes())?;
 		if kind != sys::SPA_TYPE_Object {
@@ -55,8 +61,11 @@ impl Pod {
 
 /// A format object whose property values borrow their padded frames.
 pub struct PodObject<'a> {
+	/// SPA object type ID defining the property keys.
 	pub type_: u32,
+	/// Object ID, such as the parameter ID for a format.
 	pub id: u32,
+	/// Properties in wire order, including duplicates.
 	pub properties: Vec<PodProp<'a>>,
 }
 impl<'a> PodObject<'a> {
@@ -73,21 +82,25 @@ impl<'a> PodObject<'a> {
 		}
 		Ok(Self { type_, id, properties })
 	}
+	/// Borrow the first property with this key, or `None` if absent.
 	pub fn find_prop(&self, id: Id) -> Option<&PodProp<'a>> {
 		self.properties.iter().find(|p| p.key == id.0)
 	}
 }
 /// A property header and its length-checked body.
 pub struct PodProp<'a> {
+	/// Property key in the enclosing object’s namespace.
 	pub key: u32,
 	flags: PropertyFlags,
 	kind: u32,
 	data: &'a [u8],
 }
 impl PodProp<'_> {
+	/// Property attributes, including unknown bits.
 	pub fn flags(&self) -> PropertyFlags {
 		self.flags
 	}
+	/// Decode the property, returning `InvalidData` for a malformed or unsupported value.
 	pub fn value(&self) -> Result<Value> {
 		leaf(self.kind, self.data)
 	}
@@ -123,11 +136,13 @@ pub(super) fn split(mut input: &[u8]) -> Result<(u32, &[u8], &[u8])> {
 
 /// Fixed-width values that SPA can place in an array or choice.
 pub trait CanonicalFixedSizedPod: Copy {
+	/// SPA type ID shared by the elements.
 	const TYPE: u32;
+	/// Encoded bytes per element, excluding headers and padding.
 	const SIZE: usize;
-	#[doc(hidden)]
+	/// Append one element body without a header or padding.
 	fn encode(self, out: &mut Vec<u8>);
-	#[doc(hidden)]
+	/// Decode one element body, returning an error for invalid input.
 	fn decode(input: &[u8]) -> Result<Self>;
 }
 
