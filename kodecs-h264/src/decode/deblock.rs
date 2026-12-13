@@ -239,8 +239,8 @@ pub(crate) struct Edge {
 	bs: [u8; 4],
 	alpha: i16,
 	beta: i16,
-	/// tC0 by bS, 0 where bS is 0 or 4.
-	tc0: [i16; 5],
+	/// Chroma clipping limit by bS for the weak filter.
+	tc: &'static [i16; 4],
 }
 
 impl Edge {
@@ -250,19 +250,29 @@ impl Edge {
 	/// intra macroblock on either side, so all of it.
 	pub(crate) fn new(bs: [u8; 4], index_a: usize, index_b: usize) -> Self {
 		assert!(bs == [4; 4] || !bs.contains(&4), "an edge's bS of 4 is all of it");
-		let tc0 = |b: usize| i16::from(TC0[index_a][b]);
+		// Include bS 0 so inactive quarters need no branch. A nonzero bS can
+		// have tC0 = 0, but its chroma limit tC0 + 1 is always positive.
+		const TC: [[i16; 4]; TC0.len()] = {
+			let mut tc = [[0; 4]; TC0.len()];
+			let mut i = 0;
+			while i < TC0.len() {
+				let [a, b, c] = TC0[i];
+				tc[i] = [0, a as i16 + 1, b as i16 + 1, c as i16 + 1];
+				i += 1;
+			}
+			tc
+		};
 		Self {
 			bs,
 			alpha: ALPHA[index_a].into(),
 			beta: BETA[index_b].into(),
-			tc0: [0, tc0(0), tc0(1), tc0(2), 0],
+			tc: &TC[index_a],
 		}
 	}
 
-	/// Filters the `N` lines of the edge whose first q0 sample is `data[origin]`, reading p3 to
-	/// q3 (p1 to q1 for `CHROMA`) across it, as [`filter_line`] does each, but every line at once:
-	/// the lines are loaded into lanes, transposed for a vertical edge, and filtered without
-	/// branches, which the compiler vectorizes.
+	/// Filters the `N` lines of the edge whose first q0 sample is `data[origin]`.
+	/// A vertical edge loads and transposes p3 to q3 even for chroma, which uses
+	/// just p1 to q1. LLVM vectorizes [`filter_line`]'s arithmetic across the lines.
 	#[inline(always)]
 	pub(crate) fn filter<const N: usize, const CHROMA: bool>(
 		&self,
@@ -295,6 +305,14 @@ impl Edge {
 					let at = origin + i * stride - 4 * stride;
 					data[at..at + N].copy_from_slice(out);
 				}
+			}
+		} else if CHROMA {
+			// Interleave just p0 and q0 to avoid a full inverse transpose. Taking
+			// the same eight-byte slice as the load lets LLVM reuse its bounds check.
+			let [_, _, _, p0, q0, ..] = &out;
+			for k in 0..N {
+				let at = origin + k * stride - 4;
+				data[at..at + 8][3..5].copy_from_slice(&[p0[k], q0[k]]);
 			}
 		} else {
 			// p3 and q3 go back as they came.
@@ -330,7 +348,7 @@ impl Edge {
 		let mut tc0 = [0i16; N];
 		for (k, tc0) in tc0.iter_mut().enumerate() {
 			let b = self.bs[k / per];
-			*tc0 = if b == 0 { -1 } else { self.tc0[usize::from(b)] };
+			*tc0 = self.tc[usize::from(b)] - 1;
 		}
 		let beta = self.beta;
 		let [_, s2, s1, s0, t0, t1, t2, _] = s;

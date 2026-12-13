@@ -40,6 +40,13 @@ keeps output bit-exact and every proof passing, and reports its effect.
   by 4.6% in `swole sim`. Compiling the portable filter for AVX2 on top of
   branchless selection gave no clear whole-clip wall-time win. Keep the
   existing AVX2 16-wide luma motion compensation.
+- On x86_64, [precomputing clipping limits and writing vertical chroma pairs
+  directly](https://github.com/moq-dev/kodecs/pull/287) cut simulated cycles
+  by 1.2–1.7% on x264 camera Baseline
+  and Main 720p, whole and packetized. The edge filter still takes 15% on
+  Main. For chroma, compare native time too. The previous full inverse
+  transpose added overlapping stack stores and reloads on x86_64 that
+  instruction counts missed.
 - Next, measure byte-wise NEON and AVX2 deblocking against the vectorized
   Rust, then chroma motion compensation, CABAC residual decoding and the
   4x4 inverse transform. Keep using the per-kernel benches and the whole

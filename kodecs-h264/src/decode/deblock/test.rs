@@ -31,6 +31,24 @@ fn uniform_strengths() {
 	}
 }
 
+/// At indexA 16, all weak strengths have tC0 = 0. Only bS 0 leaves the
+/// boundary alone. The other quarters still get a nonzero tC on both planes.
+#[test]
+fn zero_tc0() {
+	let edge = Edge::new([0, 1, 2, 3], 16, 16);
+	let line = [100, 100, 100, 100, 103, 103, 103, 103];
+	let filtered = [100, 100, 100, 101, 102, 103, 103, 103];
+	let mut data = [line; 16];
+	edge.filter::<16, false>(data.as_flattened_mut(), 4, 8, false);
+	assert_eq!(data[..4], [line; 4]);
+	assert_eq!(data[4..], [filtered; 12]);
+
+	let mut data = [line; 8];
+	edge.filter::<8, true>(data.as_flattened_mut(), 4, 8, false);
+	assert_eq!(data[..2], [line; 2]);
+	assert_eq!(data[2..], [filtered; 6]);
+}
+
 /// Each edge filtered whole, its lines in lanes, matches [`filter_line`] on each
 /// line alone: luma and chroma, across and along rows, at every bS,
 /// indexA, and indexB, over samples close enough that most lines filter.
