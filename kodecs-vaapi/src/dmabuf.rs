@@ -15,8 +15,9 @@
 use std::io::{Seek, SeekFrom};
 use std::os::fd::{AsRawFd, OwnedFd};
 
+use crate::bindings;
 use crate::{
-	Color, Display, DrmPrimeSurfaceDescriptor, ExternalBufferDescriptor, MemoryType, Surface, UsageHint,
+	Color, Display, DrmPrimeSurfaceDescriptor, Surface, SurfaceMemoryDescriptor, UsageHint,
 	VADRMPRIMESurfaceDescriptor, VA_FOURCC_ARGB, VA_FOURCC_BGRA, VA_FOURCC_BGRX, VA_FOURCC_I420, VA_FOURCC_NV12,
 	VA_FOURCC_P010, VA_FOURCC_RGBA, VA_FOURCC_RGBX, VA_FOURCC_XRGB, VA_FOURCC_YUY2, VA_FOURCC_YV12, VA_RT_FORMAT_RGB32,
 	VA_RT_FORMAT_YUV420, VA_RT_FORMAT_YUV420_10, VA_RT_FORMAT_YUV422,
@@ -209,11 +210,9 @@ impl DmaBuf {
 	}
 }
 
-impl ExternalBufferDescriptor for DmaBuf {
-	const MEMORY_TYPE: MemoryType = MemoryType::DrmPrime2;
-	type DescriptorAttribute = VADRMPRIMESurfaceDescriptor;
-
-	fn va_surface_attribute(&mut self) -> Self::DescriptorAttribute {
+impl DmaBuf {
+	/// The DRM PRIME 2 descriptor `vaCreateSurfaces` imports this buffer through.
+	fn descriptor(&self) -> VADRMPRIMESurfaceDescriptor {
 		// `import` has checked the format and the plane count; an unmapped format
 		// reaching here anyway goes out as zero, which the driver refuses.
 		let mut descriptor = VADRMPRIMESurfaceDescriptor {
@@ -239,6 +238,21 @@ impl ExternalBufferDescriptor for DmaBuf {
 		}
 
 		descriptor
+	}
+}
+
+impl SurfaceMemoryDescriptor for DmaBuf {
+	fn create_with<R>(
+		&mut self,
+		mut attrs: Vec<bindings::VASurfaceAttrib>,
+		create: impl FnOnce(&mut [bindings::VASurfaceAttrib]) -> R,
+	) -> R {
+		// Neither moved nor touched until `create` returns, so the pointer the attribute takes
+		// from it last borrows it. The fd it names stays open in `self`, which the surface owns.
+		let mut descriptor = self.descriptor();
+		attrs.push(bindings::VASurfaceAttrib::new_drm_prime_2_memory_type());
+		attrs.push(bindings::VASurfaceAttrib::new_drm_prime_2_descriptor(&mut descriptor));
+		create(&mut attrs)
 	}
 }
 

@@ -31,15 +31,6 @@ pub trait SurfaceMemoryDescriptor {
 	) -> R;
 }
 
-/// VA memory types, aka `VA_SURFACE_ATTRIB_MEM_TYPE_*`.
-#[repr(u32)]
-pub enum MemoryType {
-	Va = bindings::VA_SURFACE_ATTRIB_MEM_TYPE_VA,
-	V4L2 = bindings::VA_SURFACE_ATTRIB_MEM_TYPE_V4L2,
-	UserPtr = bindings::VA_SURFACE_ATTRIB_MEM_TYPE_USER_PTR,
-	DrmPrime2 = bindings::VA_SURFACE_ATTRIB_MEM_TYPE_DRM_PRIME_2,
-}
-
 /// Used when we want the VA driver to allocate surface memory for us. In this case we don't need
 /// to add any specific attribute for surface creation.
 impl SurfaceMemoryDescriptor for () {
@@ -48,46 +39,6 @@ impl SurfaceMemoryDescriptor for () {
 		mut attrs: Vec<bindings::VASurfaceAttrib>,
 		create: impl FnOnce(&mut [bindings::VASurfaceAttrib]) -> R,
 	) -> R {
-		create(&mut attrs)
-	}
-}
-
-/// Sealed trait pattern to avoid reimplementation of our local traits.
-mod private {
-	pub trait Sealed {}
-}
-
-/// Trait for types that can be used as a `VASurfaceAttribExternalBufferDescriptor`.
-pub trait SurfaceExternalDescriptor: private::Sealed {}
-impl private::Sealed for bindings::VASurfaceAttribExternalBuffers {}
-impl SurfaceExternalDescriptor for bindings::VASurfaceAttribExternalBuffers {}
-impl private::Sealed for bindings::VADRMPRIMESurfaceDescriptor {}
-impl SurfaceExternalDescriptor for bindings::VADRMPRIMESurfaceDescriptor {}
-
-/// Trait allowing to import an external memory source to use with a surface by setting the
-/// `VASurfaceAttribMemoryType` and `VASurfaceAttribExternalBuffers` attributes.
-pub trait ExternalBufferDescriptor {
-	/// Memory type to set for `VASurfaceAttribMemoryType`.
-	const MEMORY_TYPE: MemoryType;
-	/// Type of the descriptor to be set with `VASurfaceAttribExternalBuffers`.
-	type DescriptorAttribute: SurfaceExternalDescriptor;
-
-	/// Returns the `Self::DescriptorAttribute` instance allowing this memory to be imported
-	/// into VAAPI.
-	fn va_surface_attribute(&mut self) -> Self::DescriptorAttribute;
-}
-
-impl<T: ExternalBufferDescriptor> SurfaceMemoryDescriptor for T {
-	fn create_with<R>(
-		&mut self,
-		mut attrs: Vec<bindings::VASurfaceAttrib>,
-		create: impl FnOnce(&mut [bindings::VASurfaceAttrib]) -> R,
-	) -> R {
-		// Neither moved nor touched until `create` returns, so the pointer the attribute takes
-		// from it last borrows it.
-		let mut desc = self.va_surface_attribute();
-		attrs.push(bindings::VASurfaceAttrib::new_memory_type(Self::MEMORY_TYPE));
-		attrs.push(bindings::VASurfaceAttrib::new_buffer_descriptor(&mut desc));
 		create(&mut attrs)
 	}
 }
@@ -146,15 +97,17 @@ impl bindings::VASurfaceAttrib {
 		}
 	}
 
-	pub fn new_memory_type(mem_type: MemoryType) -> Self {
+	/// Marks the surface as importing DRM PRIME 2 memory, the only external memory the crate takes.
+	pub fn new_drm_prime_2_memory_type() -> Self {
 		Self {
 			type_: bindings::VASurfaceAttribType::VASurfaceAttribMemoryType,
 			flags: bindings::VA_SURFACE_ATTRIB_SETTABLE,
-			value: bindings::VAGenericValue::from(mem_type as i32),
+			value: bindings::VAGenericValue::from(bindings::VA_SURFACE_ATTRIB_MEM_TYPE_DRM_PRIME_2 as i32),
 		}
 	}
 
-	pub fn new_buffer_descriptor<T: SurfaceExternalDescriptor>(desc: &mut T) -> Self {
+	/// Points the driver at `desc`, which must stay in place until `vaCreateSurfaces` returns.
+	pub fn new_drm_prime_2_descriptor(desc: &mut bindings::VADRMPRIMESurfaceDescriptor) -> Self {
 		Self {
 			type_: bindings::VASurfaceAttribType::VASurfaceAttribExternalBufferDescriptor,
 			flags: bindings::VA_SURFACE_ATTRIB_SETTABLE,

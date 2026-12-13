@@ -45,7 +45,8 @@ fn a_surface_keeps_its_display_alive() {
 	);
 }
 
-/// The driver reads an imported buffer's descriptor through the attribute pointing at it.
+/// The driver reads an imported buffer's descriptor through the attribute pointing at it, which
+/// the mock accepts only alongside the DRM PRIME 2 memory type.
 #[test]
 fn an_imported_dmabuf_hands_the_driver_its_descriptor() {
 	use std::os::fd::{AsRawFd, OwnedFd};

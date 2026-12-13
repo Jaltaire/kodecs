@@ -601,10 +601,19 @@ impl VaApi for Mock {
 			_ => unsafe { std::slice::from_raw_parts(attrib_list, num_attribs as usize) },
 		};
 		let mut state = self.check(dpy);
+		let memory_type = attribs
+			.iter()
+			.find(|attrib| attrib.type_ == VASurfaceAttribType::VASurfaceAttribMemoryType)
+			// Safe because a memory type attribute carries its type in the integer field.
+			.map(|attrib| unsafe { attrib.value.value.i } as u32);
 		for attrib in attribs {
 			if attrib.type_ == VASurfaceAttribType::VASurfaceAttribExternalBufferDescriptor {
-				// Safe because the crate imports only DRM PRIME descriptors, and libva's contract
-				// has this attribute point at one, which the driver reads during the call.
+				ensure!(
+					memory_type == Some(VA_SURFACE_ATTRIB_MEM_TYPE_DRM_PRIME_2),
+					"a descriptor imported as memory type {memory_type:#x?}"
+				);
+				// Safe because the memory type checked above makes the attribute point at a DRM
+				// PRIME 2 descriptor, which libva's contract keeps readable during the call.
 				let descriptor = unsafe { attrib.value.value.p.cast::<VADRMPRIMESurfaceDescriptor>().read() };
 				state.imports.push(descriptor);
 			}
