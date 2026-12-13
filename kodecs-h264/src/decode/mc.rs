@@ -14,8 +14,8 @@ use vstd::prelude::*;
 pub const PAD: usize = 32;
 
 /// The widest picture any level allows, in samples: 16 * 1055 (see `Sps::lemma_dpb_bounded`).
-#[cfg_attr(verus_keep_ghost, verus_verify)]
-#[cfg_attr(not(verus_keep_ghost), expect(dead_code, reason = "only the proofs read it"))]
+#[cfg(verus_keep_ghost)]
+#[verus_verify]
 pub const MAX_DIM: usize = 16880;
 
 /// Which motion compensation kernels a `Kernels` table, and so a decoder, runs.
@@ -50,13 +50,7 @@ pub type Average16 = unsafe fn(*mut u8, usize, *const u8, *const u8, usize);
 #[cfg_attr(verus_keep_ghost, verifier::external_derive(Debug))]
 #[derive(Debug)]
 pub struct Kernels {
-	#[cfg_attr(
-		not(any(test, fuzzing)),
-		expect(dead_code, reason = "the tests and fuzzers name the set that failed")
-	)]
 	set: Set,
-	/// Whether the narrow blocks and empty entries run the portable kernels, not the scalar ones.
-	portable: bool,
 	h16: Option<Filter16>,
 	v16: Option<Filter16>,
 	hv16: Option<Filter16>,
@@ -674,23 +668,22 @@ fn average(dst: &mut [u8], dst_stride: usize, a: &[u8], b: &[u8], w: usize, h: u
 impl Kernels {
 	/// The table of set `set`, when this CPU runs it.
 	pub fn new(set: Set) -> Option<Self> {
-		let scalar = Self {
+		let base = Self {
 			set,
-			portable: set != Set::Scalar,
 			h16: None,
 			v16: None,
 			hv16: None,
 			avg16: None,
 		};
 		match set {
-			Set::Scalar | Set::Portable => Some(scalar),
+			Set::Scalar | Set::Portable => Some(base),
 			#[cfg(target_arch = "x86_64")]
 			Set::Intrinsics if std::is_x86_feature_detected!("avx2") => Some(Self {
 				h16: Some(kernels::intrinsics::h16),
 				v16: Some(kernels::intrinsics::v16),
 				hv16: Some(kernels::intrinsics::hv16),
 				avg16: Some(kernels::intrinsics::avg16),
-				..scalar
+				..base
 			}),
 			#[cfg(all(target_arch = "x86_64", target_os = "linux"))]
 			Set::Asm if std::is_x86_feature_detected!("avx2") => Some(Self {
@@ -698,7 +691,7 @@ impl Kernels {
 				v16: Some(kernels::asm::v16),
 				hv16: Some(kernels::asm::hv16),
 				avg16: Some(kernels::intrinsics::avg16),
-				..scalar
+				..base
 			}),
 			_ => None,
 		}
@@ -726,10 +719,10 @@ impl Kernels {
 			unsafe { avg16(dst.as_mut_ptr(), dst_stride, a.as_ptr(), b.as_ptr(), h) };
 			return;
 		}
-		if self.portable {
-			kernels::portable::average(dst, dst_stride, a, b, w, h);
-		} else {
+		if self.set == Set::Scalar {
 			average(dst, dst_stride, a, b, w, h);
+		} else {
+			kernels::portable::average(dst, dst_stride, a, b, w, h);
 		}
 	}
 
@@ -776,14 +769,14 @@ impl Kernels {
 			unsafe { kernel(dst.as_mut_ptr(), dst_stride, src.as_ptr().add(g), src_stride, h) };
 			return;
 		}
-		let f = match (kind, self.portable) {
+		let f = match (kind, self.set) {
 			(Filter::Copy, _) => kernels::scalar::copy,
-			(Filter::H, false) => kernels::scalar::h,
-			(Filter::V, false) => kernels::scalar::v,
-			(Filter::Hv, false) => kernels::scalar::hv,
-			(Filter::H, true) => kernels::portable::h,
-			(Filter::V, true) => kernels::portable::v,
-			(Filter::Hv, true) => kernels::portable::hv,
+			(Filter::H, Set::Scalar) => kernels::scalar::h,
+			(Filter::V, Set::Scalar) => kernels::scalar::v,
+			(Filter::Hv, Set::Scalar) => kernels::scalar::hv,
+			(Filter::H, _) => kernels::portable::h,
+			(Filter::V, _) => kernels::portable::v,
+			(Filter::Hv, _) => kernels::portable::hv,
 		};
 		f(dst, dst_stride, src, g, src_stride, w, h);
 	}

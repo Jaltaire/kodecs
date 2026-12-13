@@ -272,7 +272,7 @@ impl Edge {
 
 	/// Filters the `N` lines of the edge whose first q0 sample is `data[origin]`.
 	/// A vertical edge loads and transposes p3 to q3 even for chroma, which uses
-	/// just p1 to q1. LLVM vectorizes [`filter_line`]'s arithmetic across the lines.
+	/// just p1 to q1. LLVM vectorizes the filter across the lines.
 	#[inline(always)]
 	pub(crate) fn filter<const N: usize, const CHROMA: bool>(
 		&self,
@@ -323,8 +323,7 @@ impl Edge {
 		}
 	}
 
-	/// [`filter_line`] on each lane of `s`, its eight samples p3 to q3 by lane, into `out`: one
-	/// loop of selects without branches, which the compiler vectorizes across the lanes.
+	/// Filters the eight samples p3 to q3 in each lane of `s` into `out`.
 	#[inline(always)]
 	fn lanes<const N: usize, const CHROMA: bool>(&self, s: &[[u8; N]; 8], out: &mut [[u8; N]; 8]) {
 		if self.bs[0] == 4 {
@@ -651,8 +650,8 @@ mod transpose {
 /// Filters one line of samples across an edge, p3 to p0 then q0 to q3 (8.7.2), with
 /// `index_a` and `index_b` already clipped to 0..=51, or `None` when filterSamplesFlag leaves
 /// it as it is. A chroma line reads only p1 to q1.
-#[cfg_attr(not(test), expect(dead_code, reason = "the reference the lanes are tested against"))]
-pub fn filter_line(line: [u8; 8], bs: u8, index_a: usize, index_b: usize, chroma: bool) -> Option<[u8; 8]> {
+#[cfg(test)]
+fn filter_line(line: [u8; 8], bs: u8, index_a: usize, index_b: usize, chroma: bool) -> Option<[u8; 8]> {
 	let s = line.map(i32::from);
 	let [p3, p2, p1, p0, q0, q1, q2, q3] = s;
 	let alpha = i32::from(ALPHA[index_a]);

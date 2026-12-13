@@ -201,6 +201,26 @@ fn reconfigure_round_trips_without_drift() {
 	assert_eq!(rates, [low, high, low, high]);
 }
 
+/// Even two buffers from the same encoder are foreign to a different session.
+#[test]
+fn foreign_buffers_never_reach_the_driver() {
+	let mut frame = [0u8; 12];
+	let mut session = mock::session(NV_ENC_CONFIG::default());
+	let other = mock::session(NV_ENC_CONFIG::default());
+	mock::driver(|driver| driver.input = Some((NonNull::from(&mut frame).cast(), 4)));
+	for (foreign_input, foreign_output) in [(true, false), (false, true), (true, true)] {
+		let input = if foreign_input { &other } else { &session };
+		let output = if foreign_output { &other } else { &session };
+		let input = input.create_input_buffer().unwrap();
+		let output = output.create_output_bitstream().unwrap();
+		let rejected = session
+			.encode_picture(input, output, EncodePictureParams::default())
+			.expect_err("submitted another session's buffer");
+		assert_eq!(rejected.error.kind(), ErrorKind::InvalidParam);
+	}
+	assert!(mock::driver(|driver| !driver.calls.contains(&"encode")));
+}
+
 /// A picture the driver accepted but holds for more input keeps both buffers
 /// in the session, untouched, until the driver accepts end of stream.
 #[test]

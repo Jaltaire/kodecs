@@ -45,8 +45,7 @@ of [main](https://github.com/moq-dev/kodecs/commit/5c783a5c9315f9b8d6be13c1e8294
   the 19 targets in `.github/workflows/fuzz.yml` with their regression tests.
 - These libraries keep stream state in memory. Recheck if a crate gains a
   persistent store. Use the latest [code audit](/quest/m2/audit-code.md#test-coverage)
-  for line coverage. Its 2026-11-30 figures predate the H.264 parser and
-  Opus rewrites and exclude hardware and vivid.
+  for line coverage. Check the ignored hardware and vivid cases separately.
 
 Settled (2026-12-10, `/quest-plan` backlog audit):
 
