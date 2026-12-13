@@ -32,6 +32,10 @@ pub trait Decode {
 
 	/// Forget all history, keeping the gain.
 	fn reset(&mut self) -> Result<(), Error>;
+
+	/// The range coder's state after the last packet (`OPUS_GET_FINAL_RANGE`), which matches
+	/// the encoder's for that packet, or 0 when the packet was concealed.
+	fn final_range(&self) -> Result<u32, Error>;
 }
 
 /// An encoder, as moq-audio drives one.
@@ -44,6 +48,10 @@ pub trait Encode {
 
 	/// Target `bitrate` bits per second from the next frame on.
 	fn set_bitrate(&mut self, bitrate: u32) -> Result<(), Error>;
+
+	/// The range coder's state after the last packet (`OPUS_GET_FINAL_RANGE`), or 0 when it
+	/// carries no coded frame.
+	fn final_range(&self) -> Result<u32, Error>;
 }
 
 /// What a decoder outputs.
@@ -86,8 +94,11 @@ impl fmt::Display for Version {
 /// An Opus implementation under test.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Implementation {
-	/// Safe Rust libopus 1.6.1.
+	/// Safe Rust libopus 1.6.1, with SIMD kernels where the CPU has them.
 	KodecsOpus,
+	/// kodecs-opus with every kernel on the target's baseline instruction set
+	/// ([`kodecs_opus::scalar`]), the tier that matches C libopus without SIMD by construction.
+	KodecsOpusScalar,
 	/// C libopus itself, without SIMD, which kodecs-opus matches bit for bit.
 	Libopus(Version),
 	/// C libopus with SIMD and runtime CPU detection, as it ships. Only benchmarks time it: its
@@ -101,15 +112,19 @@ impl Implementation {
 	/// Every implementation, references included.
 	pub const ALL: &[Self] = &[
 		Self::KodecsOpus,
+		Self::KodecsOpusScalar,
 		Self::Libopus(Version::V1_6_1),
 		#[cfg(libopus_simd)]
 		Self::LibopusSimd(Version::V1_6_1),
 	];
 
+	/// Both kodecs-opus tiers, which the differential suites each check against C libopus.
+	pub const KODECS: [Self; 2] = [Self::KodecsOpus, Self::KodecsOpusScalar];
+
 	/// The C library this implementation is, if it is one.
 	pub fn libopus(self) -> Option<&'static libopus::Library> {
 		match self {
-			Self::KodecsOpus => None,
+			Self::KodecsOpus | Self::KodecsOpusScalar => None,
 			Self::Libopus(version) => Some(libopus::Library::load(version, libopus::Build::Scalar)),
 			#[cfg(libopus_simd)]
 			Self::LibopusSimd(version) => Some(libopus::Library::load(version, libopus::Build::Simd)),
@@ -121,9 +136,13 @@ impl Implementation {
 		if let Some(library) = self.libopus() {
 			return Ok(Box::new(library.decoder(config)?));
 		}
-		let mut decoder = kodecs_opus::Decoder::new(config.sample_rate, &config.mapping)?;
-		decoder.set_gain(config.gain)?;
-		Ok(Box::new(KodecsDecoder { inner: decoder }))
+		let scalar = self == Self::KodecsOpusScalar;
+		let inner = tier(scalar, || {
+			let mut decoder = kodecs_opus::Decoder::new(config.sample_rate, &config.mapping)?;
+			decoder.set_gain(config.gain)?;
+			Ok(decoder)
+		})?;
+		Ok(Box::new(KodecsDecoder { inner, scalar }))
 	}
 
 	/// An encoder for `config`.
@@ -131,11 +150,15 @@ impl Implementation {
 		if let Some(library) = self.libopus() {
 			return Ok(Box::new(library.encoder(config)?));
 		}
-		let mut encoder = kodecs_opus::Encoder::new(config.sample_rate, config.channels, config.application)?;
-		encoder.set_bitrate(config.bitrate)?;
-		encoder.set_signal(config.signal)?;
-		encoder.set_dtx(config.dtx)?;
-		Ok(Box::new(KodecsEncoder { inner: encoder }))
+		let scalar = self == Self::KodecsOpusScalar;
+		let inner = tier(scalar, || {
+			let mut encoder = kodecs_opus::Encoder::new(config.sample_rate, config.channels, config.application)?;
+			encoder.set_bitrate(config.bitrate)?;
+			encoder.set_signal(config.signal)?;
+			encoder.set_dtx(config.dtx)?;
+			Ok(encoder)
+		})?;
+		Ok(Box::new(KodecsEncoder { inner, scalar }))
 	}
 }
 
@@ -143,6 +166,7 @@ impl fmt::Display for Implementation {
 	fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
 		match self {
 			Self::KodecsOpus => f.write_str("kodecs-opus"),
+			Self::KodecsOpusScalar => f.write_str("kodecs-opus-scalar"),
 			Self::Libopus(version) => write!(f, "libopus-{version}"),
 			#[cfg(libopus_simd)]
 			Self::LibopusSimd(version) => write!(f, "libopus-{version}-simd"),
@@ -150,35 +174,50 @@ impl fmt::Display for Implementation {
 	}
 }
 
+/// Run `f` on the scalar tier when `scalar`, else as the CPU allows.
+fn tier<R>(scalar: bool, f: impl FnOnce() -> R) -> R {
+	if scalar { kodecs_opus::scalar(f) } else { f() }
+}
+
 struct KodecsDecoder {
 	inner: kodecs_opus::Decoder,
+	scalar: bool,
 }
 
 impl Decode for KodecsDecoder {
 	fn decode(&mut self, packet: &[u8], pcm: &mut [f32]) -> Result<usize, Error> {
-		self.inner.decode_float(packet, pcm)
+		tier(self.scalar, || self.inner.decode_float(packet, pcm))
 	}
 
 	fn reset(&mut self) -> Result<(), Error> {
-		self.inner.reset()
+		tier(self.scalar, || self.inner.reset())
+	}
+
+	fn final_range(&self) -> Result<u32, Error> {
+		Ok(self.inner.final_range())
 	}
 }
 
 struct KodecsEncoder {
 	inner: kodecs_opus::Encoder,
+	scalar: bool,
 }
 
 impl Encode for KodecsEncoder {
 	fn encode(&mut self, pcm: &[f32], packet: &mut [u8]) -> Result<usize, Error> {
-		self.inner.encode_float(pcm, packet)
+		tier(self.scalar, || self.inner.encode_float(pcm, packet))
 	}
 
 	fn reset(&mut self) -> Result<(), Error> {
-		self.inner.reset()
+		tier(self.scalar, || self.inner.reset())
 	}
 
 	fn set_bitrate(&mut self, bitrate: u32) -> Result<(), Error> {
 		self.inner.set_bitrate(bitrate)
+	}
+
+	fn final_range(&self) -> Result<u32, Error> {
+		Ok(self.inner.final_range())
 	}
 }
 

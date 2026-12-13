@@ -15,11 +15,20 @@ pub const COUNT: usize = 12;
 /// Where `just fetch` unpacks the vectors.
 const VECTORS: &str = env!("OPUS_TESTVECTORS");
 
-/// The packets of vector `number` (1 to 12), an empty one for each loss.
+/// One packet of a vector.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Packet {
+	/// Empty for a loss.
+	pub data: Vec<u8>,
+	/// The encoder's final range after it, which the decoder's must match.
+	pub final_range: u32,
+}
+
+/// The packets of vector `number` (1 to 12).
 ///
 /// The `.bit` format is `opus_demo`'s: each packet is a big-endian length and the encoder's
 /// final range, then the packet itself.
-pub fn packets(number: usize) -> Vec<Vec<u8>> {
+pub fn packets(number: usize) -> Vec<Packet> {
 	let path = Path::new(VECTORS).join(format!("testvector{number:02}.bit"));
 	let bytes =
 		std::fs::read(&path).unwrap_or_else(|err| panic!("reading {}: {err}; run `just fetch`", path.display()));
@@ -28,17 +37,31 @@ pub fn packets(number: usize) -> Vec<Vec<u8>> {
 	while !rest.is_empty() {
 		let (header, body) = rest.split_at(8);
 		let len = u32::from_be_bytes(header[..4].try_into().unwrap()) as usize;
+		let final_range = u32::from_be_bytes(header[4..].try_into().unwrap());
 		let (packet, tail) = body.split_at(len);
-		packets.push(packet.to_vec());
+		packets.push(Packet {
+			data: packet.to_vec(),
+			final_range,
+		});
 		rest = tail;
 	}
 	packets
 }
 
+/// A decode of a vector.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Decoded {
+	/// Interleaved float output.
+	pub pcm: Vec<f32>,
+	/// The indices of packets whose decoder final range differs from the one recorded, checked
+	/// as `opus_demo` does after a received packet where the encoder's is not 0, and on the first.
+	pub range_mismatches: Vec<usize>,
+}
+
 /// Decode vector `number` to `channels` (1 or 2) at 48 kHz through `implementation`, the
-/// way `opus_demo -d 48000 <channels>` does, as float; [`to_i16`] converts it to what
-/// `opus_demo` writes.
-pub fn decode(implementation: Implementation, number: usize, channels: u8) -> Result<Vec<f32>, Error> {
+/// way `opus_demo -d 48000 <channels>` does, as float, checking each packet's final range as
+/// it does; [`to_i16`] converts the output to what `opus_demo` writes.
+pub fn decode(implementation: Implementation, number: usize, channels: u8) -> Result<Decoded, Error> {
 	let config = DecoderConfig {
 		sample_rate: 48_000,
 		mapping: Mapping::family0(channels)?,
@@ -50,19 +73,30 @@ pub fn decode(implementation: Implementation, number: usize, channels: u8) -> Re
 
 /// Decode `packets` to float, concealing each empty one with the last packet's duration as
 /// `opus_demo` does.
-pub fn decode_with(decoder: &mut dyn Decode, channels: usize, packets: &[Vec<u8>]) -> Result<Vec<f32>, Error> {
-	let mut out = Vec::new();
+pub fn decode_with(decoder: &mut dyn Decode, channels: usize, packets: &[Packet]) -> Result<Decoded, Error> {
+	let mut decoded = Decoded {
+		pcm: Vec::new(),
+		range_mismatches: Vec::new(),
+	};
 	let mut pcm = vec![0.0; MAX_FRAME * channels];
 	let mut last = MAX_FRAME;
-	for packet in packets {
-		let room = if packet.is_empty() { last } else { MAX_FRAME };
-		let samples = decoder.decode(packet, &mut pcm[..room * channels])?;
-		if !packet.is_empty() {
+	// Each packet after a loss goes unchecked, as in opus_demo, which also skips the first; every
+	// vector starts with a received packet, so this checks it.
+	let mut lost_prev = false;
+	for (index, packet) in packets.iter().enumerate() {
+		let lost = packet.data.is_empty();
+		let room = if lost { last } else { MAX_FRAME };
+		let samples = decoder.decode(&packet.data, &mut pcm[..room * channels])?;
+		if !lost {
 			last = samples;
 		}
-		out.extend_from_slice(&pcm[..samples * channels]);
+		if packet.final_range != 0 && !lost && !lost_prev && decoder.final_range()? != packet.final_range {
+			decoded.range_mismatches.push(index);
+		}
+		lost_prev = lost;
+		decoded.pcm.extend_from_slice(&pcm[..samples * channels]);
 	}
-	Ok(out)
+	Ok(decoded)
 }
 
 /// Convert float output to 16 bits with libopus's `FLOAT2INT16`: scale, clamp, and round
@@ -90,8 +124,7 @@ pub struct Verdict {
 /// vector's references, passing if either does (as `run_vectors.sh` does). `scratch` is a
 /// directory for the decode's file.
 ///
-/// This checks PCM only: the vectors' `.bit` files also carry each packet's final range,
-/// which `run_vectors.sh` has `opus_demo` verify and this does not.
+/// This checks PCM only; [`decode`] checks the final ranges the `.bit` files also carry.
 ///
 /// Each comparison takes seconds, so the reference made at the same channel count goes
 /// first, and unless `best` asks for the better quality of both, the other runs only if

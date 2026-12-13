@@ -193,6 +193,15 @@ impl Decoder {
 		Ok(samples)
 	}
 
+	/// The XOR of every stream's range coder state after the last packet, as
+	/// `OPUS_GET_FINAL_RANGE` reports it, or 0 when that packet was concealed. An encoder reports
+	/// the same value for the packets it codes, so a mismatch shows the two disagree.
+	pub fn final_range(&self) -> u32 {
+		self.streams
+			.iter()
+			.fold(0, |range, stream| range ^ stream.final_range())
+	}
+
 	/// Forget all history, as if newly created, keeping the gain.
 	pub fn reset(&mut self) -> Result<(), Error> {
 		for stream in &mut self.streams {

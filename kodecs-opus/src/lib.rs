@@ -10,4 +10,5 @@
 mod kernels;
 mod safe;
 
+pub use kernels::scalar;
 pub use safe::{Application, Decoder, Encoder, Error, Mapping, Signal, packet};

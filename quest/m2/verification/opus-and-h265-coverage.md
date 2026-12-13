@@ -37,7 +37,3 @@ Implementation:
   - Expand `kodecs-opus-harness/benches/opus.rs` to cover PLC/packet loss, DTX,
     `Signal::Auto`, short/long frame sizes (2.5 ms, 10 ms, 40 ms, 60 ms),
     stereo SILK/hybrid, and downsampled decode (8/16/24 kHz).
-
-## Required
-
-- [Opus robustness](/quest/m1/kodecs-opus-robustness.md) - lands core Opus edge-case fixes and `final_range` first

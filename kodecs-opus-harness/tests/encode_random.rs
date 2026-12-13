@@ -4,9 +4,10 @@ use kodecs_opus_harness::stream::{Mode, Source, Spec};
 use kodecs_opus_harness::{Application, Encode, EncoderConfig, Implementation, Signal, Version};
 
 /// Random rates, frame sizes, bitrates, tunings, packet buffers, gains, and resets encode into
-/// the same packets, or fail alike. They reach what moq-audio's settings rarely do: mode and
-/// bandwidth switches with their redundant frames, every frame duration, packets too small
-/// for a frame, and silent, clipping, and non-finite input.
+/// the same packets with the same final ranges on both kodecs-opus tiers, or fail alike. They
+/// reach what moq-audio's settings rarely do: mode and bandwidth switches with their redundant
+/// frames, every frame duration, packets too small for a frame, and silent, clipping, and
+/// non-finite input.
 #[test]
 fn random_settings_match_libopus() {
 	let mut rng = 0x9e37_79b9_7f4a_7c15u64;
@@ -46,7 +47,8 @@ fn random_settings_match_libopus() {
 			.unwrap()
 			.encoder(&config)
 			.unwrap();
-		let mut ours = Implementation::KodecsOpus.encoder(&config).unwrap();
+		let mut ours =
+			Implementation::KODECS.map(|implementation| (implementation, implementation.encoder(&config).unwrap()));
 
 		let channels = usize::from(channels);
 		for (index, input) in spec.pcm().chunks_exact(frame * channels).enumerate() {
@@ -61,7 +63,9 @@ fn random_settings_match_libopus() {
 			}
 			if roll >> 8 & 31 == 0 {
 				reference.reset().unwrap();
-				ours.reset().unwrap();
+				for (_, encoder) in &mut ours {
+					encoder.reset().unwrap();
+				}
 			}
 			// Mostly room for anything, sometimes too little for a frame.
 			let room = match roll >> 16 & 15 {
@@ -70,22 +74,29 @@ fn random_settings_match_libopus() {
 				_ => 1275 * 6,
 			};
 			let (mut expected, mut actual) = (vec![0; room], vec![0; room]);
-			// libopus 1.6.1 forces mono for good after a delayed stereo to mono switch, the one
+			// libopus 1.6.1 forces mono for good after a delayed stereo to mono switch, a
 			// divergence kodecs-opus keeps (tests/encode_mono_latch.rs); undo it so every packet
-			// still compares.
+			// still compares. The other (tests/encode_energy_latch.rs) needs infinite input,
+			// which this never feeds.
 			reference.unforce_channels().unwrap();
 			let e = reference.encode(&input, &mut expected);
-			let a = ours.encode(&input, &mut actual);
-			let same = match (e, a) {
-				(Ok(e), Ok(a)) => expected[..e] == actual[..a],
-				(e, a) => e == a,
-			};
-			if !same {
-				failures.push(format!(
-					"{label}: packet {index} with {room} bytes: {e:?} {:02x?} vs {a:?} {:02x?}",
-					&expected[..e.unwrap_or(0).min(16)],
-					&actual[..a.unwrap_or(0).min(16)],
-				));
+			let mut diverged = false;
+			for (implementation, encoder) in &mut ours {
+				let a = encoder.encode(&input, &mut actual);
+				let same = match (e, a) {
+					(Ok(e), Ok(a)) => expected[..e] == actual[..a] && reference.final_range() == encoder.final_range(),
+					(e, a) => e == a,
+				};
+				if !same {
+					failures.push(format!(
+						"{label} {implementation}: packet {index} with {room} bytes: {e:?} {:02x?} vs {a:?} {:02x?}",
+						&expected[..e.unwrap_or(0).min(16)],
+						&actual[..a.unwrap_or(0).min(16)],
+					));
+					diverged = true;
+				}
+			}
+			if diverged {
 				break;
 			}
 		}

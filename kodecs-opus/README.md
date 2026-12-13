@@ -11,7 +11,7 @@ LPC analysis filter, and the pitch correlation and PVQ search) are written so LL
 vectorize them, and on x86-64 CPUs with AVX2 the same safe code runs a second time compiled
 for AVX2, which takes the crate's one `unsafe` call. Integer arithmetic and Rust's unfused,
 unreordered floating point give the same result at any width, so both builds match scalar
-libopus bit for bit.
+libopus bit for bit. `scalar` runs a closure with the AVX2 builds off on its thread.
 
 The port covers libopus's non-ML core: the 1.5 and 1.6 neural features (DRED, Deep PLC,
 OSCE, and bandwidth extension) stay out. The encoder runs at libopus's default complexity
@@ -21,16 +21,22 @@ with variable bitrate, as `Encoder`'s settings expose.
 C libopus 1.6.1 bit for bit, including RFC 8251's vectors, packet loss, and differential
 fuzzing.
 
-The encoder departs from 1.6.1 in one place. When a stereo packet coding several frames
-(over 20 ms in hybrid, over 60 ms in SILK) starts the delayed switch to mono, 1.6.1
-forces mono for the rest of the encoder's life, even across a reset, so a bitrate that drops
-and recovers never codes stereo again. kodecs-opus lets later packets choose their channels
-again, as libopus 1.3.1 did and [xiph/opus#525](https://github.com/xiph/opus/pull/525)
-proposes upstream. Its packets match 1.6.1's up to the latch and may differ after it, mostly
-in channels, though 1.6.1 also stops measuring stereo width, which can change its mode choice.
+The encoder departs from 1.6.1 in two places, both worth proposing upstream. When a stereo
+packet coding several frames (over 20 ms in hybrid, over 60 ms in SILK) starts the delayed
+switch to mono, 1.6.1 forces mono for the rest of the encoder's life, even across a reset,
+so a bitrate that drops and recovers never codes stereo again. kodecs-opus lets later packets
+choose their channels again, as libopus 1.3.1 did and
+[xiph/opus#525](https://github.com/xiph/opus/pull/525) proposes upstream. Its packets match
+1.6.1's up to the latch and may differ after it, mostly in channels, though 1.6.1 also stops
+measuring stereo width, which can change its mode choice.
 
-The `ent-dump` feature prints the encoder's range coder calls, tonality analysis, and CELT
-prefilter state to stderr, for finding where an encode diverges from C libopus.
+And 1.6.1 folds each active frame's mean energy into a decaying peak that detects activity for
+DTX and SILK's voice activity, so one frame whose energy is not finite (infinite samples, or
+finite ones whose squares overflow, such as `f32::MAX`) leaves the peak infinite, and every
+later frame that analysis does not already call active counts as inactive until a reset: quiet
+input then goes to DTX for good. kodecs-opus leaves such frames out of the peak. Streams match
+1.6.1's until a non-finite frame and may differ after it, except CELT-only streams without
+DTX, where the peak decides nothing.
 
 ## Upstream
 

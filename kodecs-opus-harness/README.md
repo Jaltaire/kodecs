@@ -8,22 +8,33 @@ the safe Rust port.
 
 ## What it checks
 
+Each differential suite runs kodecs-opus twice, as the CPU allows (`kodecs-opus`, with AVX2
+kernels on x86-64 CPUs that have it) and with every kernel on the target's baseline
+(`kodecs-opus-scalar`, through `kodecs_opus::scalar`), and checks both against scalar C
+libopus 1.6.1 bit for bit, final ranges (`OPUS_GET_FINAL_RANGE`) included.
+
 `just test` runs:
 
 - `tests/decode.rs`: kodecs-opus decodes the streams moq-audio's encoder produces (SILK,
   hybrid, CELT; mono, stereo, 5.1; DTX; 10, 20, 40, and 60 ms) exactly as C libopus 1.6.1 does,
-  clean, through isolated, burst, and long losses, across a reset, and with an output gain.
-- `tests/encode.rs`: kodecs-opus encodes moq-audio's settings into the same packets as C
-  libopus 1.6.1.
-- `tests/encode_mono_latch.rs`: kodecs-opus's one intentional encoder divergence: unlike
-  kodecs-opus, 1.6.1 latches stereo to mono for good after a multi-frame packet starts the
-  delayed switch, so a stereo stream whose bitrate drops and recovers matches 1.6.1 until the
-  recovery, then codes stereo where 1.6.1 stays mono.
+  clean, through isolated, burst, and long losses, across a reset, and with an output gain, and
+  its final range after every packet matches the encoder's.
+- `tests/encode.rs`: kodecs-opus encodes moq-audio's settings into the same packets, with the
+  same final ranges, as C libopus 1.6.1.
+- `tests/encode_mono_latch.rs`: one of kodecs-opus's two intentional encoder divergences:
+  unlike kodecs-opus, 1.6.1 latches stereo to mono for good after a multi-frame packet starts
+  the delayed switch, so a stereo stream whose bitrate drops and recovers matches 1.6.1 until
+  the recovery, then codes stereo where 1.6.1 stays mono.
+- `tests/encode_energy_latch.rs`: the other: one frame of non-finite energy (infinite samples,
+  or `f32::MAX`) latches 1.6.1's activity detection to inactive until a reset, so quiet input
+  goes to DTX for good, where kodecs-opus keeps its DTX pattern. Such frames still match 1.6.1
+  in CELT-only streams without DTX, and negative zero and subnormal input match in every mode.
 - `tests/encode_random.rs`: random rates, channels, frame durations, bitrates, tunings, packet
   buffers, gains, and resets encode into the same packets as C libopus 1.6.1, or fail alike,
   with 1.6.1's mono latch undone before each packet.
 - `tests/vectors.rs`: kodecs-opus passes RFC 8251's test vectors under `opus_compare`, mono and
-  stereo, and decodes them exactly as C libopus 1.6.1 does.
+  stereo, decodes them exactly as C libopus 1.6.1 does, and matches the final range each `.bit`
+  file records for every packet, as `opus_demo` checks.
 - `libopus::packet_tests`: public packet helpers match libopus 1.6.1 on frame sizes and duration.
 - `tests/random.rs`: random packets and losses decode alike in both, at every output rate and
   with mono or stereo output.

@@ -37,8 +37,10 @@ fn cases(streams: &[&str], encode: bool) -> Vec<Case> {
 	let mut cases = Vec::new();
 	for spec in SPECS.iter().filter(|spec| streams.contains(&spec.name)) {
 		for &implementation in Implementation::ALL {
-			// Only C libopus encodes surround.
-			if encode && spec.encoder.channels > 2 && implementation == Implementation::KodecsOpus {
+			// The scalar tier is checked, not timed; and only C libopus encodes surround.
+			if implementation == Implementation::KodecsOpusScalar
+				|| (encode && spec.encoder.channels > 2 && implementation == Implementation::KodecsOpus)
+			{
 				continue;
 			}
 			cases.push(Case { implementation, spec });

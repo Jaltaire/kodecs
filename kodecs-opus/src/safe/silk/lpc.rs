@@ -3,7 +3,7 @@
 //! Copyright (c) 2006-2011 Skype Limited.
 
 use super::MAX_LPC_ORDER;
-use super::fixed::{clz32, inverse32_varq, rshift_round, rshift_round64, sat16, smlabb_ovflw, smmul, smulbb, smulww};
+use super::fixed::{clz32, inverse32_varq, rshift_round, rshift_round64, sat16, smlabb, smmul, smulbb, smulww};
 
 /// `SILK_FIX_CONST(0.99975, 24)`.
 const A_LIMIT: i32 = 16_773_022;
@@ -80,7 +80,7 @@ pub(super) fn analysis_filter(out: &mut [i16], input: &[i16], b_q12: &[i16]) {
 			out32_q12 = if j == 0 {
 				smulbb(x, b.into())
 			} else {
-				smlabb_ovflw(out32_q12, x, b.into())
+				smlabb(out32_q12, x, b.into())
 			};
 		}
 		let out32_q12 = (i32::from(input[ix]) << 12).wrapping_sub(out32_q12);

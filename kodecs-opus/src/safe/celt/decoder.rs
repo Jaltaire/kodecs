@@ -116,6 +116,11 @@ impl Decoder {
 		Ok(decoder)
 	}
 
+	/// The range coder's state after the last frame, as `OPUS_GET_FINAL_RANGE` reports it.
+	pub(crate) fn final_range(&self) -> u32 {
+		self.rng
+	}
+
 	/// Forget all history.
 	pub(crate) fn reset(&mut self) {
 		self.rng = 0;

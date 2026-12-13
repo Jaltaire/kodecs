@@ -11,6 +11,28 @@
 	expect(unsafe_code, reason = "the AVX2 call follows feature detection")
 )]
 
+use std::cell::Cell;
+
+thread_local! {
+	/// Set inside [`scalar`]: [`Isa::detect`] then reports the baseline.
+	static SCALAR: Cell<bool> = const { Cell::new(false) };
+}
+
+/// Run `f` with every kernel on this thread on the target's baseline instruction set, as on a
+/// CPU without the SIMD kernels use, such as AVX2. Wrap a decoder's or encoder's creation and
+/// every call on it, since an encoder picks some kernels when created.
+pub fn scalar<R>(f: impl FnOnce() -> R) -> R {
+	/// Restores the previous setting, even when `f` panics.
+	struct Restore(bool);
+	impl Drop for Restore {
+		fn drop(&mut self) {
+			SCALAR.set(self.0);
+		}
+	}
+	let _restore = Restore(SCALAR.replace(true));
+	f()
+}
+
 /// The instruction set kernels run with. [`Isa::detect`] is the only way to pick one beyond
 /// the target's baseline.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -25,14 +47,14 @@ enum Kind {
 
 impl Isa {
 	/// The target's baseline, which every CPU it runs on has.
-	#[cfg_attr(
-		not(test),
-		expect(dead_code, reason = "tests pin kernels to their scalar twins with it")
-	)]
 	pub const BASELINE: Self = Self(Kind::Baseline);
 
-	/// The widest instruction set this CPU has that kernels use.
+	/// The widest instruction set this CPU has that kernels use, or the baseline inside
+	/// [`scalar`].
 	pub fn detect() -> Self {
+		if SCALAR.get() {
+			return Self::BASELINE;
+		}
 		#[cfg(target_arch = "x86_64")]
 		if std::arch::is_x86_feature_detected!("avx2") {
 			return Self(Kind::Avx2);
@@ -70,3 +92,6 @@ pub(crate) fn noise(len: usize, seed: u32) -> Vec<f32> {
 		})
 		.collect()
 }
+
+#[cfg(test)]
+mod test;

@@ -1,9 +1,10 @@
 //! SILK's fixed-point primitives, from silk/macros.h, SigProc_FIX.h, Inlines.h, log2lin.c,
 //! lin2log.c, and sum_sqr_shift.c, as 64-bit targets compile them.
 //!
-//! Where C may wrap (its `_ovflw` macros and its 64-bit products narrowed to 32 bits), these
-//! wrap too; elsewhere they overflow as plain Rust arithmetic does, as C's do only on input
-//! libopus's own fuzzing would have caught.
+//! Where C may wrap (its `_ovflw` macros, its 64-bit products narrowed to 32 bits, and
+//! `silk_SMLABB`), these wrap too, so a hostile packet never panics a build with overflow
+//! checks. The variable-Q divisions clamp an `i32::MIN` operand to `-i32::MAX` and saturate a
+//! zero divisor, where C is undefined or traps.
 
 /// `(a * (b as i16)) >> 16`.
 pub(super) fn smulwb(a: i32, b: i32) -> i32 {
@@ -30,17 +31,12 @@ pub(in crate::safe) fn smulbb(a: i32, b: i32) -> i32 {
 	i32::from(a as i16) * i32::from(b as i16)
 }
 
-/// `a` plus the product of the low 16 bits of `b` and `c`.
+/// `a` plus the product of the low 16 bits of `b` and `c`, wrapping.
 pub(super) fn smlabb(a: i32, b: i32, c: i32) -> i32 {
-	a + smulbb(b, c)
-}
-
-/// [`smlabb`], wrapping.
-pub(super) fn smlabb_ovflw(a: i32, b: i32, c: i32) -> i32 {
 	a.wrapping_add(smulbb(b, c))
 }
 
-/// The product of the high 16 bits of each.
+/// The product of the high 16 bits of each, which always fits.
 pub(super) fn smultt(a: i32, b: i32) -> i32 {
 	(a >> 16) * (b >> 16)
 }
@@ -50,7 +46,8 @@ pub(super) fn smmul(a: i32, b: i32) -> i32 {
 	((i64::from(a) * i64::from(b)) >> 32) as i32
 }
 
-/// Shift right by `shift` (at least 1), rounding half up.
+/// Shift right by `shift` (1 to 32), rounding half up. It cannot overflow: the shift leaves room
+/// for the rounding bit.
 pub(super) fn rshift_round(a: i32, shift: u32) -> i32 {
 	if shift == 1 {
 		(a >> 1) + (a & 1)
@@ -106,8 +103,17 @@ pub(super) fn sqrt_approx(x: i32) -> i32 {
 	smlawb(y, y, smulbb(213, frac))
 }
 
-/// Approximately `(a << q) / b`, for a nonzero `b`.
+/// Approximately `(a << q) / b`, saturating when `b` is 0.
 pub(super) fn div32_varq(a: i32, b: i32, q: i32) -> i32 {
+	if b == 0 {
+		return match a.signum() {
+			1 => i32::MAX,
+			-1 => i32::MIN,
+			_ => 0,
+		};
+	}
+	// `i32::MIN` has no headroom to normalize into.
+	let (a, b) = (a.max(-i32::MAX), b.max(-i32::MAX));
 	let a_headroom = clz32(a.wrapping_abs()) - 1;
 	let mut a_norm = a << a_headroom;
 	let b_headroom = clz32(b.wrapping_abs()) - 1;
@@ -128,8 +134,13 @@ pub(super) fn div32_varq(a: i32, b: i32, q: i32) -> i32 {
 	}
 }
 
-/// Approximately `(1 << q) / b`, for a nonzero `b` and positive `q`.
+/// Approximately `(1 << q) / b`, for a positive `q`, saturating when `b` is 0.
 pub(super) fn inverse32_varq(b: i32, q: i32) -> i32 {
+	if b == 0 {
+		return i32::MAX;
+	}
+	// `i32::MIN` has no headroom to normalize into.
+	let b = b.max(-i32::MAX);
 	let b_headroom = clz32(b.wrapping_abs()) - 1;
 	let b_norm = b << b_headroom;
 	let b_inv = (i32::MAX >> 2) / (b_norm >> 16);
@@ -178,7 +189,7 @@ pub(super) fn sum_sqr_shift(x: &[i16]) -> (i32, i32) {
 		for pair in x.chunks(2) {
 			let mut square = smulbb(pair[0].into(), pair[0].into());
 			if let Some(&second) = pair.get(1) {
-				square = smlabb_ovflw(square, second.into(), second.into());
+				square = smlabb(square, second.into(), second.into());
 			}
 			energy = (energy as u32).wrapping_add((square as u32) >> shift) as i32;
 		}
@@ -217,3 +228,6 @@ pub(super) fn add_pos_sat32(a: i32, b: i32) -> i32 {
 pub(super) fn smlawt(a: i32, b: i32, c: i32) -> i32 {
 	(i64::from(a) + ((i64::from(b) * i64::from(c >> 16)) >> 16)) as i32
 }
+
+#[cfg(test)]
+mod test;

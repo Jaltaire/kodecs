@@ -20,6 +20,7 @@ const OPUS_SET_DTX_REQUEST: c_int = 4016;
 const OPUS_SET_FORCE_CHANNELS_REQUEST: c_int = 4022;
 const OPUS_SET_SIGNAL_REQUEST: c_int = 4024;
 const OPUS_RESET_STATE: c_int = 4028;
+const OPUS_GET_FINAL_RANGE_REQUEST: c_int = 4031;
 const OPUS_SET_GAIN_REQUEST: c_int = 4034;
 
 type Create = unsafe extern "C" fn(i32, c_int, c_int, *mut c_int) -> *mut c_void;
@@ -247,6 +248,14 @@ impl Decode for Decoder {
 		check(unsafe { (self.library.decoder_ctl)(self.inner, OPUS_RESET_STATE) })?;
 		Ok(())
 	}
+
+	fn final_range(&self) -> Result<u32, Error> {
+		let mut range = 0u32;
+		// SAFETY: `inner` is live and OPUS_GET_FINAL_RANGE writes one `opus_uint32` through the
+		// pointer, to `range`.
+		check(unsafe { (self.library.decoder_ctl)(self.inner, OPUS_GET_FINAL_RANGE_REQUEST, &raw mut range) })?;
+		Ok(range)
+	}
 }
 
 impl Drop for Decoder {
@@ -318,6 +327,18 @@ impl Encode for Encoder {
 			OPUS_SET_BITRATE_REQUEST,
 			i32::try_from(bitrate).map_err(|_| Error::BadArg)?,
 		)
+	}
+
+	fn final_range(&self) -> Result<u32, Error> {
+		let ctl = match self.surround {
+			None => self.library.encoder_ctl,
+			Some(_) => self.library.surround_ctl,
+		};
+		let mut range = 0u32;
+		// SAFETY: `inner` is live and OPUS_GET_FINAL_RANGE writes one `opus_uint32` through the
+		// pointer, to `range`.
+		check(unsafe { ctl(self.inner, OPUS_GET_FINAL_RANGE_REQUEST, &raw mut range) })?;
+		Ok(range)
 	}
 }
 

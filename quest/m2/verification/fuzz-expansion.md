@@ -56,5 +56,4 @@ Implementation:
 ## Required
 
 - [VA-API soundness and mock](/quest/m1/kodecs-vaapi-soundness-and-mock.md) - provides the offline `VaApi` mock for the VA-API decode fuzzer
-- [Opus robustness](/quest/m1/kodecs-opus-robustness.md) - fixes edge-case panics before fuzzing `opus_encode`
 - [H.265 decouple and bounds](/quest/m1/kodecs-h265-decouple-and-bounds.md) - establishes bounded H.265 parsing before differential fuzzing

@@ -222,6 +222,8 @@ pub const SPECS: &[Spec] = &[
 pub struct Stream {
 	pub spec: Spec,
 	pub packets: Vec<Vec<u8>>,
+	/// The encoder's final range after each packet, which a decoder's matches.
+	pub final_ranges: Vec<u32>,
 	pub mapping: Mapping,
 }
 
@@ -271,17 +273,16 @@ impl Spec {
 			),
 		};
 		let mut packet = vec![0u8; 1275 * 6 * channels];
-		let packets = self
-			.pcm()
-			.chunks_exact(self.frame * channels)
-			.map(|frame| {
-				let len = encoder.encode(frame, &mut packet)?;
-				Ok(packet[..len].to_vec())
-			})
-			.collect::<Result<_, Error>>()?;
+		let (mut packets, mut final_ranges) = (Vec::new(), Vec::new());
+		for frame in self.pcm().chunks_exact(self.frame * channels) {
+			let len = encoder.encode(frame, &mut packet)?;
+			packets.push(packet[..len].to_vec());
+			final_ranges.push(encoder.final_range()?);
+		}
 		Ok(Stream {
 			spec: *self,
 			packets,
+			final_ranges,
 			mapping,
 		})
 	}

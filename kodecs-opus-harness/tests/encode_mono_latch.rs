@@ -1,5 +1,5 @@
-//! kodecs-opus's one intentional divergence from C libopus 1.6.1: a multi-frame packet that
-//! delays a stereo to mono switch no longer latches the encoder to mono for good.
+//! One of kodecs-opus's two intentional divergences from C libopus 1.6.1: a multi-frame packet
+//! that delays a stereo to mono switch no longer latches the encoder to mono for good.
 
 use kodecs_opus_harness::stream::{Mode, Source, Spec};
 use kodecs_opus_harness::{Application, EncoderConfig, Implementation, Signal, Version};

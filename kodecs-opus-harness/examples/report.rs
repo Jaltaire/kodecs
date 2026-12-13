@@ -63,11 +63,13 @@ fn main() {
 		for number in 1..=vectors::COUNT {
 			let mut cells = Vec::new();
 			for channels in [1, 2] {
-				let actual = vectors::decode(implementation, number, channels).unwrap();
+				let actual = vectors::decode(implementation, number, channels).unwrap().pcm;
 				let verdict = vectors::compare(number, channels, &vectors::to_i16(&actual), &scratch, true);
 				let quality = verdict.quality.map_or("-".into(), |quality| format!("{quality:.1}%"));
 				cells.push(format!("{} {quality}", if verdict.pass { "pass" } else { "FAIL" }));
-				let reference = vectors::decode(Implementation::Libopus(version), number, channels).unwrap();
+				let reference = vectors::decode(Implementation::Libopus(version), number, channels)
+					.unwrap()
+					.pcm;
 				cells.push(cell(&Diff::new(&reference, &actual)));
 			}
 			println!("| {number:02} | {} |", cells.join(" | "));

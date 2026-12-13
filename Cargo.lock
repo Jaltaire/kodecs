@@ -708,7 +708,6 @@ dependencies = [
 name = "kodecs-opus"
 version = "0.1.9"
 dependencies = [
- "hex",
  "thiserror",
 ]
 
