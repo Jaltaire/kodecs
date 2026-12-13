@@ -251,6 +251,9 @@ impl<T: Clone> std::fmt::Debug for Dpb<T> {
 }
 
 #[cfg(test)]
+mod model;
+
+#[cfg(test)]
 mod tests {
 	use super::*;
 

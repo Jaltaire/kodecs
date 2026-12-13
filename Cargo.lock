@@ -810,6 +810,7 @@ version = "0.4.2"
 dependencies = [
  "anyhow",
  "bitflags",
+ "klaw",
  "kodecs-h264",
  "kodecs-h265",
  "libloading 0.9.1",

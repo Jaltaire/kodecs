@@ -710,6 +710,9 @@ impl<T> Default for Dpb<T> {
 }
 
 #[cfg(test)]
+mod model;
+
+#[cfg(test)]
 mod tests {
 	use super::*;
 
