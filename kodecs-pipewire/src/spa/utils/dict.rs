@@ -6,7 +6,7 @@
 use bitflags::bitflags;
 // re-exported as used in the static_dict! macro implementation
 pub use crate::spa::sys::spa_dict_item;
-use std::{convert::TryInto, ffi::CStr, fmt, marker::PhantomData};
+use std::{ffi::CStr, fmt, marker::PhantomData};
 
 #[repr(transparent)]
 pub struct DictRef(crate::spa::sys::spa_dict);
@@ -68,7 +68,7 @@ impl DictRef {
 	/// Returns the number of key-value-pairs in the dict.
 	/// This is the number of all pairs, not only pairs that are valid-utf8.
 	pub fn len(&self) -> usize {
-		self.0.n_items.try_into().unwrap()
+		self.0.n_items as usize
 	}
 
 	/// Returns `true` if the dict is empty, `false` if it is not.

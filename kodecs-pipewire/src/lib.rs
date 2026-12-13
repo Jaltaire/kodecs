@@ -12,7 +12,8 @@ the API follows upstream's, minus its `thread_loop` module, lifetime-bound `*Box
 (apart from `PropertiesBox`), and `PropertiesBox`'s `FromIterator` and `Extend`, with lossy
 `Cow<str>` daemon strings in `core::Info` and `node::NodeState::Error`, and with
 [`Error::InteriorNul`] or `None` in place of upstream's panics on NUL bytes in strings and
-NULL chunks. Loading needs libpipewire 0.3.50 or newer.
+NULL chunks, and with saturated loop timeouts and timer durations, skipped NULL info events,
+and `EINVAL` for over `u32::MAX` stream params in place of its other panics. Loading needs libpipewire 0.3.50 or newer.
 
 Unlike upstream, safe code cannot cause a use-after-free, data race, or null dereference:
 listeners may outlive their objects and drop themselves from their callbacks, a stream,
@@ -52,6 +53,17 @@ properties dictionary.
 "#
 )]
 #![cfg(target_os = "linux")]
+#![cfg_attr(
+	not(test),
+	deny(
+		clippy::unwrap_used,
+		clippy::expect_used,
+		clippy::panic,
+		clippy::indexing_slicing,
+		clippy::arithmetic_side_effects,
+		clippy::await_holding_lock
+	)
+)]
 
 pub mod buffer;
 pub mod channel;
@@ -59,6 +71,16 @@ pub mod constants;
 pub mod context;
 pub mod core;
 #[cfg(any(test, feature = "fuzz"))]
+#[cfg_attr(
+	not(test),
+	expect(
+		clippy::expect_used,
+		clippy::panic,
+		clippy::indexing_slicing,
+		clippy::arithmetic_side_effects,
+		reason = "a fuzz target's panics are its findings"
+	)
+)]
 pub mod fuzz;
 pub mod keys;
 pub mod loop_;
@@ -106,6 +128,12 @@ pub(crate) unsafe fn lossy<'a>(ptr: *const std::os::raw::c_char) -> std::borrow:
 	} else {
 		unsafe { std::ffi::CStr::from_ptr(ptr) }.to_string_lossy()
 	}
+}
+
+/// A pointer libpipewire returns NULL only when allocation fails, aborting there like `std`'s
+/// allocator.
+pub(crate) fn allocated<T>(ptr: *mut T) -> std::ptr::NonNull<T> {
+	std::ptr::NonNull::new(ptr).unwrap_or_else(|| std::alloc::handle_alloc_error(std::alloc::Layout::new::<T>()))
 }
 
 static INITIALIZED: std::sync::OnceLock<()> = std::sync::OnceLock::new();

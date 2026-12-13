@@ -50,7 +50,7 @@ impl Buffer<'_> {
 		writable: bool,
 	) -> Option<Buffer<'_>> {
 		let buf = NonNull::new(buf)?;
-		DEQUEUED.set(DEQUEUED.get() + 1);
+		DEQUEUED.set(DEQUEUED.get().saturating_add(1));
 		Some(Buffer { buf, stream, writable })
 	}
 
@@ -120,6 +120,6 @@ impl Drop for Buffer<'_> {
 		unsafe {
 			self.stream.queue_raw_buffer(self.buf.as_ptr());
 		}
-		DEQUEUED.set(DEQUEUED.get() - 1);
+		DEQUEUED.set(DEQUEUED.get().saturating_sub(1));
 	}
 }

@@ -321,30 +321,52 @@ impl<'a> ProxyListenerLocalBuilder<'a> {
 	/// Subscribe to events and register any provided callbacks.
 	pub fn register(self) -> ProxyListener {
 		unsafe extern "C" fn proxy_destroy(data: *mut c_void) {
-			unsafe { dispatch(data, |cbs: &ListenerLocalCallbacks| cbs.destroy.as_ref().unwrap()()) }
+			unsafe {
+				dispatch(data, |cbs: &ListenerLocalCallbacks| {
+					if let Some(cb) = &cbs.destroy {
+						cb()
+					}
+				})
+			}
 		}
 
 		unsafe extern "C" fn proxy_bound(data: *mut c_void, global_id: u32) {
 			unsafe {
 				dispatch(data, |cbs: &ListenerLocalCallbacks| {
-					cbs.bound.as_ref().unwrap()(global_id)
+					if let Some(cb) = &cbs.bound {
+						cb(global_id)
+					}
 				})
 			}
 		}
 
 		unsafe extern "C" fn proxy_removed(data: *mut c_void) {
-			unsafe { dispatch(data, |cbs: &ListenerLocalCallbacks| cbs.removed.as_ref().unwrap()()) }
+			unsafe {
+				dispatch(data, |cbs: &ListenerLocalCallbacks| {
+					if let Some(cb) = &cbs.removed {
+						cb()
+					}
+				})
+			}
 		}
 
 		unsafe extern "C" fn proxy_done(data: *mut c_void, seq: i32) {
-			unsafe { dispatch(data, |cbs: &ListenerLocalCallbacks| cbs.done.as_ref().unwrap()(seq)) }
+			unsafe {
+				dispatch(data, |cbs: &ListenerLocalCallbacks| {
+					if let Some(cb) = &cbs.done {
+						cb(seq)
+					}
+				})
+			}
 		}
 
 		unsafe extern "C" fn proxy_error(data: *mut c_void, seq: i32, res: i32, message: *const c_char) {
 			unsafe {
 				let message = crate::lossy(message);
 				dispatch(data, |cbs: &ListenerLocalCallbacks| {
-					cbs.error.as_ref().unwrap()(seq, res, &message)
+					if let Some(cb) = &cbs.error {
+						cb(seq, res, &message)
+					}
 				})
 			}
 		}

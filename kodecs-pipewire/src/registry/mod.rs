@@ -182,14 +182,20 @@ impl<'a> ListenerLocalBuilder<'a> {
 			unsafe {
 				let type_ = crate::lossy(type_);
 				let obj = GlobalObject::new(id, permissions, &type_, version, props);
-				dispatch(data, |cbs: &ListenerLocalCallbacks| cbs.global.as_ref().unwrap()(&obj));
+				dispatch(data, |cbs: &ListenerLocalCallbacks| {
+					if let Some(cb) = &cbs.global {
+						cb(&obj)
+					}
+				});
 			}
 		}
 
 		unsafe extern "C" fn registry_events_global_remove(data: *mut c_void, id: u32) {
 			unsafe {
 				dispatch(data, |cbs: &ListenerLocalCallbacks| {
-					cbs.global_remove.as_ref().unwrap()(id)
+					if let Some(cb) = &cbs.global_remove {
+						cb(id)
+					}
 				})
 			}
 		}

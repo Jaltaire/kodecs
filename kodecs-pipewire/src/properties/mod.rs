@@ -5,7 +5,7 @@
 //!
 //! This module contains wrappers for [`pw_properties`](crate::sys::pw_properties) and related items.
 
-use std::{ffi::CString, fmt, ptr};
+use std::{ffi::CString, fmt};
 
 mod box_;
 pub use box_::*;
@@ -46,7 +46,7 @@ impl Properties {
 		unsafe {
 			let ptr = crate::loaded().pw_properties_copy(self.as_raw_ptr());
 			// libpipewire returns NULL when the copy cannot allocate.
-			PropertiesBox::from_raw(ptr::NonNull::new(ptr).expect("pw_properties_copy returned NULL"))
+			PropertiesBox::from_raw(crate::allocated(ptr))
 		}
 	}
 

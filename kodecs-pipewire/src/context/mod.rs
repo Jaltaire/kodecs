@@ -40,6 +40,8 @@ impl Context {
 	pub fn properties(&self) -> PropertiesBox {
 		unsafe {
 			let props = crate::loaded().pw_context_get_properties(self.as_raw_ptr());
+			// libpipewire returns the context's own properties, which live as long as it.
+			#[expect(clippy::expect_used, reason = "libpipewire invariant, not daemon input")]
 			let props = ptr::NonNull::new(props.cast_mut()).expect("context properties is NULL");
 			props.cast::<Properties>().as_ref().to_owned()
 		}

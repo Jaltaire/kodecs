@@ -67,7 +67,7 @@ impl RegistryRc {
 			return Err(Error::WrongProxyType);
 		}
 		let proxy = unsafe {
-			let type_ = CString::new(object.type_.to_str()).unwrap();
+			let type_ = CString::new(object.type_.to_str())?;
 			let version = object.type_.client_version();
 
 			crate::spa::spa_interface_call_method!(

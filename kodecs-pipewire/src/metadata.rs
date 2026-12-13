@@ -193,7 +193,9 @@ impl<'meta> MetadataListenerLocalBuilder<'meta> {
 					None
 				};
 				dispatch(data, |cbs: &ListenerLocalCallbacks| {
-					cbs.property.as_ref().unwrap()(subject, key.as_deref(), type_.as_deref(), value.as_deref())
+					cbs.property
+						.as_ref()
+						.map_or(0, |cb| cb(subject, key.as_deref(), type_.as_deref(), value.as_deref()))
 				})
 			}
 		}

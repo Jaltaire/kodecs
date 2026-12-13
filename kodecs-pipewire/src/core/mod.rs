@@ -206,15 +206,25 @@ impl<'a> ListenerLocalBuilder<'a> {
 	pub fn register(self) -> Listener {
 		unsafe extern "C" fn core_events_info(data: *mut c_void, info: *const crate::sys::pw_core_info) {
 			unsafe {
-				let info = Info::new(ptr::NonNull::new(info as *mut _).expect("info is NULL"));
-				dispatch(data, |cbs: &ListenerLocalCallbacks| cbs.info.as_ref().unwrap()(&info));
+				// libpipewire never emits a NULL info, so skipping one costs nothing.
+				let Some(info) = ptr::NonNull::new(info.cast_mut()) else {
+					return;
+				};
+				let info = Info::new(info);
+				dispatch(data, |cbs: &ListenerLocalCallbacks| {
+					if let Some(cb) = &cbs.info {
+						cb(&info)
+					}
+				});
 			}
 		}
 
 		unsafe extern "C" fn core_events_done(data: *mut c_void, id: u32, seq: i32) {
 			unsafe {
 				dispatch(data, |cbs: &ListenerLocalCallbacks| {
-					cbs.done.as_ref().unwrap()(id, AsyncSeq::from_raw(seq))
+					if let Some(cb) = &cbs.done {
+						cb(id, AsyncSeq::from_raw(seq))
+					}
 				})
 			}
 		}
@@ -223,7 +233,9 @@ impl<'a> ListenerLocalBuilder<'a> {
 			unsafe {
 				let message = crate::lossy(message);
 				dispatch(data, |cbs: &ListenerLocalCallbacks| {
-					cbs.error.as_ref().unwrap()(id, seq, res, &message)
+					if let Some(cb) = &cbs.error {
+						cb(id, seq, res, &message)
+					}
 				})
 			}
 		}

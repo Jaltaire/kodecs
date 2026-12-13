@@ -3,7 +3,7 @@
 
 //! SPA results and errors.
 
-use std::{convert::TryInto, fmt};
+use std::fmt;
 
 /// A result returned by a SPA method, usually to be converted to
 /// a Rust result using [`SpaResult::into_result`] or [`SpaResult::into_async_result`].
@@ -36,14 +36,16 @@ pub enum SpaSuccess {
 	Async(AsyncSeq),
 }
 
+// Both fit in an `i32`, which is how C compares them.
+const ASYNC_SEQ_MASK: i32 = crate::spa::sys::SPA_ASYNC_SEQ_MASK as i32;
+const ASYNC_BIT: i32 = crate::spa::sys::SPA_ASYNC_BIT as i32;
+
 fn async_seq(res: i32) -> i32 {
-	let mask: i32 = crate::spa::sys::SPA_ASYNC_SEQ_MASK.try_into().unwrap();
-	res & mask
+	res & ASYNC_SEQ_MASK
 }
 
 fn is_async(val: i32) -> bool {
-	let bit: i32 = crate::spa::sys::SPA_ASYNC_BIT.try_into().unwrap();
-	(val & crate::spa::sys::SPA_ASYNC_MASK) == bit
+	(val & crate::spa::sys::SPA_ASYNC_MASK) == ASYNC_BIT
 }
 
 impl AsyncSeq {
@@ -60,8 +62,7 @@ impl AsyncSeq {
 
 	/// Create a new [`AsyncSeq`] from a sequence number
 	pub fn from_seq(seq: i32) -> Self {
-		let bit: i32 = crate::spa::sys::SPA_ASYNC_BIT.try_into().unwrap();
-		let res = bit | async_seq(seq);
+		let res = ASYNC_BIT | async_seq(seq);
 
 		Self(res)
 	}
@@ -117,6 +118,7 @@ impl SpaResult {
 
 		match res {
 			SpaSuccess::Async(res) => Ok(res),
+			#[expect(clippy::panic, reason = "documented caller contract")]
 			SpaSuccess::Sync(_) => panic!("result is synchronous success"),
 		}
 	}
@@ -131,6 +133,7 @@ impl SpaResult {
 
 		match res {
 			SpaSuccess::Sync(res) => Ok(res),
+			#[expect(clippy::panic, reason = "documented caller contract")]
 			SpaSuccess::Async(_) => panic!("result is an asynchronous success"),
 		}
 	}

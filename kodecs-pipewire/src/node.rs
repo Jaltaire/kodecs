@@ -51,7 +51,8 @@ impl Node {
 				crate::sys::pw_node_methods,
 				subscribe_params,
 				ids.as_ptr() as *mut _,
-				ids.len().try_into().unwrap()
+				// Clamping never matters: `u32::MAX` ids would fill 16 GiB.
+				u32::try_from(ids.len()).unwrap_or(u32::MAX)
 			);
 		}
 	}
@@ -201,7 +202,7 @@ impl NodeInfoRef {
 			if params_ptr.is_null() {
 				&[]
 			} else {
-				std::slice::from_raw_parts(params_ptr as *const _, self.0.n_params.try_into().unwrap())
+				std::slice::from_raw_parts(params_ptr as *const _, self.0.n_params as usize)
 			}
 		}
 	}
@@ -320,9 +321,16 @@ impl<'a> NodeListenerLocalBuilder<'a> {
 	pub fn register(self) -> NodeListener {
 		unsafe extern "C" fn node_events_info(data: *mut c_void, info: *const crate::sys::pw_node_info) {
 			unsafe {
-				let info = ptr::NonNull::new(info as *mut crate::sys::pw_node_info).expect("info is NULL");
+				// libpipewire never emits a NULL info, so skipping one costs nothing.
+				let Some(info) = ptr::NonNull::new(info.cast_mut()) else {
+					return;
+				};
 				let info = info.cast::<NodeInfoRef>().as_ref();
-				dispatch(data, |cbs: &ListenerLocalCallbacks| cbs.info.as_ref().unwrap()(info));
+				dispatch(data, |cbs: &ListenerLocalCallbacks| {
+					if let Some(cb) = &cbs.info {
+						cb(info)
+					}
+				});
 			}
 		}
 
@@ -343,7 +351,9 @@ impl<'a> NodeListenerLocalBuilder<'a> {
 				};
 
 				dispatch(data, |cbs: &ListenerLocalCallbacks| {
-					cbs.param.as_ref().unwrap()(seq, id, index, next, param)
+					if let Some(cb) = &cbs.param {
+						cb(seq, id, index, next, param)
+					}
 				});
 			}
 		}

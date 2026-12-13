@@ -161,9 +161,12 @@ fn frame(out: &mut Vec<u8>, value: &Value) -> Result<()> {
 			sys::SPA_TYPE_Choice
 		}
 	};
-	let len = u32::try_from(out.len() - start - 8).map_err(|_| invalid())?;
-	out[start..start + 4].copy_from_slice(&len.to_ne_bytes());
-	out[start + 4..start + 8].copy_from_slice(&kind.to_ne_bytes());
+	// `out` holds `start` bytes, then this frame's header, then its body.
+	let (_, frame) = out.split_at_mut_checked(start).ok_or_else(invalid)?;
+	let (header, body) = frame.split_first_chunk_mut::<8>().ok_or_else(invalid)?;
+	let len = u32::try_from(body.len()).map_err(|_| invalid())?;
+	header[..4].copy_from_slice(&len.to_ne_bytes());
+	header[4..].copy_from_slice(&kind.to_ne_bytes());
 	out.resize(out.len().checked_next_multiple_of(8).ok_or_else(invalid)?, 0);
 	Ok(())
 }

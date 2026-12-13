@@ -232,7 +232,8 @@ miri:
 	[ "$(uname -s)" = Linux ] || { echo "just miri needs Linux" >&2; exit 1; }
 	miri() { nix develop .#nightly --command cargo miri test --locked "$@"; }
 	miri -p kodecs-alsa
-	miri -p kodecs-pipewire
+	# The fuzz regression replay reads its inputs from disk, which isolation refuses.
+	MIRIFLAGS=-Zmiri-disable-isolation miri -p kodecs-pipewire
 	# The mocked display opens /dev/null, which isolation refuses.
 	MIRIFLAGS=-Zmiri-disable-isolation miri -p kodecs-vaapi
 	# These keep an allocation the driver may still read alive by leaking it, and assert they do.

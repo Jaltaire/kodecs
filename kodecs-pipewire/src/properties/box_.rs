@@ -56,8 +56,7 @@ impl PropertiesBox {
 			items: ptr::null(),
 		};
 		unsafe {
-			let raw = std::ptr::NonNull::new(crate::loaded().pw_properties_new_dict(&empty))
-				.expect("Newly created pw_properties should not be null");
+			let raw = crate::allocated(crate::loaded().pw_properties_new_dict(&empty));
 
 			Self::from_raw(raw)
 		}
@@ -121,7 +120,7 @@ impl PropertiesBox {
 		let ptr = dict.as_raw();
 		unsafe {
 			let copy = crate::loaded().pw_properties_new_dict(ptr);
-			Self::from_raw(ptr::NonNull::new(copy).expect("pw_properties_new_dict() returned NULL"))
+			Self::from_raw(crate::allocated(copy))
 		}
 	}
 }
@@ -157,7 +156,7 @@ impl Clone for PropertiesBox {
 		unsafe {
 			let ptr = crate::loaded().pw_properties_copy(self.as_raw_ptr());
 			// libpipewire returns NULL when the copy cannot allocate.
-			let ptr = ptr::NonNull::new(ptr).expect("pw_properties_copy returned NULL");
+			let ptr = crate::allocated(ptr);
 
 			Self { ptr }
 		}

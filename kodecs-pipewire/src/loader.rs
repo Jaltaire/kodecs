@@ -72,6 +72,7 @@ pub(crate) fn stream_get_data_loop() -> Option<StreamGetDataLoop> {
 pub(crate) fn loaded() -> &'static Symbols {
 	match api() {
 		Ok(api) => api,
+		#[expect(clippy::panic, reason = "only `load` failing first gets here, a caller bug")]
 		Err(e) => panic!("{e}; check kodecs_pipewire::load() first"),
 	}
 }

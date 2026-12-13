@@ -27,14 +27,14 @@ pub(crate) struct Dispatching(());
 
 impl Dispatching {
 	pub(crate) fn enter() -> Self {
-		DISPATCHING.set(DISPATCHING.get() + 1);
+		DISPATCHING.set(DISPATCHING.get().saturating_add(1));
 		Self(())
 	}
 }
 
 impl Drop for Dispatching {
 	fn drop(&mut self) {
-		DISPATCHING.set(DISPATCHING.get() - 1);
+		DISPATCHING.set(DISPATCHING.get().saturating_sub(1));
 	}
 }
 

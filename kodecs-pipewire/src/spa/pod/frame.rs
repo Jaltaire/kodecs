@@ -20,7 +20,7 @@ impl Pod {
 		if bytes.as_ptr().align_offset(8) != 0 {
 			return None;
 		}
-		let frame = &bytes[..bytes.len() - rest.len()];
+		let frame = bytes.get(..bytes.len().checked_sub(rest.len())?)?;
 		// Pod is transparent over the whole frame, including its padding.
 		Some(unsafe { &*(frame as *const [u8] as *const Pod) })
 	}
@@ -29,6 +29,8 @@ impl Pod {
 	/// initialized and immutable for the returned lifetime.
 	pub unsafe fn from_raw<'a>(ptr: *const sys::spa_pod) -> &'a Self {
 		let size = unsafe { (*ptr).size } as usize;
+		// Only a 32-bit target can overflow, where no frame that large fits in memory.
+		#[expect(clippy::expect_used, reason = "the safety contract rules it out")]
 		let len = size
 			.checked_add(size_of::<sys::spa_pod>())
 			.and_then(|n| n.checked_next_multiple_of(8))
@@ -106,9 +108,9 @@ impl PodProp<'_> {
 }
 
 pub(super) fn word(input: &mut &[u8]) -> Result<u32> {
-	let (bytes, rest) = input.split_at_checked(4).ok_or_else(invalid)?;
+	let (bytes, rest) = input.split_first_chunk().ok_or_else(invalid)?;
 	*input = rest;
-	Ok(u32::from_ne_bytes(bytes.try_into().unwrap()))
+	Ok(u32::from_ne_bytes(*bytes))
 }
 
 pub(super) fn split(mut input: &[u8]) -> Result<(u32, &[u8], &[u8])> {

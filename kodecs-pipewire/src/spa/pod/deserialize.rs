@@ -43,24 +43,20 @@ fn object(body: &[u8]) -> Result<Object> {
 }
 fn choice<T: Fixed>(kind: u32, flags: u32, values: &[T]) -> Result<Choice<T>> {
 	let (&default, rest) = values.split_first().ok_or_else(invalid)?;
-	let c = match kind {
-		sys::SPA_CHOICE_None => ChoiceEnum::None(default),
-		sys::SPA_CHOICE_Range if rest.len() >= 2 => ChoiceEnum::Range {
+	let c = match (kind, rest) {
+		(sys::SPA_CHOICE_None, _) => ChoiceEnum::None(default),
+		(sys::SPA_CHOICE_Range, &[min, max, ..]) => ChoiceEnum::Range { default, min, max },
+		(sys::SPA_CHOICE_Step, &[min, max, step, ..]) => ChoiceEnum::Step {
 			default,
-			min: rest[0],
-			max: rest[1],
+			min,
+			max,
+			step,
 		},
-		sys::SPA_CHOICE_Step if rest.len() >= 3 => ChoiceEnum::Step {
-			default,
-			min: rest[0],
-			max: rest[1],
-			step: rest[2],
-		},
-		sys::SPA_CHOICE_Enum => ChoiceEnum::Enum {
+		(sys::SPA_CHOICE_Enum, _) => ChoiceEnum::Enum {
 			default,
 			alternatives: rest.to_vec(),
 		},
-		sys::SPA_CHOICE_Flags => ChoiceEnum::Flags {
+		(sys::SPA_CHOICE_Flags, _) => ChoiceEnum::Flags {
 			default,
 			flags: rest.to_vec(),
 		},

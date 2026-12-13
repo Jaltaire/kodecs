@@ -133,9 +133,11 @@ impl From<AudioInfoRaw> for Vec<Property> {
 				Value::Int(value.channels() as i32),
 			));
 			if !value.flags().contains(AudioInfoRawFlags::UNPOSITIONED) {
-				let array = value.position()[0..value.channels() as usize]
-					.iter()
-					.copied()
+				// `set_channels` and `from_raw` keep `channels` within `position`.
+				let array = value
+					.position()
+					.into_iter()
+					.take(value.channels() as usize)
 					.map(utils::Id)
 					.collect();
 				props.push(Property::new(
