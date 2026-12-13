@@ -21,7 +21,10 @@ const MAX_CONTINUATION_HEADER_LENGTH: usize = 5;
 /// the network conditions don't allow the current bitrate.
 #[derive(Debug, PartialEq)]
 pub struct Packet {
+	/// The serialized chunks, ready to write to the peer in order.
 	pub bytes: Vec<u8>,
+	/// The caller may skip this packet under backpressure without corrupting later chunks,
+	/// as set by [`ChunkSerializer::serialize`].
 	pub can_be_dropped: bool,
 }
 

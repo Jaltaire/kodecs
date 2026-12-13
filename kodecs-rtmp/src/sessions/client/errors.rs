@@ -2,6 +2,9 @@ use crate::sessions::CodecError;
 use thiserror::Error;
 
 /// An error processing an RTMP client session.
+///
+/// [`ClientSession::handle_input`](super::ClientSession::handle_input) consumes the session,
+/// so an error from it ends the connection.
 #[derive(Debug, Error)]
 pub enum ClientSessionError {
 	/// A chunk or message could not be decoded or encoded.
@@ -10,7 +13,10 @@ pub enum ClientSessionError {
 
 	/// Encountered if a server message arrives while the client session is not in a valid state for it.
 	#[error("The message could not be handled while the session is in the {current_state} state")]
-	SessionInInvalidState { current_state: &'static str },
+	SessionInInvalidState {
+		/// The name of the state the session was in.
+		current_state: &'static str,
+	},
 
 	/// Encountered when the client requests a stream be created and the server rejects the command
 	#[error("An attempt to create a stream on the server failed")]

@@ -72,14 +72,23 @@ pub struct ServerSession<S: ServerState = Started> {
 /// Returned by [`ServerSession::handle_input`] so callers driving a sans-io read loop can
 /// match on the new typed session after wire messages advance the protocol state.
 pub enum ServerSessionAny {
+	/// Waiting for `connect`; see [`Started`].
 	Started(ServerSession<Started>),
+	/// Waiting for the caller to answer `connect`; see [`ConnectRequested`].
 	ConnectRequested(ServerSession<ConnectRequested>),
+	/// Waiting for `createStream`; see [`Connected`].
 	Connected(ServerSession<Connected>),
+	/// Waiting for `publish` or `play`; see [`StreamCreated`].
 	StreamCreated(ServerSession<StreamCreated>),
+	/// Waiting for the caller to answer `publish`; see [`PublishRequested`].
 	PublishRequested(ServerSession<PublishRequested>),
+	/// Waiting for the caller to answer `play`; see [`PlayRequested`].
 	PlayRequested(ServerSession<PlayRequested>),
+	/// Receiving the client's published stream; see [`Publishing`].
 	Publishing(ServerSession<Publishing>),
+	/// Sending a played stream to the client; see [`Playing`].
 	Playing(ServerSession<Playing>),
+	/// Finished; see [`Completed`].
 	Completed(ServerSession<Completed>),
 }
 

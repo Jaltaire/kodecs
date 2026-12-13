@@ -126,8 +126,11 @@ impl HandshakeState for WaitingForP2 {}
 /// An active RTMP handshake in one of its post-initiation waiting stages.
 #[derive(Debug)]
 pub enum HandshakeInProgress {
+	/// Waiting for the peer's version byte.
 	WaitingForP0(Handshake<WaitingForP0>),
+	/// Waiting for the peer's P1.
 	WaitingForP1(Handshake<WaitingForP1>),
+	/// Waiting for the peer's P2.
 	WaitingForP2(Handshake<WaitingForP2>),
 }
 

@@ -10,6 +10,8 @@ thread_local! {
 	static USAGE: Cell<Option<(usize, usize)>> = const { Cell::new(None) };
 }
 
+/// A global allocator that forwards to [`System`] and tracks the live and peak bytes of
+/// threads measuring a receive path.
 pub struct Counting;
 
 // All memory operations still use System. Const TLS keeps accounting from

@@ -72,11 +72,17 @@ pub struct ClientSession<S: ClientState = Disconnected> {
 /// Returned by [`ClientSession::handle_input`] so callers driving a sans-io read loop can
 /// match on the new typed session after wire messages advance the protocol state.
 pub enum ClientSessionAny {
+	/// No connection accepted yet; see [`Disconnected`].
 	Disconnected(ClientSession<Disconnected>),
+	/// Connected to an application; see [`Connected`].
 	Connected(ClientSession<Connected>),
+	/// Waiting for the server to start playback; see [`PlayRequested`].
 	PlayRequested(ClientSession<PlayRequested>),
+	/// Receiving a played stream; see [`Playing`].
 	Playing(ClientSession<Playing>),
+	/// Waiting for the server to accept publishing; see [`PublishRequested`].
 	PublishRequested(ClientSession<PublishRequested>),
+	/// Publishing a stream; see [`Publishing`].
 	Publishing(ClientSession<Publishing>),
 }
 

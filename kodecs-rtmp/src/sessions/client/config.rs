@@ -1,10 +1,16 @@
 /// Configuration options that govern how a RTMP client session should operate
 #[derive(Clone)]
 pub struct ClientSessionConfig {
+	/// The `flashVer` property sent in the `connect` request.
 	pub flash_version: String,
+	/// The playback buffer length in milliseconds the client announces before `play`.
 	pub playback_buffer_length_ms: u32,
+	/// The acknowledgement window in bytes announced once the server accepts the
+	/// connection, unless the server's bandwidth limit already set one.
 	pub window_ack_size: u32,
+	/// The outbound chunk size in bytes, applied once the server accepts the connection.
 	pub chunk_size: u32,
+	/// The `tcUrl` property sent in the `connect` request, which some servers require.
 	pub tc_url: Option<String>,
 }
 

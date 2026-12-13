@@ -45,6 +45,7 @@
 //! Advisory Database (both crate names), and RustSec advisory database had no
 //! published advisories for rml_rtmp or rml_amf0 on that date. Upstream has had
 //! no commits since the checked head.
+#![warn(missing_docs)]
 #![deny(clippy::disallowed_methods, clippy::disallowed_types)]
 #![warn(unreachable_pub, unnameable_types)]
 

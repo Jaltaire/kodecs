@@ -13,7 +13,10 @@ pub enum Amf0DeserializationError {
 	///
 	/// This error is encountered when we see a maker value that we do not recognize.
 	#[error("Encountered unknown marker: {marker}")]
-	UnknownMarker { marker: u8 },
+	UnknownMarker {
+		/// The unrecognized marker byte.
+		marker: u8,
+	},
 
 	/// This occurs when we are expecting more data but hit the end of the buffer
 	/// (e.g. we are reading an object property but there was no property value).

@@ -13,8 +13,10 @@ It is also expected that a session has been created *after* handshaking has been
 */
 
 mod capabilities;
+/// The client session, which connects to a server to publish or play a stream.
 pub mod client;
 mod connection;
+/// The server session, which accepts a client's connection and its publish or play requests.
 pub mod server;
 
 pub use self::capabilities::FourCcSupport;
@@ -40,19 +42,35 @@ pub use self::server::ServerState;
 use crate::amf0::{Amf0Value, Properties};
 use std::collections::HashMap;
 
-/// Contains the metadata information a stream may advertise on publishing
+/// Contains the metadata information a stream may advertise on publishing.
+///
+/// Each field mirrors the `onMetaData` property named in its docs and is `None` when unset.
+/// [`StreamMetadata::apply_metadata_values`] skips a property of the wrong AMF0 type, and
+/// integer fields truncate the AMF0 number toward zero, saturating at the type's bounds and
+/// reading NaN as 0.
 #[derive(Default, PartialEq, Debug, Clone)]
 pub struct StreamMetadata {
+	/// The video width in pixels (`width`).
 	pub video_width: Option<u32>,
+	/// The video height in pixels (`height`).
 	pub video_height: Option<u32>,
+	/// The FLV video codec ID (`videocodecid`), such as 7 for AVC.
 	pub video_codec_id: Option<u32>,
+	/// The video frame rate in frames per second (`framerate`).
 	pub video_frame_rate: Option<f32>,
+	/// The video bitrate in kilobits per second (`videodatarate`).
 	pub video_bitrate_kbps: Option<u32>,
+	/// The FLV audio codec ID (`audiocodecid`), such as 10 for AAC.
 	pub audio_codec_id: Option<u32>,
+	/// The audio bitrate in kilobits per second (`audiodatarate`).
 	pub audio_bitrate_kbps: Option<u32>,
+	/// The audio sample rate in hertz (`audiosamplerate`).
 	pub audio_sample_rate: Option<u32>,
+	/// The audio channel count (`audiochannels`).
 	pub audio_channels: Option<u32>,
+	/// Whether the audio is stereo (`stereo`).
 	pub audio_is_stereo: Option<bool>,
+	/// The encoder's self-description (`encoder`).
 	pub encoder: Option<String>,
 }
 

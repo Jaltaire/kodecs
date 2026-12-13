@@ -9,9 +9,13 @@ use std::fmt;
 /// Represents a raw RTMP message
 #[derive(PartialEq)]
 pub struct MessagePayload {
+	/// The message timestamp.
 	pub timestamp: RtmpTimestamp,
+	/// The RTMP message type ID, such as 8 for audio or 20 for an AMF0 command.
 	pub type_id: u8,
+	/// The message stream ID: 0 for connection control, or a stream `createStream` returned.
 	pub message_stream_id: u32,
+	/// The message body.
 	pub data: Bytes,
 }
 
@@ -27,12 +31,19 @@ impl fmt::Debug for MessagePayload {
 
 /// AMF0 fields borrowed from the assembled message.
 pub enum Amf0Message<'a> {
+	/// An AMF0 command (type 20, or type 17 carrying AMF0 behind a zero byte), such as
+	/// `connect` or `publish`.
 	Command {
+		/// The command name.
 		name: &'a str,
+		/// The transaction ID a response echoes, or 0 for a command expecting none.
 		transaction_id: f64,
+		/// The command object, often [`Value::Null`](crate::amf0::Value::Null).
 		object: crate::amf0::Value<'a>,
+		/// The values after the command object.
 		arguments: crate::amf0::Values<'a>,
 	},
+	/// A data message (type 18 or 15), such as `@setDataFrame`, as its values.
 	Data(crate::amf0::Values<'a>),
 }
 

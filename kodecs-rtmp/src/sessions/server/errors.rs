@@ -2,6 +2,9 @@ use crate::sessions::CodecError;
 use thiserror::Error;
 
 /// An error processing an RTMP server session.
+///
+/// [`ServerSession::handle_input`](super::ServerSession::handle_input) consumes the session,
+/// so an error from it ends the connection.
 #[derive(Debug, Error)]
 pub enum ServerSessionError {
 	/// A connection may request one app for its entire lifetime.

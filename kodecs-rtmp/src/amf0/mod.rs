@@ -21,12 +21,19 @@ use std::collections::HashMap;
 /// An Enum representing the different supported types of Amf0 values
 #[derive(PartialEq, Debug, Clone)]
 pub enum Amf0Value {
+	/// An IEEE 754 double.
 	Number(f64),
+	/// A boolean.
 	Boolean(bool),
+	/// A UTF-8 string; [`serialize`] rejects one longer than 65,535 bytes.
 	Utf8String(String),
+	/// An anonymous object, serialized in the map's iteration order.
 	Object(HashMap<String, Amf0Value>),
+	/// A strict array.
 	StrictArray(Vec<Amf0Value>),
+	/// The null value.
 	Null,
+	/// The undefined value.
 	Undefined,
 }
 

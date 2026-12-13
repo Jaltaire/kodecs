@@ -19,7 +19,13 @@ pub enum ClientSessionEvent {
 	},
 
 	/// The server has rejected the connection request
-	ConnectionRequestRejected { code: String, description: String },
+	ConnectionRequestRejected {
+		/// The status object's `code`, such as `NetConnection.Connect.Rejected`, or empty
+		/// when absent.
+		code: String,
+		/// The status object's `description`, or empty when absent.
+		description: String,
+	},
 
 	/// The server has accepted our request to play video back from a stream key
 	PlaybackRequestAccepted,
@@ -30,39 +36,83 @@ pub enum ClientSessionEvent {
 	/// The server rejected our request to play a stream key, with `_error` or an error-level
 	/// `onStatus` on the requested stream. The session deletes that stream and returns to
 	/// `Connected`.
-	PlaybackRequestRejected { code: String, description: String },
+	PlaybackRequestRejected {
+		/// The status object's `code`, such as `NetStream.Play.StreamNotFound`, or empty
+		/// when absent.
+		code: String,
+		/// The status object's `description`, or empty when absent.
+		description: String,
+	},
 
 	/// The server rejected our request to publish, with `_error` or an error-level `onStatus`
 	/// on the requested stream. The session deletes that stream and returns to `Connected`.
-	PublishRequestRejected { code: String, description: String },
+	PublishRequestRejected {
+		/// The status object's `code`, such as `NetStream.Publish.BadName`, or empty
+		/// when absent.
+		code: String,
+		/// The status object's `description`, or empty when absent.
+		description: String,
+	},
 
 	/// The server has sent over new metadata for the stream
-	StreamMetadataReceived { metadata: StreamMetadata },
+	StreamMetadataReceived {
+		/// The metadata the `onMetaData` message set.
+		metadata: StreamMetadata,
+	},
 
 	/// The server has sent over video data for the stream
-	VideoDataReceived { timestamp: RtmpTimestamp, data: Bytes },
+	VideoDataReceived {
+		/// The message timestamp.
+		timestamp: RtmpTimestamp,
+		/// The FLV video tag body, unparsed.
+		data: Bytes,
+	},
 
 	/// The server has sent over audio data for the stream
-	AudioDataReceived { timestamp: RtmpTimestamp, data: Bytes },
+	AudioDataReceived {
+		/// The message timestamp.
+		timestamp: RtmpTimestamp,
+		/// The FLV audio tag body, unparsed.
+		data: Bytes,
+	},
 
 	/// The server sent an Amf0 command that was not able to be handled
-	UnhandleableAmf0Command { command_name: String, transaction_id: f64 },
+	UnhandleableAmf0Command {
+		/// The command name.
+		command_name: String,
+		/// The command's transaction ID.
+		transaction_id: f64,
+	},
 
 	/// The server sent a data message that isn't stream metadata, such as `onCuePoint`, or
 	/// one that does not decode as AMF0
 	UnhandleableAmf0Data {},
 
 	/// The server sent us a result to a transaction that we don't know about
-	UnknownTransactionResultReceived { transaction_id: f64 },
+	UnknownTransactionResultReceived {
+		/// The `_result` or `_error`'s transaction ID.
+		transaction_id: f64,
+	},
 
 	/// The server sent an `onStatus` message with a `code` property that we don't know
 	/// how to handle, or one whose `level` was `error`, a start code included, other than
-	/// the rejection of a pending play or publish. `error` is whether its `level` was `error`.
-	UnhandleableOnStatusCode { code: String, error: bool },
+	/// the rejection of a pending play or publish.
+	UnhandleableOnStatusCode {
+		/// The status object's `code`.
+		code: String,
+		/// Whether its `level` was `error`.
+		error: bool,
+	},
 
 	/// The server has sent an acknowledgement that they have received the specified number of bytes
-	AcknowledgementReceived { bytes_received: u32 },
+	AcknowledgementReceived {
+		/// The server's received byte count, modulo 2^32.
+		bytes_received: u32,
+	},
 
 	/// The server has responded to a ping request
-	PingResponseReceived { timestamp: RtmpTimestamp },
+	PingResponseReceived {
+		/// The timestamp the ping request carried, echoed back.
+		timestamp: RtmpTimestamp,
+	},
 }

@@ -73,36 +73,62 @@ pub enum UserControlEvent {
 pub enum RtmpMessage {
 	/// This type of message is used when an RTMP message is encountered with a type id that
 	/// we do not know about
-	Unknown { type_id: u8, data: Bytes },
+	Unknown {
+		/// The message type ID.
+		type_id: u8,
+		/// The message body.
+		data: Bytes,
+	},
 
 	/// Notifies the peer that if it is waiting for chunks to complete a message that it should
 	/// discard the chunks it has already received.
-	Abort { stream_id: u32 },
+	Abort {
+		/// The chunk stream ID whose partial message to discard.
+		stream_id: u32,
+	},
 
 	/// Confirms the bytes received so far on the connection, modulo 2^32.
-	Acknowledgement { sequence_number: u32 },
+	Acknowledgement {
+		/// The total bytes received, modulo 2^32.
+		sequence_number: u32,
+	},
 
 	/// A command being sent, encoded with amf0 values
 	Amf0Command {
+		/// The command name, such as `connect` or `_result`.
 		command_name: String,
+		/// The transaction ID a response echoes, or 0 for a command expecting none.
 		transaction_id: f64,
+		/// The command object, often [`Amf0Value::Null`].
 		command_object: Amf0Value,
+		/// The values after the command object.
 		additional_arguments: Vec<Amf0Value>,
 	},
 
 	/// A message containing an array of data encoded as amf0 values
-	Amf0Data { values: Vec<Amf0Value> },
+	Amf0Data {
+		/// The encoded values, in order.
+		values: Vec<Amf0Value>,
+	},
 
 	/// A message containing audio data
-	AudioData { data: Bytes },
+	AudioData {
+		/// The FLV audio tag body.
+		data: Bytes,
+	},
 
 	/// Tells the peer that the maximum chunk size for RTMP chunks it will be sending is changing
 	/// to the specified size.
-	SetChunkSize { size: u32 },
+	SetChunkSize {
+		/// The new maximum chunk size in bytes.
+		size: u32,
+	},
 
 	/// Indicates that the peer should limit its output bandwidth
 	SetPeerBandwidth {
+		/// The acknowledgement window size in bytes.
 		size: u32,
+		/// How the peer applies the limit.
 		limit_type: PeerBandwidthLimitType,
 	},
 
@@ -111,14 +137,21 @@ pub enum RtmpMessage {
 	UserControl(UserControlEvent),
 
 	/// A message containing video data
-	VideoData { data: Bytes },
+	VideoData {
+		/// The FLV video tag body.
+		data: Bytes,
+	},
 
 	/// Notifies the peer how many bytes should be received before sending an `Acknowledgement`
 	/// message
-	WindowAcknowledgement { size: u32 },
+	WindowAcknowledgement {
+		/// The window size in bytes.
+		size: u32,
+	},
 }
 
 impl RtmpMessage {
+	/// Serialize this message into a payload on `message_stream_id` at `timestamp`.
 	pub fn into_message_payload(
 		self,
 		timestamp: RtmpTimestamp,
@@ -127,6 +160,7 @@ impl RtmpMessage {
 		MessagePayload::from_rtmp_message(self, timestamp, message_stream_id)
 	}
 
+	/// The RTMP message type ID this message serializes as.
 	pub fn get_message_type_id(&self) -> u8 {
 		match *self {
 			RtmpMessage::Unknown { type_id, data: _ } => type_id,

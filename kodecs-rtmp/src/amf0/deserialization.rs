@@ -3,23 +3,35 @@
 
 use super::{Amf0DeserializationError as Error, markers};
 
+/// One decoded AMF0 value borrowing from the validated message.
 #[derive(Clone, Copy, Debug)]
 pub enum Value<'a> {
+	/// An IEEE 754 double (marker `0x00`).
 	Number(f64),
+	/// A boolean (marker `0x01`); any nonzero byte is `true`.
 	Boolean(bool),
+	/// A UTF-8 string of at most 65,535 bytes (marker `0x02`).
 	Utf8String(&'a str),
+	/// An anonymous object (marker `0x03`) or an ECMA array (marker `0x08`), whose
+	/// advisory count is ignored.
 	Object(Properties<'a>),
+	/// A strict array (marker `0x0A`).
 	StrictArray(Values<'a>),
+	/// The null value (marker `0x05`).
 	Null,
+	/// The undefined value (marker `0x06`).
 	Undefined,
 }
 
+/// A validated sequence of AMF0 values, iterated in encoded order.
 #[derive(Clone, Copy, Debug)]
 pub struct Values<'a> {
 	bytes: &'a [u8],
 	count: usize,
 }
 
+/// The validated properties of an AMF0 object, iterated as `(name, value)` pairs in
+/// encoded order, duplicates included.
 #[derive(Clone, Copy, Debug)]
 pub struct Properties<'a> {
 	bytes: &'a [u8],
@@ -75,6 +87,8 @@ impl<'a> Iterator for Properties<'a> {
 }
 
 impl<'a> Properties<'a> {
+	/// The value of the last property named `name`, as a peer's later duplicate overrides
+	/// an earlier one.
 	pub fn get(self, name: &str) -> Option<Value<'a>> {
 		// Match the owned map's last-value-wins behavior without retaining keys.
 		self.filter(|(key, _)| *key == name).map(|(_, value)| value).last()
@@ -82,6 +96,7 @@ impl<'a> Properties<'a> {
 }
 
 impl<'a> Value<'a> {
+	/// The number, if this is a [`Value::Number`].
 	pub fn get_number(self) -> Option<f64> {
 		if let Self::Number(value) = self {
 			Some(value)
@@ -90,6 +105,7 @@ impl<'a> Value<'a> {
 		}
 	}
 
+	/// The boolean, if this is a [`Value::Boolean`].
 	pub fn get_boolean(self) -> Option<bool> {
 		if let Self::Boolean(value) = self {
 			Some(value)
@@ -98,6 +114,7 @@ impl<'a> Value<'a> {
 		}
 	}
 
+	/// The string, if this is a [`Value::Utf8String`].
 	pub fn get_string(self) -> Option<&'a str> {
 		if let Self::Utf8String(value) = self {
 			Some(value)
@@ -106,6 +123,7 @@ impl<'a> Value<'a> {
 		}
 	}
 
+	/// The properties, if this is a [`Value::Object`].
 	pub fn get_object_properties(self) -> Option<Properties<'a>> {
 		if let Self::Object(value) = self {
 			Some(value)
@@ -173,6 +191,7 @@ fn read_value<'a>(bytes: &mut &'a [u8], depth: usize) -> Result<Value<'a>, Error
 	})
 }
 
+/// Decode every value in `bytes` into owned values.
 #[cfg(test)]
 pub fn deserialize<R: std::io::Read>(bytes: &mut R) -> Result<Vec<super::Amf0Value>, Error> {
 	let mut input = Vec::new();
