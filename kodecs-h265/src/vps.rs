@@ -54,9 +54,10 @@ pub struct Vps {
 }
 
 impl Vps {
-	/// Parses a VPS NAL unit, `nal` opening with its two header bytes.
-	pub fn parse(nal: &[u8]) -> Result<Self> {
-		let nalu = Nalu::new(nal)?;
+	/// Parses a VPS NAL unit, `nal` opening with its two header bytes, refusing one longer than
+	/// `max_bytes` with [`Error::Budget`].
+	pub fn parse(nal: &[u8], max_bytes: usize) -> Result<Self> {
+		let nalu = Nalu::new(nal, max_bytes)?;
 		if nalu.header.type_ != NaluType::Vps {
 			return Err(Error::NalType(nalu.header.type_));
 		}
@@ -64,7 +65,7 @@ impl Vps {
 		ensure(nalu.header.nuh_layer_id == 0, "nuh_layer_id")?;
 		ensure(nalu.header.nuh_temporal_id() == 0, "nuh_temporal_id_plus1")?;
 
-		let rbsp = rbsp(nalu.payload())?;
+		let rbsp = rbsp(nalu.payload(), max_bytes)?;
 		let mut r = BitReader::new(&rbsp);
 		let mut vps = Vps {
 			video_parameter_set_id: r.read_bits(4)?,

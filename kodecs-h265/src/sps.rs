@@ -438,26 +438,31 @@ pub struct Sps {
 }
 
 impl Sps {
-	/// Parses an SPS NAL unit, `nal` opening with its two header bytes.
+	/// Parses an SPS NAL unit, `nal` opening with its two header bytes, refusing one longer
+	/// than `max_bytes` with [`Error::Budget`], and a picture of more luma samples than its
+	/// level's `MaxLumaPs` with [`Error::Level`]. A side longer than any level allows is
+	/// [`Error::Range`].
 	///
 	/// An SPS of a layer above the base that inherits its profile from the VPS
 	/// (`MultiLayerExtSpsFlag`, F.7.3.2.2.1) is [`Error::Unsupported`].
-	pub fn parse(nal: &[u8]) -> Result<Self> {
-		Self::parse_with(nal, true)
+	pub fn parse(nal: &[u8], max_bytes: usize) -> Result<Self> {
+		Self::parse_with(nal, max_bytes, true)
 	}
 
 	/// Parses an SPS NAL unit as [`Sps::parse`] does, but checks none of its VUI's values, only
 	/// their syntax, and keeps none of them, as though `vui_parameters_present_flag` were 0.
 	///
 	/// For an SPS whose VUI breaks the specification's value constraints, as some encoders'
-	/// do, when the fields outside it are needed. A truncated SPS is still refused.
-	pub fn parse_without_vui(nal: &[u8]) -> Result<Self> {
-		Self::parse_with(nal, false)
+	/// do, when the fields outside it are needed. A truncated SPS, or one whose picture is
+	/// larger than its level allows, is still refused.
+	pub fn parse_without_vui(nal: &[u8], max_bytes: usize) -> Result<Self> {
+		Self::parse_with(nal, max_bytes, false)
 	}
 
 	/// Reads the `sps_seq_parameter_set_id` of an SPS payload ([`crate::Nalu::payload`]).
 	///
-	/// [`Parser::parse_sps`] drops the SPS of this id when it refuses a base-layer SPS, so a
+	/// [`Parser::parse_sps`] drops the SPS of this id when it refuses a base-layer SPS within its
+	/// budget, so a
 	/// caller keeping its own copies of the parsed SPSes can drop the same one. It reads only
 	/// as far as the id, so it can succeed on a payload that fails to parse; it fails when the
 	/// payload ends or its `profile_tier_level` is invalid before the id, or the id is above 15.
@@ -473,14 +478,14 @@ impl Sps {
 		r.read_ue_max(15)
 	}
 
-	fn parse_with(nal: &[u8], vui: bool) -> Result<Self> {
-		let nalu = Nalu::new(nal)?;
+	fn parse_with(nal: &[u8], max_bytes: usize, vui: bool) -> Result<Self> {
+		let nalu = Nalu::new(nal, max_bytes)?;
 		if nalu.header.type_ != NaluType::Sps {
 			return Err(Error::NalType(nalu.header.type_));
 		}
 		// 7.4.2.2: a parameter set applies from sub-layer 0.
 		ensure(nalu.header.nuh_temporal_id() == 0, "nuh_temporal_id_plus1")?;
-		let rbsp = rbsp(nalu.payload())?;
+		let rbsp = rbsp(nalu.payload(), max_bytes)?;
 		let mut r = BitReader::new(&rbsp);
 		let mut sps = Self::read(&mut r, nalu.header.nuh_layer_id, vui)?;
 		if sps.extension_4bits != 0 {
@@ -589,6 +594,16 @@ impl Sps {
 		sps.pic_size_in_ctbs_y = sps.pic_width_in_ctbs_y * sps.pic_height_in_ctbs_y;
 		sps.pic_size_in_samples_y =
 			u32::from(sps.pic_width_in_luma_samples) * u32::from(sps.pic_height_in_luma_samples);
+		// A.4.1: at most MaxLumaPs samples. Level 8.5 (255) sets no limit, and any other level
+		// Table A.8 lacks takes Level 6.2's. As in kodecs-h264, the per-side bound is left to
+		// decoders, so remuxers still read such streams.
+		let max_luma_ps = match sps.profile_tier_level.general_level_idc {
+			255 => None,
+			_ => Some(sps.level().unwrap_or(Level::L6_2).max_luma_ps()),
+		};
+		if max_luma_ps.is_some_and(|max| sps.pic_size_in_samples_y > max) {
+			return Err(Error::Level);
+		}
 
 		// 7.4.3.2.1: MinTbLog2SizeY < MinCbLog2SizeY, and MaxTbLog2SizeY <= Min(CtbLog2SizeY, 5).
 		sps.log2_min_luma_transform_block_size_minus2 = r.read_ue_max(sps.min_cb_log2_size_y - 3)?;

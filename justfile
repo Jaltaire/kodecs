@@ -105,6 +105,9 @@ check: fetch-builds
 	fi
 	# No --workspace: the default members leave out kodecs-h264-reference.
 	cargo clippy --all-targets --all-features --locked -- -D warnings
+	# kodecs-h264's syntax alone, as kodecs-h265 takes it, which the workspace's feature
+	# unification would otherwise hide.
+	cargo clippy -p kodecs-h264 -p kodecs-h265 --no-default-features --locked -- -D warnings
 	# Its tests and benches, so a kodecs-h264 API change that breaks them fails here, not in the
 	# Nightly. Windows has no Nix for the C libraries it binds, and the Linux merge queue covers it.
 	if [ "$(uname -s)" = Linux ]; then

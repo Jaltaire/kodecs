@@ -312,7 +312,9 @@ impl SliceHeader {
 		}
 
 		// Aligned, the reader sits on the first byte of slice data.
-		hdr.header_bit_size = (16 + r.position()) as u32;
+		// Only a budget above 512 MiB lets a header outgrow the field.
+		hdr.header_bit_size =
+			u32::try_from(16 + r.position()).map_err(|_| Error::Invalid("slice_segment_header length"))?;
 		hdr.n_emulation_prevention_bytes = epb_before(nalu.payload(), r.position() / 8) as u32;
 		Ok(hdr)
 	}

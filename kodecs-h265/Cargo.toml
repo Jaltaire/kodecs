@@ -14,7 +14,7 @@ repository.workspace = true
 rust-version.workspace = true
 
 [dependencies]
-kodecs-h264 = { path = "../kodecs-h264", version = "0.4.2" }
+kodecs-h264 = { path = "../kodecs-h264", version = "0.4.2", default-features = false }
 thiserror = "2"
 
 [lints]

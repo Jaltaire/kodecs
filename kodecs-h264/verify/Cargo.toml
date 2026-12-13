@@ -10,6 +10,11 @@ publish = false
 [lib]
 path = "lib.rs"
 
+# The shared source gates its decoder on this, as the published crate's default enables it.
+[features]
+default = ["decode"]
+decode = []
+
 [dependencies]
 vstd = "=0.0.0-2026-11-22-0344"
 

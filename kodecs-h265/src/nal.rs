@@ -236,8 +236,12 @@ pub struct Nalu<'a> {
 impl<'a> Nalu<'a> {
 	/// A NAL unit already split from its stream: `nal` opens with the header. Trailing zero
 	/// bytes, which belong to the stream (7.4.2, B.2), are left out, as is anything after the
-	/// header of an end of sequence or bitstream.
-	pub fn new(nal: &'a [u8]) -> Result<Self> {
+	/// header of an end of sequence or bitstream. A `nal` longer than `max_bytes` is
+	/// [`Error::Budget`].
+	pub fn new(nal: &'a [u8], max_bytes: usize) -> Result<Self> {
+		if nal.len() > max_bytes {
+			return Err(Error::Budget);
+		}
 		let end = nal.iter().rposition(|&byte| byte != 0).map_or(0, |last| last + 1);
 		let header = NaluHeader::parse(&nal[..end])?;
 		let end = if header.is_end() { HEADER_LEN } else { end };
@@ -249,17 +253,19 @@ impl<'a> Nalu<'a> {
 
 	/// Finds the next Annex B NAL unit at or after the cursor and moves the cursor past it.
 	/// An empty unit or one whose header is invalid is skipped, so an error means the stream
-	/// holds no more.
-	pub fn next(cursor: &mut Cursor<&'a [u8]>) -> Result<Self> {
+	/// holds no more. The budget counts every byte from the cursor to the next three-byte
+	/// start code but the start code itself: any bytes before it, the unit, and its trailing
+	/// zeros, including the zero that opens a four-byte start code. Past `max_bytes` that is
+	/// [`Error::Budget`], which moves the cursor to the end, having scanned no further.
+	pub fn next(cursor: &mut Cursor<&'a [u8]>, max_bytes: usize) -> Result<Self> {
 		let stream: &'a [u8] = cursor.get_ref();
 		let pos = usize::try_from(cursor.position()).map_err(|_| Error::NoStartCode)?;
 		let mut rest = stream.get(pos..).ok_or(Error::NoStartCode)?;
 		loop {
-			// Without a budget the splitter's only error, `Budget`, cannot happen.
-			let unit = kodecs_h264::split_annex_b(&mut rest, usize::MAX);
+			let unit = kodecs_h264::split_annex_b(&mut rest, max_bytes);
 			cursor.set_position((stream.len() - rest.len()) as u64);
-			let unit = unit.ok().flatten().ok_or(Error::NoStartCode)?;
-			if let Ok(nalu) = Self::new(unit) {
+			let unit = unit.map_err(|_| Error::Budget)?.ok_or(Error::NoStartCode)?;
+			if let Ok(nalu) = Self::new(unit, max_bytes) {
 				return Ok(nalu);
 			}
 		}
@@ -289,6 +295,8 @@ impl AsRef<[u8]> for Nalu<'_> {
 #[cfg(test)]
 mod tests {
 	use super::*;
+
+	const MAX_BYTES: usize = 1 << 20;
 
 	#[test]
 	fn every_type_round_trips() {
@@ -327,25 +335,25 @@ mod tests {
 			0, 0, 0, 1, 0x40, 0x01, 1, 2, 0, 0, 0, 1, 0x42, 0x01, 3, 0, 0, 1, 0x26, 0x01, 4, 5, 0,
 		];
 		let mut cursor = Cursor::new(&stream[..]);
-		let vps = Nalu::next(&mut cursor).unwrap();
+		let vps = Nalu::next(&mut cursor, MAX_BYTES).unwrap();
 		assert_eq!(vps.header.type_, NaluType::Vps);
 		assert_eq!(vps.as_ref(), [0x40, 0x01, 1, 2]);
-		let sps = Nalu::next(&mut cursor).unwrap();
+		let sps = Nalu::next(&mut cursor, MAX_BYTES).unwrap();
 		assert_eq!(sps.payload(), [3]);
-		let idr = Nalu::next(&mut cursor).unwrap();
+		let idr = Nalu::next(&mut cursor, MAX_BYTES).unwrap();
 		assert!(idr.header.type_.is_idr());
 		assert_eq!(idr.payload(), [4, 5]);
-		assert_eq!(Nalu::next(&mut cursor).unwrap_err(), Error::NoStartCode);
+		assert_eq!(Nalu::next(&mut cursor, MAX_BYTES).unwrap_err(), Error::NoStartCode);
 	}
 
 	/// A start code with too little after it ends the stream, not a panic.
 	#[test]
 	fn a_trailing_start_code_ends_the_stream() {
 		let mut cursor = Cursor::new(&[0, 0, 1][..]);
-		assert_eq!(Nalu::next(&mut cursor).unwrap_err(), Error::NoStartCode);
+		assert_eq!(Nalu::next(&mut cursor, MAX_BYTES).unwrap_err(), Error::NoStartCode);
 		let mut cursor = Cursor::new(&[0, 0, 1, 0x40][..]);
-		assert_eq!(Nalu::next(&mut cursor).unwrap_err(), Error::NoStartCode);
-		assert_eq!(Nalu::new(&[0, 0]).unwrap_err(), Error::Eof);
+		assert_eq!(Nalu::next(&mut cursor, MAX_BYTES).unwrap_err(), Error::NoStartCode);
+		assert_eq!(Nalu::new(&[0, 0], MAX_BYTES).unwrap_err(), Error::Eof);
 	}
 
 	/// A unit whose header is invalid, as a damaged stream carries, is skipped and the units
@@ -354,10 +362,10 @@ mod tests {
 	fn an_invalid_header_is_skipped() {
 		let stream = [0, 0, 1, 0xc0, 0x01, 7, 0, 0, 1, 0x42, 0x00, 7, 0, 0, 1, 0x42, 0x01, 3];
 		let mut cursor = Cursor::new(&stream[..]);
-		let sps = Nalu::next(&mut cursor).unwrap();
+		let sps = Nalu::next(&mut cursor, MAX_BYTES).unwrap();
 		assert_eq!(sps.header.type_, NaluType::Sps);
 		assert_eq!(sps.payload(), [3]);
-		assert_eq!(Nalu::next(&mut cursor).unwrap_err(), Error::NoStartCode);
+		assert_eq!(Nalu::next(&mut cursor, MAX_BYTES).unwrap_err(), Error::NoStartCode);
 	}
 
 	/// An empty unit between start codes is skipped, and an end of sequence keeps only its
@@ -366,12 +374,12 @@ mod tests {
 	fn an_empty_unit_is_skipped() {
 		let stream = [0, 0, 1, 0, 0, 0, 1, 0x48, 0x01, 0, 0, 1, 0x42, 0x01, 3, 0, 0];
 		let mut cursor = Cursor::new(&stream[..]);
-		let end = Nalu::next(&mut cursor).unwrap();
+		let end = Nalu::next(&mut cursor, MAX_BYTES).unwrap();
 		assert_eq!(end.header.type_, NaluType::Eos);
 		assert_eq!(end.as_ref(), [0x48, 0x01]);
-		assert_eq!(Nalu::next(&mut cursor).unwrap().payload(), [3]);
-		assert_eq!(Nalu::next(&mut cursor).unwrap_err(), Error::NoStartCode);
-		assert_eq!(Nalu::new(&[0x48, 0x01, 7]).unwrap().as_ref(), [0x48, 0x01]);
+		assert_eq!(Nalu::next(&mut cursor, MAX_BYTES).unwrap().payload(), [3]);
+		assert_eq!(Nalu::next(&mut cursor, MAX_BYTES).unwrap_err(), Error::NoStartCode);
+		assert_eq!(Nalu::new(&[0x48, 0x01, 7], MAX_BYTES).unwrap().as_ref(), [0x48, 0x01]);
 	}
 
 	#[test]
@@ -381,5 +389,17 @@ mod tests {
 		assert!(NaluType::TrailN.is_slnr() && NaluType::Reserved(14).is_slnr());
 		assert!(!NaluType::TrailR.is_slnr() && !NaluType::BlaWLp.is_slnr());
 		assert!(NaluType::Cra.is_slice() && !NaluType::Reserved(22).is_slice());
+	}
+
+	/// A unit over the budget is refused, and the search for its end stops there.
+	#[test]
+	fn an_oversized_unit_is_refused() {
+		let stream = [0, 0, 1, 0x42, 0x01, 3, 4, 5, 0, 0, 1, 0x42, 0x01, 3];
+		let mut cursor = Cursor::new(&stream[..]);
+		assert_eq!(Nalu::next(&mut cursor, 4).unwrap_err(), Error::Budget);
+		assert_eq!(cursor.position(), stream.len() as u64);
+		let mut cursor = Cursor::new(&stream[..]);
+		assert_eq!(Nalu::next(&mut cursor, 5).unwrap().payload(), [3, 4, 5]);
+		assert_eq!(Nalu::new(&[0x42, 0x01, 3], 2).unwrap_err(), Error::Budget);
 	}
 }

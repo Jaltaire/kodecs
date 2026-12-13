@@ -71,16 +71,19 @@ impl BitWriter {
 	}
 
 	/// The bits written.
+	#[cfg(feature = "encode")]
 	pub(crate) fn len(&self) -> usize {
 		8 * self.bytes.len() - usize::from((8 - self.used) % 8)
 	}
 
 	/// Whether the next bit starts a byte.
+	#[cfg(feature = "encode")]
 	pub(crate) fn byte_aligned(&self) -> bool {
 		self.used == 0
 	}
 
 	/// Appends every bit `other` holds.
+	#[cfg(feature = "encode")]
 	pub(crate) fn append(&mut self, other: &BitWriter) {
 		if self.used == 0 {
 			self.bytes.extend_from_slice(&other.bytes);
@@ -100,6 +103,7 @@ impl BitWriter {
 	}
 
 	/// Writes 8 bits.
+	#[cfg(feature = "encode")]
 	pub(crate) fn byte(&mut self, value: u8) {
 		if self.used == 0 {
 			self.bytes.push(value);
@@ -110,6 +114,7 @@ impl BitWriter {
 	}
 
 	/// Empties the writer.
+	#[cfg(feature = "encode")]
 	pub(crate) fn clear(&mut self) {
 		self.bytes.clear();
 		self.used = 0;

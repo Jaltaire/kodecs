@@ -233,6 +233,7 @@ impl<'a> BitReader<'a> {
 			self.wf(),
 			n <= 32,
 	))]
+	#[cfg(feature = "decode")]
 	pub(crate) fn peek_bits(&self, n: u32) -> u32 {
 		let left = self.end - self.pos;
 		let mut v: u32 = 0;

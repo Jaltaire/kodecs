@@ -3,6 +3,9 @@ use std::sync::Arc;
 
 use super::*;
 
+/// The byte budget the tests parse under, larger than any unit they hold.
+pub(crate) const MAX_BYTES: usize = 1 << 20;
+
 /// The streams under `tests/data`: libx265's, and a camera's from an MPEG-TS capture.
 pub(crate) const FIXTURES: [&str; 7] = [
 	"main10_64x64_hdr10_5f.h265",
@@ -24,10 +27,10 @@ pub(crate) fn fixture(name: &str) -> Vec<u8> {
 fn fixtures_parse() {
 	for name in FIXTURES {
 		let data = fixture(name);
-		let mut parser = Parser::default();
+		let mut parser = Parser::new(MAX_BYTES);
 		let mut cursor = Cursor::new(&data[..]);
 		let mut slices = 0;
-		while let Ok(nalu) = Nalu::next(&mut cursor) {
+		while let Ok(nalu) = Nalu::next(&mut cursor, MAX_BYTES) {
 			match nalu.header.type_ {
 				NaluType::Vps => drop(parser.parse_vps(&nalu).unwrap()),
 				NaluType::Sps => drop(parser.parse_sps(&nalu).unwrap()),
@@ -158,25 +161,25 @@ mod vectors {
 #[test]
 fn vectors_parse() {
 	for nal in vectors::SPSES {
-		let sps = Sps::parse(nal).unwrap();
-		let head = Sps::parse_without_vui(nal).unwrap();
+		let sps = Sps::parse(nal, MAX_BYTES).unwrap();
+		let head = Sps::parse_without_vui(nal, MAX_BYTES).unwrap();
 		assert_eq!(head.seq_parameter_set_id, sps.seq_parameter_set_id);
 		assert_eq!(head.visible_rectangle(), sps.visible_rectangle());
 		assert!(!head.vui_parameters_present_flag);
 	}
-	Vps::parse(vectors::VPS).unwrap();
+	Vps::parse(vectors::VPS, MAX_BYTES).unwrap();
 
-	let mut parser = Parser::default();
-	parser.parse_vps(&Nalu::new(vectors::VPS).unwrap()).unwrap();
-	parser.parse_sps(&Nalu::new(vectors::SPS).unwrap()).unwrap();
-	let pps = parser.parse_pps(&Nalu::new(vectors::PPS).unwrap()).unwrap();
+	let mut parser = Parser::new(MAX_BYTES);
+	parser.parse_vps(&Nalu::new(vectors::VPS, MAX_BYTES).unwrap()).unwrap();
+	parser.parse_sps(&Nalu::new(vectors::SPS, MAX_BYTES).unwrap()).unwrap();
+	let pps = parser.parse_pps(&Nalu::new(vectors::PPS, MAX_BYTES).unwrap()).unwrap();
 	assert_eq!(pps.sps.width(), 1280);
 }
 
 /// The fields of x265's HDR10 and B-pyramid encodes, nvenc's anamorphic one, and a camera's.
 #[test]
 fn vectors_read_their_fields() {
-	let hdr10 = Sps::parse(vectors::SPS_HDR10).unwrap();
+	let hdr10 = Sps::parse(vectors::SPS_HDR10, MAX_BYTES).unwrap();
 	assert_eq!((hdr10.width(), hdr10.height()), (64, 64));
 	assert_eq!(hdr10.bit_depth_luma_minus8, 2);
 	assert_eq!(hdr10.profile_tier_level.general.profile_idc, 2);
@@ -191,7 +194,7 @@ fn vectors_read_their_fields() {
 		(9, 16, 9, false)
 	);
 
-	let pyramid = Sps::parse(vectors::SPS_PYRAMID).unwrap();
+	let pyramid = Sps::parse(vectors::SPS_PYRAMID, MAX_BYTES).unwrap();
 	assert_eq!(pyramid.max_num_reorder_pics[0], 2);
 	let vui = &pyramid.vui_parameters;
 	assert_eq!((vui.num_units_in_tick, vui.time_scale), (1, 25));
@@ -199,25 +202,25 @@ fn vectors_read_their_fields() {
 	assert_eq!(vui.hrd.sub_layers.len(), 1);
 	assert_eq!(vui.hrd.sub_layers[0].nal.len(), 1);
 
-	let anamorphic = Sps::parse(vectors::SPS_ANAMORPHIC).unwrap();
+	let anamorphic = Sps::parse(vectors::SPS_ANAMORPHIC, MAX_BYTES).unwrap();
 	let rect = anamorphic.visible_rectangle();
 	assert_eq!((rect.max.x - rect.min.x, rect.max.y - rect.min.y), (1440, 1080));
 	// Table E.1's 4:3.
 	assert_eq!(anamorphic.vui_parameters.aspect_ratio_idc, 14);
 
 	// The camera keeps its VUI despite the zeroed matrix.
-	let camera = Sps::parse(vectors::SPS_ZERO_COLOUR).unwrap();
+	let camera = Sps::parse(vectors::SPS_ZERO_COLOUR, MAX_BYTES).unwrap();
 	assert_eq!((camera.width(), camera.height()), (1920, 1088));
 	assert_eq!(camera.visible_rectangle().max, Point { x: 1920, y: 1080 });
 	assert_eq!(camera.profile_tier_level.general_level_idc, 150);
 	assert_eq!(camera.vui_parameters.matrix_coeffs, 0);
 	assert!(camera.vui_parameters.timing_info_present_flag);
 
-	let scaling = Sps::parse(vectors::SPS_SCALING_LIST).unwrap();
+	let scaling = Sps::parse(vectors::SPS_SCALING_LIST, MAX_BYTES).unwrap();
 	assert!(scaling.scaling_list_data_present_flag);
 	assert_ne!(scaling.scaling_list, ScalingLists::default());
 
-	let inter = Sps::parse(vectors::SPS_INTER_RPS).unwrap();
+	let inter = Sps::parse(vectors::SPS_INTER_RPS, MAX_BYTES).unwrap();
 	assert_eq!(inter.num_short_term_ref_pic_sets, 26);
 	assert!(inter.short_term_ref_pic_set[1].inter_ref_pic_set_prediction_flag);
 }
@@ -227,9 +230,9 @@ fn vectors_read_their_fields() {
 /// inferred for those below.
 #[test]
 fn sub_layers() {
-	let base = Sps::parse(vectors::SPS).unwrap();
+	let base = Sps::parse(vectors::SPS, MAX_BYTES).unwrap();
 	for nal in [vectors::SPS_SUB_LAYERS, vectors::SPS_SUB_LAYER_PROFILE_AND_LEVEL] {
-		let sps = Sps::parse(nal).unwrap();
+		let sps = Sps::parse(nal, MAX_BYTES).unwrap();
 		assert_eq!(sps.max_sub_layers_minus1, 2);
 		let ptl = &sps.profile_tier_level;
 		assert_eq!(ptl.general, base.profile_tier_level.general);
@@ -242,10 +245,12 @@ fn sub_layers() {
 				.all(|&n| n == sps.max_dec_pic_buffering_minus1[2])
 		);
 	}
-	let ptl = Sps::parse(vectors::SPS_SUB_LAYERS).unwrap().profile_tier_level;
+	let ptl = Sps::parse(vectors::SPS_SUB_LAYERS, MAX_BYTES)
+		.unwrap()
+		.profile_tier_level;
 	assert!(!ptl.sub_layer_level_present_flag[0]);
 	assert!(ptl.sub_layer_level_present_flag[1]);
-	let ptl = Sps::parse(vectors::SPS_SUB_LAYER_PROFILE_AND_LEVEL)
+	let ptl = Sps::parse(vectors::SPS_SUB_LAYER_PROFILE_AND_LEVEL, MAX_BYTES)
 		.unwrap()
 		.profile_tier_level;
 	assert_eq!(ptl.sub_layer_level_idc[0], 90);
@@ -256,13 +261,15 @@ fn sub_layers() {
 #[test]
 fn enhancement_layers_are_refused() {
 	assert_eq!(
-		Sps::parse(vectors::MV_SPS_LAYER1),
+		Sps::parse(vectors::MV_SPS_LAYER1, MAX_BYTES),
 		Err(Error::Unsupported("SPS inheriting its profile from the VPS"))
 	);
-	let mut parser = Parser::default();
-	parser.parse_sps(&Nalu::new(vectors::MV_SPS).unwrap()).unwrap();
+	let mut parser = Parser::new(MAX_BYTES);
+	parser
+		.parse_sps(&Nalu::new(vectors::MV_SPS, MAX_BYTES).unwrap())
+		.unwrap();
 	for nal in [vectors::MV_SPS_LAYER1, vectors::MV_PPS_LAYER1] {
-		let nalu = Nalu::new(nal).unwrap();
+		let nalu = Nalu::new(nal, MAX_BYTES).unwrap();
 		assert_eq!(nalu.header.nuh_layer_id, 1);
 		assert!(parser.parse_sps(&nalu).is_err());
 		assert!(parser.parse_pps(&nalu).is_err());
@@ -275,18 +282,18 @@ fn truncations_are_refused() {
 	for nal in vectors::SPSES {
 		// The last byte holds the stop bit, so any shorter NAL unit lacks it.
 		for len in 0..nal.len() - 1 {
-			assert!(Sps::parse(&nal[..len]).is_err(), "{len} of {}", nal.len());
+			assert!(Sps::parse(&nal[..len], MAX_BYTES).is_err(), "{len} of {}", nal.len());
 		}
 	}
 	for len in 0..vectors::VPS.len() - 1 {
-		assert!(Vps::parse(&vectors::VPS[..len]).is_err());
+		assert!(Vps::parse(&vectors::VPS[..len], MAX_BYTES).is_err());
 	}
 	// TemporalId 1, which a parameter set never has.
 	let mut nal = vectors::SPS.to_vec();
 	nal[1] = 0x02;
-	assert!(Sps::parse(&nal).is_err());
-	assert_eq!(Sps::parse(vectors::PPS), Err(Error::NalType(NaluType::Pps)));
-	assert_eq!(Vps::parse(vectors::SPS), Err(Error::NalType(NaluType::Sps)));
+	assert!(Sps::parse(&nal, MAX_BYTES).is_err());
+	assert_eq!(Sps::parse(vectors::PPS, MAX_BYTES), Err(Error::NalType(NaluType::Pps)));
+	assert_eq!(Vps::parse(vectors::SPS, MAX_BYTES), Err(Error::NalType(NaluType::Sps)));
 }
 
 /// A syntax element of a synthetic SPS RBSP.
@@ -365,7 +372,7 @@ fn synthetic(fields: &[&[Field]]) -> Vec<u8> {
 /// parameters, and every extension.
 #[test]
 fn synthetic_reads_every_branch() {
-	Sps::parse(&synthetic(&[HEAD, BLOCKS, &[U(1, 0)], END])).unwrap();
+	Sps::parse(&synthetic(&[HEAD, BLOCKS, &[U(1, 0)], END]), MAX_BYTES).unwrap();
 
 	let vui_and_extensions: [&[Field]; 10] = [
 		// vui_parameters_present_flag, an extended SAR, overscan, video signal type.
@@ -450,7 +457,7 @@ fn synthetic_reads_every_branch() {
 		&[U(1, 1), Ue(2), U(4, 3), U(1, 1), U(4, 5), U(1, 0), U(2, 0)],
 	];
 	fields.extend(vui_and_extensions);
-	let sps = Sps::parse(&synthetic(&fields)).unwrap();
+	let sps = Sps::parse(&synthetic(&fields), MAX_BYTES).unwrap();
 
 	assert!(sps.pcm_enabled_flag);
 	assert_eq!(sps.num_long_term_ref_pics_sps, 2);
@@ -471,11 +478,39 @@ fn empty_conformance_window_is_refused() {
 		head.splice(11..12, [U(1, 1)].into_iter().chain(offsets.map(Ue)));
 		synthetic(&[&head, BLOCKS, &[U(1, 0)], END])
 	};
-	let rect = Sps::parse(&window([1, 2, 3, 4])).unwrap().visible_rectangle();
+	let rect = Sps::parse(&window([1, 2, 3, 4]), MAX_BYTES)
+		.unwrap()
+		.visible_rectangle();
 	assert_eq!((rect.min, rect.max), (Point { x: 2, y: 6 }, Point { x: 60, y: 56 }));
 	for offsets in [[0, 32, 0, 0], [16, 17, 0, 0], [0, 0, 32, 0], [0, 0, 0, u32::MAX - 1]] {
-		assert!(Sps::parse_without_vui(&window(offsets)).is_err(), "{offsets:?}");
+		assert!(
+			Sps::parse_without_vui(&window(offsets), MAX_BYTES).is_err(),
+			"{offsets:?}"
+		);
 	}
+}
+
+/// A picture larger than its level's `MaxLumaPs` is refused (A.4.1), at Level 6.2's limit when
+/// Table A.8 lacks the level, and at none for Level 8.5.
+#[test]
+fn over_level_pictures_are_refused() {
+	let sps = |level: u64, width: u32, height: u32| {
+		let mut head = HEAD.to_vec();
+		head[6] = U(8, level);
+		head[9] = Ue(width);
+		head[10] = Ue(height);
+		Sps::parse(&synthetic(&[&head, BLOCKS, &[U(1, 0)], END]), MAX_BYTES)
+	};
+	// Level 3.1: MaxLumaPs 983,040.
+	assert!(sps(93, 1280, 768).is_ok());
+	assert_eq!(sps(93, 1280, 776), Err(Error::Level));
+	// Sides are left to decoders, as kodecs-h264 leaves them.
+	assert!(sps(93, 4096, 128).is_ok());
+	// A level Table A.8 lacks takes Level 6.2's.
+	assert!(sps(240, 8192, 4320).is_ok());
+	assert_eq!(sps(240, 8192, 4360), Err(Error::Level));
+	// Level 8.5 has no limit.
+	assert!(sps(255, 8192, 8192).is_ok());
 }
 
 /// With nonzero `sps_extension_4bits`, the extension data runs to the stop bit, which must be
@@ -484,7 +519,7 @@ fn empty_conformance_window_is_refused() {
 fn extension_data_needs_a_stop_bit() {
 	let mut fields = vec![HEAD, BLOCKS, &[U(1, 0)], &END[..END.len() - 1]];
 	fields.push(&[U(1, 1), U(4, 0), U(4, 1), U(7, 0x55)]);
-	Sps::parse(&synthetic(&fields)).unwrap();
+	Sps::parse(&synthetic(&fields), MAX_BYTES).unwrap();
 
 	// Zero sps_extension_data_flag bits pad the stop bit to the start of the last byte.
 	let nal = (0..8)
@@ -499,13 +534,13 @@ fn extension_data_needs_a_stop_bit() {
 		})
 		.find(|nal| nal.last() == Some(&0x80))
 		.unwrap();
-	Sps::parse(&nal).unwrap();
+	Sps::parse(&nal, MAX_BYTES).unwrap();
 
 	// Zero the stop bit, or drop its byte.
 	let mut zeroed = nal.clone();
 	*zeroed.last_mut().unwrap() = 0;
 	for nal in [&zeroed[..], &nal[..nal.len() - 1]] {
-		assert!(Sps::parse(nal).is_err());
+		assert!(Sps::parse(nal, MAX_BYTES).is_err());
 	}
 }
 
@@ -514,9 +549,9 @@ fn extension_data_needs_a_stop_bit() {
 fn data_after_the_stop_bit_is_refused() {
 	let mut nal = synthetic(&[HEAD, BLOCKS, &[U(1, 0)], END]);
 	nal.push(0x80);
-	assert!(Sps::parse(&nal).is_err());
+	assert!(Sps::parse(&nal, MAX_BYTES).is_err());
 	// The trailing bits are checked with or without the VUI.
-	assert!(Sps::parse_without_vui(&nal).is_err());
+	assert!(Sps::parse_without_vui(&nal, MAX_BYTES).is_err());
 
 	let data = [U(32, 0x5555_5555)].repeat(40);
 	let mut nal = synthetic(&[
@@ -527,11 +562,11 @@ fn data_after_the_stop_bit_is_refused() {
 		&[U(1, 1), U(4, 0), U(4, 1)],
 		&data,
 	]);
-	Sps::parse(&nal).unwrap();
+	Sps::parse(&nal, MAX_BYTES).unwrap();
 	// A start code inside the extension data, which emulation prevention forbids.
 	let stop = nal.pop().unwrap();
 	nal.extend([0x00, 0x00, 0x01, stop]);
-	assert!(Sps::parse(&nal).is_err());
+	assert!(Sps::parse(&nal, MAX_BYTES).is_err());
 }
 
 /// Each value is out of the spec's range, and most would size a loop, an array, or a shift.
@@ -539,34 +574,33 @@ fn data_after_the_stop_bit_is_refused() {
 fn out_of_range_fields_are_refused() {
 	// A 32x32 transform block in an 8x8 CTB.
 	assert!(
-		Sps::parse(&synthetic(&[
-			HEAD,
-			&[Ue(0), Ue(0), Ue(3), Ue(0), Ue(0), Ue(0), U(1, 0)],
-			END
-		]))
+		Sps::parse(
+			&synthetic(&[HEAD, &[Ue(0), Ue(0), Ue(3), Ue(0), Ue(0), Ue(0), U(1, 0)], END]),
+			MAX_BYTES
+		)
 		.is_err()
 	);
 
 	// An 8x8 scaling list predicted from the matrix before the first.
 	let size_0 = [U(1, 0), Ue(0)].repeat(6);
 	let lists = synthetic(&[HEAD, BLOCKS, &[U(1, 1), U(1, 1)], &size_0, &[U(1, 0), Ue(1)], END]);
-	assert!(Sps::parse(&lists).is_err());
+	assert!(Sps::parse(&lists, MAX_BYTES).is_err());
 
 	// 64 leading zeros, past the 32 that 9.2 allows.
 	let mut head = HEAD.to_vec();
 	head[14] = Ue64; // log2_max_pic_order_cnt_lsb_minus4
-	assert!(Sps::parse(&synthetic(&[&head, BLOCKS, &[U(1, 0)], END])).is_err());
+	assert!(Sps::parse(&synthetic(&[&head, BLOCKS, &[U(1, 0)], END]), MAX_BYTES).is_err());
 
 	// A decoded picture buffer past MaxDpbSize, with as deep a reorder.
 	let mut head = HEAD.to_vec();
 	head[16] = Ue(16); // sps_max_dec_pic_buffering_minus1
 	head[17] = Ue(16); // sps_max_num_reorder_pics
-	assert!(Sps::parse(&synthetic(&[&head, BLOCKS, &[U(1, 0)], END])).is_err());
+	assert!(Sps::parse(&synthetic(&[&head, BLOCKS, &[U(1, 0)], END]), MAX_BYTES).is_err());
 
 	// More pictures reordered than buffered.
 	let mut head = HEAD.to_vec();
 	head[17] = Ue(5); // sps_max_num_reorder_pics
-	assert!(Sps::parse(&synthetic(&[&head, BLOCKS, &[U(1, 0)], END])).is_err());
+	assert!(Sps::parse(&synthetic(&[&head, BLOCKS, &[U(1, 0)], END]), MAX_BYTES).is_err());
 
 	// A palette of 2^32 - 2 entries.
 	let end = &END[..END.len() - 1];
@@ -581,7 +615,7 @@ fn out_of_range_fields_are_refused() {
 		U(1, 1),
 	];
 	let palette = synthetic(&[HEAD, BLOCKS, &[U(1, 0)], end, &scc, &[Ue(u32::MAX - 2)]]);
-	assert!(Sps::parse(&palette).is_err());
+	assert!(Sps::parse(&palette, MAX_BYTES).is_err());
 
 	// A VUI tick of zero, which a frame rate would divide by.
 	let end = &END[..END.len() - 2];
@@ -598,24 +632,24 @@ fn out_of_range_fields_are_refused() {
 		U(32, 25),
 	];
 	let tick = synthetic(&[HEAD, BLOCKS, &[U(1, 0)], end, &vui, &[U(2, 0), U(1, 0), U(1, 0)]]);
-	assert!(Sps::parse(&tick).is_err());
+	assert!(Sps::parse(&tick, MAX_BYTES).is_err());
 	// Without the VUI its values go unchecked and unkept, but a truncated SPS is still refused.
-	let head = Sps::parse_without_vui(&tick).unwrap();
+	let head = Sps::parse_without_vui(&tick, MAX_BYTES).unwrap();
 	assert!(!head.vui_parameters_present_flag);
 	assert_eq!(head.vui_parameters, Vui::default());
-	assert!(Sps::parse_without_vui(&tick[..tick.len() - 2]).is_err());
+	assert!(Sps::parse_without_vui(&tick[..tick.len() - 2], MAX_BYTES).is_err());
 
 	// Seven sub-layers, past the six that profile_tier_level carries.
 	let mut head = HEAD.to_vec();
 	head[1] = U(3, 7);
-	assert!(Sps::parse(&synthetic(&[&head, BLOCKS, &[U(1, 0)], END])).is_err());
+	assert!(Sps::parse(&synthetic(&[&head, BLOCKS, &[U(1, 0)], END]), MAX_BYTES).is_err());
 }
 
 /// The stream's parameter sets and slices, in order.
 fn units(name: &str) -> Vec<Nalu<'static>> {
 	let data: &'static [u8] = fixture(name).leak();
 	let mut cursor = Cursor::new(data);
-	std::iter::from_fn(|| Nalu::next(&mut cursor).ok()).collect()
+	std::iter::from_fn(|| Nalu::next(&mut cursor, MAX_BYTES).ok()).collect()
 }
 
 /// Feeds `units` to `parser`, returning the slice headers.
@@ -637,7 +671,7 @@ fn slices(parser: &mut Parser, units: &[Nalu<'static>]) -> Vec<SliceHeader> {
 /// lists, 4:4:4 and 10-bit chroma, HRD, and lossless coding.
 #[test]
 fn fixtures_read_their_fields() {
-	let mut parser = Parser::default();
+	let mut parser = Parser::new(MAX_BYTES);
 	let headers = slices(&mut parser, &units("main_64x64_weightp_8f.h265"));
 	let pps = parser.get_pps(0).unwrap();
 	assert!(pps.weighted_pred_flag);
@@ -649,7 +683,7 @@ fn fixtures_read_their_fields() {
 			.any(|header| header.pred_weight_table.luma_weight_l0_flag.iter().any(|&flag| flag))
 	);
 
-	let mut parser = Parser::default();
+	let mut parser = Parser::new(MAX_BYTES);
 	let headers = slices(&mut parser, &units("main_200x130_wpp_slices_5f.h265"));
 	let pps = parser.get_pps(0).unwrap();
 	assert!(pps.entropy_coding_sync_enabled_flag);
@@ -664,7 +698,7 @@ fn fixtures_read_their_fields() {
 	assert!(headers.iter().any(|header| header.num_entry_point_offsets > 0));
 	assert!(pps.sps.vui_parameters.hrd.nal_hrd_parameters_present_flag);
 
-	let mut parser = Parser::default();
+	let mut parser = Parser::new(MAX_BYTES);
 	slices(&mut parser, &units("main444_64x64_scaling_5f.h265"));
 	let sps = parser.get_sps(0).unwrap();
 	assert_eq!(sps.chroma_format_idc, 3);
@@ -675,19 +709,19 @@ fn fixtures_read_their_fields() {
 	// Table E.1's 4:3.
 	assert_eq!(sps.vui_parameters.aspect_ratio_idc, 14);
 
-	let mut parser = Parser::default();
+	let mut parser = Parser::new(MAX_BYTES);
 	slices(&mut parser, &units("main10_64x64_hdr10_5f.h265"));
 	let sps = parser.get_sps(0).unwrap();
 	assert_eq!((sps.bit_depth_luma_minus8, sps.bit_depth_chroma_minus8), (2, 2));
 	assert!(sps.vui_parameters.video_full_range_flag);
 	assert_eq!(parser.get_pps(0).unwrap().qp_bd_offset_y, 12);
 
-	let mut parser = Parser::default();
+	let mut parser = Parser::new(MAX_BYTES);
 	slices(&mut parser, &units("main_32x32_lossless_2f.h265"));
 	assert!(parser.get_pps(0).unwrap().transquant_bypass_enabled_flag);
 
 	// Each B slice of x265's B-frame encode predicts from both lists.
-	let mut parser = Parser::default();
+	let mut parser = Parser::new(MAX_BYTES);
 	let headers = slices(&mut parser, &units("main_64x64_bframes_10f.h265"));
 	assert!(
 		headers
@@ -706,7 +740,7 @@ fn parameter_sets_bind() {
 	let find = |kind: NaluType| units.iter().find(|nalu| nalu.header.type_ == kind).unwrap();
 	let (sps, pps, idr) = (find(NaluType::Sps), find(NaluType::Pps), find(NaluType::IdrNLp));
 
-	let mut parser = Parser::default();
+	let mut parser = Parser::new(MAX_BYTES);
 	assert_eq!(parser.parse_pps(pps).unwrap_err(), Error::MissingSps(0));
 	assert_eq!(
 		parser.parse_slice_header(idr.clone()).unwrap_err(),
@@ -726,7 +760,7 @@ fn parameter_sets_bind() {
 	assert!(Arc::ptr_eq(parser.get_pps(0).unwrap(), &first));
 
 	// A different SPS of the same id rebinds it.
-	parser.parse_sps(&Nalu::new(vectors::SPS).unwrap()).unwrap();
+	parser.parse_sps(&Nalu::new(vectors::SPS, MAX_BYTES).unwrap()).unwrap();
 	// The 64x64 picture's header happens to read against the 1280x720 SPS too.
 	parser.parse_slice_header(idr.clone()).unwrap();
 	let rebound = parser.get_pps(0).unwrap();
@@ -743,21 +777,24 @@ fn damage_after_the_syntax_it_needs() {
 	let (sps, pps, idr) = (find(NaluType::Sps), find(NaluType::Pps), find(NaluType::IdrNLp));
 	let damaged = |nalu: &Nalu| [nalu.as_ref(), &[0, 0, 0, 0xff]].concat();
 
-	let mut parser = Parser::default();
+	let mut parser = Parser::new(MAX_BYTES);
 	parser.parse_sps(sps).unwrap();
 	parser.parse_pps(pps).unwrap();
 	let header = parser.parse_slice_header(idr.clone()).unwrap().header;
 	let slice = damaged(idr);
 	assert_eq!(
-		parser.parse_slice_header(Nalu::new(&slice).unwrap()).unwrap().header,
+		parser
+			.parse_slice_header(Nalu::new(&slice, MAX_BYTES).unwrap())
+			.unwrap()
+			.header,
 		header
 	);
 
 	let bad_pps = damaged(pps);
-	assert!(parser.parse_pps(&Nalu::new(&bad_pps).unwrap()).is_err());
+	assert!(parser.parse_pps(&Nalu::new(&bad_pps, MAX_BYTES).unwrap()).is_err());
 	assert!(parser.get_pps(0).is_none());
 	let bad_sps = damaged(sps);
-	assert!(parser.parse_sps(&Nalu::new(&bad_sps).unwrap()).is_err());
+	assert!(parser.parse_sps(&Nalu::new(&bad_sps, MAX_BYTES).unwrap()).is_err());
 	assert!(parser.get_sps(0).is_none());
 }
 
@@ -766,7 +803,7 @@ fn damage_after_the_syntax_it_needs() {
 #[test]
 fn truncated_slices_are_refused() {
 	let units = units("main_64x64_bframes_10f.h265");
-	let mut parser = Parser::default();
+	let mut parser = Parser::new(MAX_BYTES);
 	for nalu in &units {
 		match nalu.header.type_ {
 			NaluType::Sps => drop(parser.parse_sps(nalu).unwrap()),
@@ -776,7 +813,7 @@ fn truncated_slices_are_refused() {
 				let header_bytes =
 					(header.header_bit_size as usize).div_ceil(8) + header.n_emulation_prevention_bytes as usize;
 				for len in 0..=header_bytes {
-					let short = Nalu::new(&nalu.as_ref()[..len]);
+					let short = Nalu::new(&nalu.as_ref()[..len], MAX_BYTES);
 					assert!(short.and_then(|nalu| parser.parse_slice_header(nalu)).is_err());
 				}
 			}
@@ -789,7 +826,7 @@ fn truncated_slices_are_refused() {
 #[test]
 fn dependent_segments_inherit() {
 	let units = units("main_64x64_bframes_10f.h265");
-	let mut parser = Parser::default();
+	let mut parser = Parser::new(MAX_BYTES);
 	let headers = slices(&mut parser, &units);
 	let independent = headers.iter().find(|header| header.type_.is_b()).unwrap().clone();
 	let idr = units.iter().find(|nalu| nalu.header.type_ == NaluType::IdrNLp).unwrap();
@@ -810,7 +847,7 @@ fn dependent_segments_inherit() {
 fn max_dpb_size_follows_the_level() {
 	let units = units("main_64x64_bframes_10f.h265");
 	let nalu = units.iter().find(|nalu| nalu.header.type_ == NaluType::Sps).unwrap();
-	let mut sps = Sps::parse(nalu.as_ref()).unwrap();
+	let mut sps = Sps::parse(nalu.as_ref(), MAX_BYTES).unwrap();
 	sps.profile_tier_level.general_level_idc = 30;
 	for (size, max) in [(9_216, 16), (18_432, 12), (27_648, 8), (36_864, 6)] {
 		sps.pic_size_in_samples_y = size;
@@ -834,16 +871,16 @@ fn max_dpb_size_follows_the_level() {
 /// A PPS without scaling list data uses its SPS's lists (7.4.3.3.1), not the defaults.
 #[test]
 fn a_pps_without_scaling_lists_takes_the_sps_lists() {
-	let mut parser = Parser::default();
+	let mut parser = Parser::new(MAX_BYTES);
 	let sps = parser
-		.parse_sps(&Nalu::new(vectors::SPS_SCALING_LIST).unwrap())
+		.parse_sps(&Nalu::new(vectors::SPS_SCALING_LIST, MAX_BYTES).unwrap())
 		.unwrap()
 		.clone();
 	assert!(sps.scaling_list_data_present_flag);
 	assert_ne!(sps.scaling_list, ScalingLists::default());
 	// poc-hevc.ts's PPS, which carries no scaling list data, for SPS and PPS id 0.
 	let pps = parser
-		.parse_pps(&Nalu::new(&[0x44, 0x01, 0xc1, 0x73, 0xd0, 0x89]).unwrap())
+		.parse_pps(&Nalu::new(&[0x44, 0x01, 0xc1, 0x73, 0xd0, 0x89], MAX_BYTES).unwrap())
 		.unwrap();
 	assert!(!pps.scaling_list_data_present_flag);
 	assert_eq!(pps.scaling_list, sps.scaling_list);

@@ -82,27 +82,30 @@ impl ShortTermRefPicSet {
 			let s1_ref = (0..positive).map(|j| (ref_st.delta_poc_s1[j] + delta_rps, negative + j));
 			let own = std::iter::once((delta_rps, num_delta_pocs));
 			let used = |(d_poc, j): (i32, usize)| use_delta_flag[j].then_some((d_poc, used_by_curr_pic_flag[j]));
+			// 7.4.8 bounds the derived lists as it does the explicit ones, so each fills the
+			// fixed arrays or is refused before overrunning them.
+			let max_pics = usize::from(max_pics);
 			// (7-61): S1 of the reference reversed, deltaRps itself, then its S0.
-			let s0: Vec<_> = (s1_ref.clone().rev().chain(own.clone()).chain(s0_ref.clone()))
+			let mut num_negative = 0;
+			for (poc, used) in (s1_ref.clone().rev().chain(own.clone()).chain(s0_ref.clone()))
 				.filter(|&(d_poc, _)| d_poc < 0)
 				.filter_map(used)
-				.collect();
+			{
+				ensure(num_negative < max_pics, "NumNegativePics")?;
+				(st.delta_poc_s0[num_negative], st.used_by_curr_pic_s0[num_negative]) = (poc, used);
+				num_negative += 1;
+			}
 			// (7-62): S0 of the reference reversed, deltaRps itself, then its S1.
-			let s1: Vec<_> = (s0_ref.rev().chain(own).chain(s1_ref))
+			let mut num_positive = 0;
+			for (poc, used) in (s0_ref.rev().chain(own).chain(s1_ref))
 				.filter(|&(d_poc, _)| d_poc > 0)
 				.filter_map(used)
-				.collect();
-
-			// 7.4.8 bounds the derived lists as it does the explicit ones.
-			ensure(s0.len() <= usize::from(max_pics), "NumNegativePics")?;
-			ensure(s0.len() + s1.len() <= usize::from(max_pics), "NumPositivePics")?;
-			for (i, &(poc, used)) in s0.iter().enumerate() {
-				(st.delta_poc_s0[i], st.used_by_curr_pic_s0[i]) = (poc, used);
+			{
+				ensure(num_negative + num_positive < max_pics, "NumPositivePics")?;
+				(st.delta_poc_s1[num_positive], st.used_by_curr_pic_s1[num_positive]) = (poc, used);
+				num_positive += 1;
 			}
-			for (i, &(poc, used)) in s1.iter().enumerate() {
-				(st.delta_poc_s1[i], st.used_by_curr_pic_s1[i]) = (poc, used);
-			}
-			(st.num_negative_pics, st.num_positive_pics) = (s0.len() as u8, s1.len() as u8);
+			(st.num_negative_pics, st.num_positive_pics) = (num_negative as u8, num_positive as u8);
 		} else {
 			st.num_negative_pics = r.read_ue_max(u32::from(max_pics))?;
 			st.num_positive_pics = r.read_ue_max(u32::from(max_pics - st.num_negative_pics))?;

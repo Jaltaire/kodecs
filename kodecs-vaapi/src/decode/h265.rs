@@ -33,6 +33,11 @@ use crate::{
 /// The most pictures a DPB holds (A.4.2).
 const MAX_DPB_SIZE: usize = 16;
 
+/// The largest access unit a Main or Main 10 stream sends: Level 6.2 High tier's `MaxCPB` of
+/// 800,000 (Table A.8) units of `CpbNalFactor`, 1,100 bits for those profiles (A.4.2), in bytes. The CPB holds
+/// a whole access unit, so no conforming one is larger, and each NAL unit is bounded by it too.
+const MAX_ACCESS_UNIT_BYTES: usize = 800_000 * 1_100 / 8;
+
 /// The most reference pictures a VA picture parameter buffer lists.
 const MAX_VA_REFERENCES: usize = 15;
 
@@ -154,7 +159,7 @@ impl RefPicSet {
 impl Decoder {
 	pub(super) fn new(display: Display) -> Self {
 		Self {
-			parser: Parser::default(),
+			parser: Parser::new(MAX_ACCESS_UNIT_BYTES),
 			dpb: Dpb::default(),
 			sps: None,
 			prev_tid0_pic: None,
@@ -173,14 +178,14 @@ impl Decoder {
 		let mut current: Option<(SliceHeader, Arc<Pps>, Option<CurrentPicture>)> = None;
 		let mut count = 0usize;
 
-		for nalu in nalus(access_unit) {
+		for nalu in nalus(access_unit)? {
 			let nalu = match nalu {
 				Ok(nalu) => nalu,
 				Err((kind, e)) => {
 					// A damaged parameter set's id is unreadable, so every set it may have
 					// replaced goes: slices fail until the stream sends them again.
 					if !kind.is_slice() {
-						self.parser = Parser::default();
+						self.parser = Parser::new(MAX_ACCESS_UNIT_BYTES);
 					}
 					bail!("parse {kind:?} header: {e}");
 				}
@@ -565,15 +570,22 @@ impl Decoder {
 /// The NAL units of an Annex B access unit. A base-layer parameter set or slice with a damaged
 /// header is an error, with the type its header names, rather than a unit skipped, which would
 /// leave the decoder on the set it replaced; any other damaged unit (an SEI, an enhancement
-/// layer's, say) is skipped.
-fn nalus(access_unit: &[u8]) -> impl Iterator<Item = Result<Nalu<'_>, (NaluType, kodecs_h265::Error)>> {
+/// layer's, say) is skipped. An access unit larger than any level allows is refused before it is
+/// scanned, which bounds each unit within the parser's budget.
+fn nalus(access_unit: &[u8]) -> anyhow::Result<impl Iterator<Item = Result<Nalu<'_>, (NaluType, kodecs_h265::Error)>>> {
+	if access_unit.len() > MAX_ACCESS_UNIT_BYTES {
+		bail!(
+			"access unit of {} bytes exceeds the {MAX_ACCESS_UNIT_BYTES} any level allows",
+			access_unit.len()
+		);
+	}
 	let mut starts = access_unit
 		.windows(3)
 		.enumerate()
 		.filter(|(_, window)| *window == [0, 0, 1])
 		.map(|(at, _)| at)
 		.peekable();
-	std::iter::from_fn(move || {
+	Ok(std::iter::from_fn(move || {
 		let start = starts.next()? + 3;
 		Some(&access_unit[start..starts.peek().copied().unwrap_or(access_unit.len())])
 	})
@@ -581,7 +593,7 @@ fn nalus(access_unit: &[u8]) -> impl Iterator<Item = Result<Nalu<'_>, (NaluType,
 	.filter_map(|bytes| {
 		let kind = NaluType::new(bytes[0] >> 1);
 		let layer = (bytes[0] & 1) << 5 | bytes.get(1).map_or(0, |byte| byte >> 3);
-		match Nalu::new(bytes) {
+		match Nalu::new(bytes, MAX_ACCESS_UNIT_BYTES) {
 			Ok(nalu) => Some(Ok(nalu)),
 			Err(e)
 				if layer == 0 && (kind.is_slice() || matches!(kind, NaluType::Vps | NaluType::Sps | NaluType::Pps)) =>
@@ -590,7 +602,7 @@ fn nalus(access_unit: &[u8]) -> impl Iterator<Item = Result<Nalu<'_>, (NaluType,
 			}
 			Err(_) => None,
 		}
-	})
+	}))
 }
 
 /// Checks that `sps` describes something this decoder handles, and returns what
@@ -1002,16 +1014,19 @@ mod tests {
 		let good = unit([0x44, 0x01]);
 
 		let stream = [sei.clone(), good.clone(), vec![0, 0, 1]].concat();
-		let ok: Vec<_> = nalus(&stream).collect::<Result<_, _>>().unwrap();
+		let ok: Vec<_> = nalus(&stream).unwrap().collect::<Result<_, _>>().unwrap();
 		assert_eq!(ok.len(), 1);
 		assert_eq!(ok[0].header.type_, NaluType::Pps);
 
-		assert!(nalus(&[good.clone(), pps, sei].concat()).any(|nalu| nalu.is_err()));
+		assert!(nalus(&[good.clone(), pps, sei].concat())
+			.unwrap()
+			.any(|nalu| nalu.is_err()));
 
 		// An enhancement layer's (nuh_layer_id 1) damaged PPS is skipped with its layer.
 		let layered = unit([0x44, 0x08]);
 		assert_eq!(
 			nalus(&[layered, good].concat())
+				.unwrap()
 				.collect::<Result<Vec<_>, _>>()
 				.unwrap()
 				.len(),
@@ -1084,7 +1099,7 @@ mod tests {
 				..Default::default()
 			},
 			// TRAIL_R in the base layer at TemporalId 0.
-			nalu: Nalu::new(&[0x02, 0x01]).unwrap(),
+			nalu: Nalu::new(&[0x02, 0x01], MAX_ACCESS_UNIT_BYTES).unwrap(),
 		};
 		let mut prev = PictureData::default();
 		prev.pic_order_cnt_msb = prev_msb;

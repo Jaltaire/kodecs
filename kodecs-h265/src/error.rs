@@ -48,6 +48,14 @@ pub enum Error {
 	/// No Annex B start code was found.
 	#[error("no start code")]
 	NoStartCode,
+
+	/// The NAL unit is larger than the caller's byte budget.
+	#[error("the NAL unit exceeds the byte budget")]
+	Budget,
+
+	/// The picture is larger than its level allows (A.4.1).
+	#[error("the picture exceeds its level's limits")]
+	Level,
 }
 
 /// A result using this crate's [`Error`].

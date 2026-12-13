@@ -43,6 +43,9 @@ is progressive 8-bit 4:2:0 within its level.
   `reconstruction()` returns the deblocked picture. Tests compare it bit for
   bit with this decoder, FFmpeg, and OpenH264. Rate control comes next.
 
+`Decoder` and `Encoder` sit behind the default `decode` and `encode` features;
+`default-features = false` leaves the syntax alone, as `kodecs-h265` takes it.
+
 The parsers refuse malformed input, frames larger than their level allows, slice
 groups, data partitions B and C, and the SVC and MVC extensions with an `Error`.
 Verus proves they stay within the bounds the largest level sets, and that the

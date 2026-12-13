@@ -1,9 +1,12 @@
 use crate::{Error, Result};
 
-/// The RBSP of a NAL unit payload, its emulation prevention bytes removed by kodecs-h264, whose
-/// exp-Golomb and emulation prevention syntax H.265 shares.
-pub(crate) fn rbsp(payload: &[u8]) -> Result<Vec<u8>> {
-	kodecs_h264::unescape(payload, usize::MAX).map_err(|_| Error::Invalid("emulation_prevention_three_byte"))
+/// The RBSP of a NAL unit payload of at most `max_bytes`, its emulation prevention bytes
+/// removed by kodecs-h264, whose exp-Golomb and emulation prevention syntax H.265 shares.
+pub(crate) fn rbsp(payload: &[u8], max_bytes: usize) -> Result<Vec<u8>> {
+	kodecs_h264::unescape(payload, max_bytes).map_err(|err| match err {
+		kodecs_h264::Error::Budget => Error::Budget,
+		_ => Error::Invalid("emulation_prevention_three_byte"),
+	})
 }
 
 /// The RBSP of `payload` up to any byte sequence 7.4.1 forbids, for syntax that precedes damage
@@ -160,15 +163,15 @@ pub(crate) fn ceil_log2(n: u32) -> u32 {
 /// Skips `*_extension_data_flag` bits, which decoders ignore (7.4.3), then reads the trailing
 /// bits: everything before the last set bit, the stop bit, is extension data.
 pub(crate) fn finish_with_extension_data(mut r: BitReader) -> Result<()> {
-	let mut ahead = r.clone();
-	let (mut read, mut data) = (0usize, None);
-	while ahead.num_bits_left() > 0 {
-		if ahead.read_bit()? {
-			data = Some(read);
-		}
-		read += 1;
-	}
-	r.skip_bits(data.ok_or(Error::Invalid("rbsp_stop_one_bit"))?)?;
+	// The last set bit, found from the end a byte at a time so long padding costs O(1) per byte.
+	let stop = r
+		.rbsp
+		.iter()
+		.rposition(|&byte| byte != 0)
+		.map(|at| 8 * at + 7 - r.rbsp[at].trailing_zeros() as usize)
+		.filter(|&stop| stop >= r.position())
+		.ok_or(Error::Invalid("rbsp_stop_one_bit"))?;
+	r.skip_bits(stop - r.position())?;
 	r.finish()
 }
 
@@ -226,5 +229,14 @@ mod tests {
 		assert_eq!(finish(&[0x80]), Ok(()));
 		assert_eq!(finish(&[0x00, 0x00]), Err(Error::Invalid("rbsp_stop_one_bit")));
 		assert_eq!(finish(&[]), Err(Error::Invalid("rbsp_stop_one_bit")));
+		// A stop bit before the reader's position is no stop bit.
+		let mut r = BitReader::new(&[0b0100_0000, 0x00]);
+		r.skip_bits(2).unwrap();
+		assert_eq!(finish_with_extension_data(r), Err(Error::Invalid("rbsp_stop_one_bit")));
+		// Long extension data and zero padding around the stop bit.
+		let mut long = vec![0xff; 1 << 16];
+		long.push(0x80);
+		long.extend([0; 1 << 10]);
+		assert_eq!(finish(&long), Ok(()));
 	}
 }

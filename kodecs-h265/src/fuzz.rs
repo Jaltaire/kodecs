@@ -4,21 +4,24 @@ use std::io::Cursor;
 
 use crate::{Nalu, NaluType, Parser, Sps, Vps, Vui};
 
+/// The byte budget: larger than any NAL unit a fuzz input holds.
+const MAX_BYTES: usize = 1 << 24;
+
 /// Parses every NAL unit of an Annex B stream, checking what the parses must agree on.
 pub fn stream(data: &[u8]) {
-	let mut parser = Parser::default();
+	let mut parser = Parser::new(MAX_BYTES);
 	let mut cursor = Cursor::new(data);
 	// The independent slice segment a dependent one inherits from.
 	let mut independent = None;
-	while let Ok(nalu) = Nalu::next(&mut cursor) {
+	while let Ok(nalu) = Nalu::next(&mut cursor, MAX_BYTES) {
 		match nalu.header.type_ {
 			NaluType::Vps => {
-				let _ = Vps::parse(nalu.as_ref());
+				let _ = Vps::parse(nalu.as_ref(), MAX_BYTES);
 				let _ = parser.parse_vps(&nalu);
 			}
 			NaluType::Sps => {
-				let head = Sps::parse_without_vui(nalu.as_ref());
-				if let Ok(sps) = Sps::parse(nalu.as_ref()) {
+				let head = Sps::parse_without_vui(nalu.as_ref(), MAX_BYTES);
+				if let Ok(sps) = Sps::parse(nalu.as_ref(), MAX_BYTES) {
 					// Everything outside the VUI reads the same either way.
 					let head = head.expect("an SPS that parses whole parses without its VUI");
 					let without = Sps {

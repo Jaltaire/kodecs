@@ -55,4 +55,3 @@ Implementation:
 ## Required
 
 - [VA-API soundness and mock](/quest/m1/kodecs-vaapi-soundness-and-mock.md) - provides the offline `VaApi` mock for the VA-API decode fuzzer
-- [H.265 decouple and bounds](/quest/m1/kodecs-h265-decouple-and-bounds.md) - establishes bounded H.265 parsing before differential fuzzing

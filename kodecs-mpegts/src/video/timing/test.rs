@@ -254,14 +254,17 @@ fn hevc_times_only_a_first_slice_segment() {
 			.map(|i| u8::from_str_radix(&s[i..i + 2], 16).unwrap())
 			.collect()
 	};
-	let mut ctx = kodecs_h265::Parser::default();
-	ctx.parse_vps(&kodecs_h265::Nalu::new(&hex(VPS)).unwrap()).unwrap();
-	ctx.parse_sps(&kodecs_h265::Nalu::new(&hex(SPS)).unwrap()).unwrap();
-	ctx.parse_pps(&kodecs_h265::Nalu::new(&hex(PPS)).unwrap()).unwrap();
+	let mut ctx = kodecs_h265::Parser::new(usize::MAX);
+	ctx.parse_vps(&kodecs_h265::Nalu::new(&hex(VPS), usize::MAX).unwrap())
+		.unwrap();
+	ctx.parse_sps(&kodecs_h265::Nalu::new(&hex(SPS), usize::MAX).unwrap())
+		.unwrap();
+	ctx.parse_pps(&kodecs_h265::Nalu::new(&hex(PPS), usize::MAX).unwrap())
+		.unwrap();
 
 	let first = hex(FIRST);
 	assert_eq!(
-		hevc_picture(&mut ctx, kodecs_h265::Nalu::new(&first).unwrap())
+		hevc_picture(&mut ctx, kodecs_h265::Nalu::new(&first, usize::MAX).unwrap())
 			.unwrap()
 			.0,
 		0
@@ -269,8 +272,11 @@ fn hevc_times_only_a_first_slice_segment() {
 
 	// The second slice parses, but carries a POC only by inheritance from the first.
 	let second = hex(SECOND);
-	assert!(ctx.parse_slice_header(kodecs_h265::Nalu::new(&second).unwrap()).is_ok());
-	assert!(hevc_picture(&mut ctx, kodecs_h265::Nalu::new(&second).unwrap()).is_err());
+	assert!(
+		ctx.parse_slice_header(kodecs_h265::Nalu::new(&second, usize::MAX).unwrap())
+			.is_ok()
+	);
+	assert!(hevc_picture(&mut ctx, kodecs_h265::Nalu::new(&second, usize::MAX).unwrap()).is_err());
 
 	// Neither an SEI with an invalid header (nuh_temporal_id_plus1 0) nor a truncated PPS of
 	// an id the picture does not use costs it its POC.

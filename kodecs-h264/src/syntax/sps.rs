@@ -9,6 +9,7 @@ use super::nal::NaluType;
 use super::scaling::{self, Matrix};
 
 /// The largest `MaxFS`, in macroblocks, of any level (6 to 6.2).
+#[cfg(feature = "decode")]
 #[cfg_attr(verus_keep_ghost, verus_verify)]
 pub const MAX_FS: u32 = 139264;
 /// The largest `MaxDpbMbs` of any level (6 to 6.2).

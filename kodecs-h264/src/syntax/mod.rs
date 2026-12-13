@@ -22,6 +22,7 @@ pub use parser::{Parser, Unit};
 pub use pps::Pps;
 pub use scaling::Matrix;
 pub use slice::{Marking, Mmco, Modification, SliceHeader, SliceType, Weight, WeightTable};
+#[cfg(feature = "decode")]
 pub(crate) use sps::MAX_FS;
 pub use sps::{
 	AspectRatio, Colour, Cpb, Crop, Hrd, Level, Limits, PicOrderCnt, Profile, Restriction, Sps, SpsMetadata, Timing,

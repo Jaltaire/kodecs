@@ -231,7 +231,11 @@ impl Clock {
 
 	/// Time one HEVC access unit and stage parameter sets until [`Self::commit`].
 	pub fn hevc<'a>(&mut self, unit: &Unit, params: impl Iterator<Item = &'a Bytes>) -> Result<Timestamp> {
-		let mut ctx = self.hevc_ctx.clone().unwrap_or_default();
+		// The assembly already bounds an access unit, so the parser needs no budget of its own.
+		let mut ctx = self
+			.hevc_ctx
+			.clone()
+			.unwrap_or_else(|| Arc::new(kodecs_h265::Parser::new(usize::MAX)));
 		let parsed = (|| {
 			let bootstrap: Vec<_> = if self.hevc_ctx.is_none() {
 				params.cloned().collect()
@@ -246,7 +250,7 @@ impl Clock {
 					continue;
 				}
 				let failure = if kind.is_vcl() { Failure::Picture } else { Failure::Sets };
-				let nal = kodecs_h265::Nalu::new(&bytes).map_err(|err| failure(err.to_string()))?;
+				let nal = kodecs_h265::Nalu::new(&bytes, usize::MAX).map_err(|err| failure(err.to_string()))?;
 				let header = nal.header;
 				match header.type_ {
 					// Pictures are timed by their base layer, whose slices only reference its own sets.

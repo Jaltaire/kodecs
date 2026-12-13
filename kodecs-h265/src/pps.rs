@@ -163,7 +163,8 @@ pub struct Pps {
 impl Pps {
 	/// Reads the `pps_pic_parameter_set_id` of a PPS payload ([`crate::Nalu::payload`]).
 	///
-	/// [`Parser::parse_pps`] drops the PPS of this id when it refuses a base-layer PPS, so a
+	/// [`Parser::parse_pps`] drops the PPS of this id when it refuses a base-layer PPS within its
+	/// budget, so a
 	/// caller keeping its own copies of the parsed PPSes can drop the same one. It reads only
 	/// the id, so it can succeed on a payload that fails to parse; it fails when the payload
 	/// ends before the id or the id is above 63.

@@ -10,8 +10,10 @@ use crate::{Error, Nalu, NaluType, Pps, Result, Slice, SliceHeader, Sps, Vps};
 ///
 /// NAL units of a layer above the base (`nuh_layer_id > 0`) are [`Error::Unsupported`]; a
 /// decoder of the base layer discards them (Annex A).
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Debug)]
 pub struct Parser {
+	/// The most bytes a NAL unit may hold, header included.
+	max_bytes: usize,
 	active_vpses: BTreeMap<u8, Arc<Vps>>,
 	active_spses: BTreeMap<u8, Arc<Sps>>,
 	/// Each PPS with its RBSP through its last syntax element, to read again when its SPS
@@ -20,14 +22,30 @@ pub struct Parser {
 }
 
 impl Parser {
+	/// A parser with no parameter sets, refusing any NAL unit longer than `max_bytes` with
+	/// [`Error::Budget`] before reading it.
+	pub fn new(max_bytes: usize) -> Self {
+		Self {
+			max_bytes,
+			active_vpses: BTreeMap::new(),
+			active_spses: BTreeMap::new(),
+			active_ppses: BTreeMap::new(),
+		}
+	}
+
+	/// The budget [`Parser::new`] set, for splitting the units this parser reads.
+	pub fn max_nal_bytes(&self) -> usize {
+		self.max_bytes
+	}
+
 	/// Parses a VPS and makes it active. One that fails to parse replaces any VPS of its id
-	/// with none.
+	/// with none, unless it is over the budget.
 	pub fn parse_vps(&mut self, nalu: &Nalu) -> Result<&Arc<Vps>> {
 		if nalu.header.type_ != NaluType::Vps {
 			return Err(Error::NalType(nalu.header.type_));
 		}
-		base_layer(nalu)?;
-		let vps = Vps::parse(nalu.as_ref()).inspect_err(|_| {
+		self.admit(nalu)?;
+		let vps = Vps::parse(nalu.as_ref(), self.max_bytes).inspect_err(|_| {
 			// `vps_video_parameter_set_id` is the payload's first four bits.
 			if let Some(byte) = nalu.payload().first() {
 				self.active_vpses.remove(&(byte >> 4));
@@ -43,13 +61,13 @@ impl Parser {
 	///
 	/// A base-layer SPS that fails to parse replaces any SPS of its id with none, so the PPSes
 	/// and slices that name it fail too, if [`Sps::peek_id`] reads the id. A unit of another
-	/// type or layer, or one whose id `peek_id` cannot read, changes no SPS.
+	/// type or layer, over the budget, or one whose id `peek_id` cannot read, changes no SPS.
 	pub fn parse_sps(&mut self, nalu: &Nalu) -> Result<&Arc<Sps>> {
 		if nalu.header.type_ != NaluType::Sps {
 			return Err(Error::NalType(nalu.header.type_));
 		}
-		base_layer(nalu)?;
-		let sps = Sps::parse(nalu.as_ref()).inspect_err(|_| {
+		self.admit(nalu)?;
+		let sps = Sps::parse(nalu.as_ref(), self.max_bytes).inspect_err(|_| {
 			if let Ok(id) = Sps::peek_id(nalu.payload()) {
 				self.active_spses.remove(&id);
 			}
@@ -66,13 +84,13 @@ impl Parser {
 	///
 	/// A base-layer PPS that fails to parse, including one whose SPS is missing, replaces any
 	/// PPS of its id with none, if [`Pps::peek_id`] reads the id. A unit of another type or
-	/// layer, or one whose id `peek_id` cannot read, changes no PPS.
+	/// layer, over the budget, or one whose id `peek_id` cannot read, changes no PPS.
 	pub fn parse_pps(&mut self, nalu: &Nalu) -> Result<&Arc<Pps>> {
 		if nalu.header.type_ != NaluType::Pps {
 			return Err(Error::NalType(nalu.header.type_));
 		}
-		base_layer(nalu)?;
-		let payload = rbsp(nalu.payload());
+		self.admit(nalu)?;
+		let payload = rbsp(nalu.payload(), self.max_bytes);
 		let parsed = payload.as_deref().map_err(Clone::clone).and_then(|payload| {
 			let (pps, r) = self.read_pps(payload)?;
 			// The bytes holding every bit read, up to the extension data or trailing bits.
@@ -129,7 +147,7 @@ impl Parser {
 		if !nalu.header.type_.is_slice() {
 			return Err(Error::NalType(nalu.header.type_));
 		}
-		base_layer(&nalu)?;
+		self.admit(&nalu)?;
 
 		// The header alone must be intact: the decoder judges damage in the slice data.
 		let rbsp = rbsp_prefix(nalu.payload());
@@ -163,18 +181,24 @@ impl Parser {
 	}
 }
 
-/// Refuses a NAL unit of a layer above the base, which a parameter set id of the base layer's
-/// would otherwise collide with.
-fn base_layer(nalu: &Nalu) -> Result<()> {
-	match nalu.header.nuh_layer_id {
-		0 => Ok(()),
-		_ => Err(Error::Unsupported("a layer above the base layer")),
+impl Parser {
+	/// Refuses a NAL unit over the budget, and one of a layer above the base, which a parameter
+	/// set id of the base layer's would otherwise collide with.
+	fn admit(&self, nalu: &Nalu) -> Result<()> {
+		if nalu.as_ref().len() > self.max_bytes {
+			return Err(Error::Budget);
+		}
+		match nalu.header.nuh_layer_id {
+			0 => Ok(()),
+			_ => Err(Error::Unsupported("a layer above the base layer")),
+		}
 	}
 }
 
 #[cfg(test)]
 mod tests {
 	use super::*;
+	use crate::tests::MAX_BYTES;
 
 	// poc-hevc.ts's parameter sets and its first TRAIL_R slice.
 	const VPS: &str = "40010c01ffff01600000030090000003000003003c959009";
@@ -189,10 +213,31 @@ mod tests {
 			.collect()
 	}
 
+	/// A unit over the parser's budget is refused before it is read, replacing no set.
+	#[test]
+	fn an_oversized_unit_is_refused() {
+		let sps = hex(SPS);
+		let mut parser = Parser::new(sps.len() - 1);
+		assert_eq!(parser.max_nal_bytes(), sps.len() - 1);
+		let nalu = Nalu::new(&sps, MAX_BYTES).unwrap();
+		assert_eq!(parser.parse_sps(&nalu).unwrap_err(), Error::Budget);
+		let mut parser = active();
+		parser.max_bytes = hex(PPS).len() - 1;
+		assert_eq!(parser.parse_sps(&nalu).unwrap_err(), Error::Budget);
+		let (pps, slice, vps) = (hex(PPS), hex(SLICE), hex(VPS));
+		let pps = Nalu::new(&pps, MAX_BYTES).unwrap();
+		assert_eq!(parser.parse_pps(&pps).unwrap_err(), Error::Budget);
+		let slice = Nalu::new(&slice, MAX_BYTES).unwrap();
+		assert_eq!(parser.parse_slice_header(slice).unwrap_err(), Error::Budget);
+		let vps = Nalu::new(&vps, MAX_BYTES).unwrap();
+		assert_eq!(parser.parse_vps(&vps).unwrap_err(), Error::Budget);
+		assert!(parser.get_sps(0).is_some() && parser.get_pps(0).is_some());
+	}
+
 	fn active() -> Parser {
-		let mut parser = Parser::default();
-		parser.parse_sps(&Nalu::new(&hex(SPS)).unwrap()).unwrap();
-		parser.parse_pps(&Nalu::new(&hex(PPS)).unwrap()).unwrap();
+		let mut parser = Parser::new(MAX_BYTES);
+		parser.parse_sps(&Nalu::new(&hex(SPS), MAX_BYTES).unwrap()).unwrap();
+		parser.parse_pps(&Nalu::new(&hex(PPS), MAX_BYTES).unwrap()).unwrap();
 		parser
 	}
 
@@ -225,14 +270,16 @@ mod tests {
 	fn a_pps_keeps_only_its_syntax() {
 		let mut parser = active();
 		parser
-			.parse_pps(&Nalu::new(&pps_with_extension_data(4096)).unwrap())
+			.parse_pps(&Nalu::new(&pps_with_extension_data(4096), MAX_BYTES).unwrap())
 			.unwrap();
 		assert!(parser.active_ppses[&0].0.len() <= hex(PPS).len());
 
 		// The same SPS again, but a new `Arc`, so the slice reads the PPS again.
 		parser.active_spses.clear();
-		parser.parse_sps(&Nalu::new(&hex(SPS)).unwrap()).unwrap();
-		parser.parse_slice_header(Nalu::new(&hex(SLICE)).unwrap()).unwrap();
+		parser.parse_sps(&Nalu::new(&hex(SPS), MAX_BYTES).unwrap()).unwrap();
+		parser
+			.parse_slice_header(Nalu::new(&hex(SLICE), MAX_BYTES).unwrap())
+			.unwrap();
 	}
 
 	/// A parameter set that fails to parse takes the one of its id out, so the sets and slices
@@ -241,18 +288,28 @@ mod tests {
 	fn a_failed_parameter_set_replaces_its_id() {
 		let mut parser = active();
 		let sps = hex(SPS);
-		assert!(parser.parse_sps(&Nalu::new(&sps[..sps.len() - 4]).unwrap()).is_err());
+		assert!(
+			parser
+				.parse_sps(&Nalu::new(&sps[..sps.len() - 4], MAX_BYTES).unwrap())
+				.is_err()
+		);
 		assert!(parser.get_sps(0).is_none());
-		assert!(parser.parse_slice_header(Nalu::new(&hex(SLICE)).unwrap()).is_err());
+		assert!(
+			parser
+				.parse_slice_header(Nalu::new(&hex(SLICE), MAX_BYTES).unwrap())
+				.is_err()
+		);
 		// The PPS waits for its SPS, and reads again once it returns.
 		assert!(parser.get_pps(0).is_some());
-		parser.parse_sps(&Nalu::new(&sps).unwrap()).unwrap();
-		parser.parse_slice_header(Nalu::new(&hex(SLICE)).unwrap()).unwrap();
+		parser.parse_sps(&Nalu::new(&sps, MAX_BYTES).unwrap()).unwrap();
+		parser
+			.parse_slice_header(Nalu::new(&hex(SLICE), MAX_BYTES).unwrap())
+			.unwrap();
 
 		let mut parser = active();
 		let mut pps = hex(PPS);
 		*pps.last_mut().unwrap() = 0x80;
-		assert!(parser.parse_pps(&Nalu::new(&pps).unwrap()).is_err());
+		assert!(parser.parse_pps(&Nalu::new(&pps, MAX_BYTES).unwrap()).is_err());
 		assert!(parser.get_pps(0).is_none());
 	}
 
@@ -260,13 +317,13 @@ mod tests {
 	#[test]
 	fn a_unit_of_another_type_replaces_nothing() {
 		let mut parser = active();
-		parser.parse_vps(&Nalu::new(&hex(VPS)).unwrap()).unwrap();
-		assert!(parser.parse_vps(&Nalu::new(&hex(SPS)).unwrap()).is_err());
+		parser.parse_vps(&Nalu::new(&hex(VPS), MAX_BYTES).unwrap()).unwrap();
+		assert!(parser.parse_vps(&Nalu::new(&hex(SPS), MAX_BYTES).unwrap()).is_err());
 		assert!(parser.get_vps(0).is_some());
 		// The SPS's own payload under a PPS header, whose id an eviction would read.
 		let mut sps = hex(SPS);
 		sps[0] = 0x44;
-		assert!(parser.parse_sps(&Nalu::new(&sps).unwrap()).is_err());
+		assert!(parser.parse_sps(&Nalu::new(&sps, MAX_BYTES).unwrap()).is_err());
 		assert!(parser.get_sps(0).is_some());
 	}
 
@@ -277,37 +334,40 @@ mod tests {
 		let mut parser = active();
 		let sps = hex(SPS);
 		let refused = &sps[..sps.len() - 4];
-		assert!(parser.parse_sps(&Nalu::new(refused).unwrap()).is_err());
-		assert_eq!(Sps::peek_id(Nalu::new(refused).unwrap().payload()).unwrap(), 0);
+		assert!(parser.parse_sps(&Nalu::new(refused, MAX_BYTES).unwrap()).is_err());
+		assert_eq!(
+			Sps::peek_id(Nalu::new(refused, MAX_BYTES).unwrap().payload()).unwrap(),
+			0
+		);
 		assert!(parser.get_sps(0).is_none());
 
 		let mut parser = active();
 		let mut pps = hex(PPS);
 		*pps.last_mut().unwrap() = 0x80;
-		assert!(parser.parse_pps(&Nalu::new(&pps).unwrap()).is_err());
-		assert_eq!(Pps::peek_id(Nalu::new(&pps).unwrap().payload()).unwrap(), 0);
+		assert!(parser.parse_pps(&Nalu::new(&pps, MAX_BYTES).unwrap()).is_err());
+		assert_eq!(Pps::peek_id(Nalu::new(&pps, MAX_BYTES).unwrap().payload()).unwrap(), 0);
 		assert!(parser.get_pps(0).is_none());
 
 		// Too short to read an id: an error, and every set stays.
 		let mut parser = active();
 		let short_sps = &sps[..3];
-		assert!(Sps::peek_id(Nalu::new(short_sps).unwrap().payload()).is_err());
-		assert!(parser.parse_sps(&Nalu::new(short_sps).unwrap()).is_err());
+		assert!(Sps::peek_id(Nalu::new(short_sps, MAX_BYTES).unwrap().payload()).is_err());
+		assert!(parser.parse_sps(&Nalu::new(short_sps, MAX_BYTES).unwrap()).is_err());
 		let short_pps = &hex(PPS)[..2];
-		assert!(Pps::peek_id(Nalu::new(short_pps).unwrap().payload()).is_err());
-		assert!(parser.parse_pps(&Nalu::new(short_pps).unwrap()).is_err());
+		assert!(Pps::peek_id(Nalu::new(short_pps, MAX_BYTES).unwrap().payload()).is_err());
+		assert!(parser.parse_pps(&Nalu::new(short_pps, MAX_BYTES).unwrap()).is_err());
 		assert!(parser.get_sps(0).is_some());
 		assert!(parser.get_pps(0).is_some());
 
 		// An enhancement layer is refused before any id is read, though `peek_id` still reads one.
 		let mut sps = hex(SPS);
 		sps[1] |= 0x08;
-		assert!(Sps::peek_id(Nalu::new(&sps).unwrap().payload()).is_ok());
-		assert!(parser.parse_sps(&Nalu::new(&sps).unwrap()).is_err());
+		assert!(Sps::peek_id(Nalu::new(&sps, MAX_BYTES).unwrap().payload()).is_ok());
+		assert!(parser.parse_sps(&Nalu::new(&sps, MAX_BYTES).unwrap()).is_err());
 		let mut pps = hex(PPS);
 		pps[1] |= 0x08;
-		assert!(Pps::peek_id(Nalu::new(&pps).unwrap().payload()).is_ok());
-		assert!(parser.parse_pps(&Nalu::new(&pps).unwrap()).is_err());
+		assert!(Pps::peek_id(Nalu::new(&pps, MAX_BYTES).unwrap().payload()).is_ok());
+		assert!(parser.parse_pps(&Nalu::new(&pps, MAX_BYTES).unwrap()).is_err());
 		assert!(parser.get_sps(0).is_some());
 		assert!(parser.get_pps(0).is_some());
 	}
