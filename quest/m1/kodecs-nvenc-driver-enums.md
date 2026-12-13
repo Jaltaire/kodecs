@@ -1,4 +1,4 @@
-# [S] Read driver-written NVENC enums as integers
+# [S] Make every NVENC enum an integer newtype
 
 ## Goal
 
@@ -9,22 +9,22 @@ others the driver fills are still Rust enums: `NV_ENC_LOCK_BITSTREAM.pictureType
 (`NV_ENC_PIC_TYPE`, read by `Bitstream::lock`), and every enum field of the
 `NV_ENC_CONFIG` that `Encoder::get_preset_config` returns, such as
 `NV_ENC_PARAMS_RC_MODE`. A driver newer than the vendored headers can return a
-value they do not list, which is undefined behavior to read.
+value they do not list, which is undefined behavior to read. Every NVENC enum
+becomes an integer newtype, including input-only ones, so the rule needs no
+per-struct audit when the SDK changes.
 
 ## Plan
 
 - Extend the `--newtype-enum` selection in
-  `kodecs-nvenc/src/sys/linux_sys/bindgen.sh` per the decision below, apply
+  `kodecs-nvenc/src/sys/linux_sys/bindgen.sh` to every NVENC enum, apply
   only the semantic delta to the vendored `nvEncodeAPI.rs` as #257 did, and
   update `safe` call sites, MIGRATE.md, and the CHANGELOG.
 - Test with a scripted driver (`safe/mock.rs`) that returns an unlisted
   picture type and preset value.
 
-## Waiting
-
-- Maintainer: Which NVENC enums should become integer newtypes?
-  - Every NVENC enum (Recommended) - one rule, nothing left to audit when the SDK or the driver adds fields, at the cost of `use`-importable variants for every enum
-  - Only enums in structs the driver writes - keeps importable variants for input-only enums, but each SDK bump needs an audit of which structs the driver fills
+Decided 2026-12-13 (maintainer, /quest-run): ✅ make every NVENC enum an integer
+newtype (rejected: only enums in structs the driver writes), because one rule
+leaves nothing to audit on each SDK bump.
 
 ## Hosts
 

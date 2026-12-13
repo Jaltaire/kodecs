@@ -18,11 +18,6 @@ Track the queue types that have a live stream on the shared `device::Handle`.
 use, and the stream's `Arena` releases its type on drop. Unit-test the claim
 on the handle directly, and add a `vivid` test that opens a second stream.
 
-## Waiting
-
-- Maintainer: Should kodecs-v4l reject a second mmap stream on the same queue,
-  or leave it as documented misuse? Rejecting it costs one lock on the handle
-  and stops a quiet stale-frame bug. Leaving it as is keeps the crate as thin
-  as upstream `v4l`, which also allows it.
-  - Enforce it (Recommended) - the misuse fails loudly where it starts, for one mutex
-  - Keep it documented only - no new state, and callers who open two streams keep stale frames
+Decided 2026-12-13 (maintainer, /quest-run): ✅ enforce one stream per queue
+(rejected: keep it as documented misuse only), because the misuse then fails
+loudly where it starts, at the cost of one mutex.
