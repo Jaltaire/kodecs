@@ -25,7 +25,8 @@ pub enum Input {
 pub enum Action<'a> {
 	SendPacket((Packet, SocketAddr)),
 	RequestAccess(SessionId, AccessControlRequest),
-	RejectConnection(SessionId, Option<(Packet, SocketAddr)>),
+	/// Send the refusal, carrying why the caller was rejected. Report success once sent.
+	RejectConnection(SessionId, RejectReason, (Packet, SocketAddr)),
 	/// Install the connection and best-effort send its reply. Report success once installed.
 	OpenConnection(SessionId, Box<(Option<(Packet, SocketAddr)>, Connection)>),
 	DelegatePacket(SessionId, (Packet, SocketAddr)),
@@ -54,7 +55,7 @@ impl NextInputContext {
 		let context = match action {
 			SendPacket((_, address)) => Some(ResultOf::SendPacket(*address)),
 			RequestAccess(id, _) => Some(ResultOf::RequestAccess(*id)),
-			RejectConnection(id, _) => Some(ResultOf::RejectConnection(*id)),
+			RejectConnection(id, ..) => Some(ResultOf::RejectConnection(*id)),
 			OpenConnection(id, _) => Some(ResultOf::OpenConnection(*id)),
 			DelegatePacket(id, _) => Some(ResultOf::DelegatePacket(*id)),
 			DropConnection(id) => Some(ResultOf::DropConnection(*id)),

@@ -15,6 +15,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   [MIGRATE.md](MIGRATE.md).
 - **Breaking:** a sender buffer below 46592 bytes fails validation with
   `OptionsError::SendBufferMin`.
+- **Breaking:** `listener::Action::RejectConnection` is
+  `(SessionId, RejectReason, (Packet, SocketAddr))`: it carries why the caller was refused
+  (such as `UNSECURE` or `BADSECRET`), and the refusal is no longer an `Option`. See
+  [MIGRATE.md](MIGRATE.md).
 - `DuplexConnection::next_timer` wakes only for a deadline that is armed: a NAK only while
   a packet is missing, a retransmission timeout, a shutdown or drain deadline, a keepalive,
   or a statistics report. A quiet connection no longer wakes every 20 ms, and polling at a

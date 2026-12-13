@@ -5,6 +5,7 @@ use std::{
 };
 
 use crate::options::{KeySize, PacketCount, PacketSize, SrtVersion};
+use crate::settings::{CipherSettings, KeySettings, MediaDirection};
 
 use super::*;
 
@@ -170,13 +171,50 @@ fn reject() {
 			AccessControlResponse::Rejected(RejectReason::User(100)),
 		))),
 	);
-	assert_matches!(action, Action::RejectConnection(_, Some((Packet::Control(_), _))));
+	assert_matches!(
+		action,
+		Action::RejectConnection(_, RejectReason::User(100), (Packet::Control(_), _))
+	);
 
 	let action = packet(&mut listener, start(), build_hs_pack(test_conclusion(cookie)));
-	assert_matches!(action, Action::RejectConnection(_, Some((Packet::Control(_), _))));
+	assert_matches!(
+		action,
+		Action::RejectConnection(_, RejectReason::User(100), (Packet::Control(_), _))
+	);
 
 	let action = listener.handle_input(start(), Input::Success(ResultOf::RejectConnection(session_id())));
 	assert_eq!(action, Action::WaitForInput);
+}
+
+/// A caller sending keys to a listener without a passphrase is refused as `UNSECURE`, and its
+/// retried conclusion gets the same reason.
+#[test]
+fn keys_without_a_passphrase_are_rejected_as_unsecure() {
+	let mut listener = listener();
+	let cookie = induce(&mut listener, start());
+	let key_material = CipherSettings::new_random(
+		&KeySettings {
+			direction: MediaDirection::Send,
+			key_size: KeySize::AES128,
+			passphrase: "passphrase1".to_string().try_into().unwrap(),
+		},
+		&Default::default(),
+		&mut crate::rng::test_rng(),
+	)
+	.wrap_keying_material()
+	.unwrap();
+	let mut conclusion = test_conclusion(cookie);
+	let HandshakeVsInfo::V5(info) = &mut conclusion.info else {
+		unreachable!("test_conclusion is HSv5")
+	};
+	info.ext_km = Some(SrtControlPacket::KeyRefreshRequest(Box::new(key_material)));
+
+	let action = packet(&mut listener, start(), build_hs_pack(conclusion.clone()));
+	assert_matches!(action, Action::RequestAccess(_, _));
+	let unsecure = RejectReason::Core(CoreRejectReason::Unsecure);
+	let accepted = Input::AccessResponse(Some((session_id(), AccessControlResponse::Accepted(None))));
+	assert_matches!(listener.handle_input(start(), accepted), Action::RejectConnection(_, r, _) if r == unsecure);
+	assert_matches!(packet(&mut listener, start(), build_hs_pack(conclusion)), Action::RejectConnection(_, r, _) if r == unsecure);
 }
 
 /// A conclusion opens a session only by echoing a cookie the listener minted for its

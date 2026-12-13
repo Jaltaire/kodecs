@@ -26,7 +26,7 @@ use crate::{
 	options::{PacketCount, PacketSize},
 	packet::{
 		Acknowledgement, CompressedLossList, ControlPacket, ControlTypes, DataEncryption, DataPacket, MsgNumber,
-		Packet, PacketLocation, SeqNumber, SocketId, TimeStamp,
+		Packet, PacketLocation, SeqNumber, ShakeType, SocketId, TimeStamp,
 	},
 	protocol::handshake::Handshake,
 	rng::Rng,
@@ -215,10 +215,17 @@ fn handle(listener: &mut MultiplexListener, peers: &mut HashMap<SocketAddr, Peer
 				input = Input::AccessResponse(Some((session, AccessControlResponse::Accepted(None))));
 				continue;
 			}
-			Action::RejectConnection(_, packet) => {
-				if let Some((packet, _)) = packet {
-					wire(&packet);
-				}
+			Action::RejectConnection(_, reason, (packet, _)) => {
+				wire(&packet);
+				// The reason a driver reads is the one the caller is told.
+				let Packet::Control(ControlPacket {
+					control_type: ControlTypes::Handshake(shake),
+					..
+				}) = &packet
+				else {
+					panic!("refused with {packet:?}, not a handshake");
+				};
+				assert_eq!(shake.shake_type, ShakeType::Rejection(reason));
 				Ok(())
 			}
 			Action::OpenConnection(session, opening) => {

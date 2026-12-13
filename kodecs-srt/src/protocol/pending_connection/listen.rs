@@ -38,10 +38,7 @@ pub(crate) struct AccessControlWait {
 pub(crate) enum ListenPacketOutcome {
 	SendPacket(Listen<ConclusionWait>, (Packet, SocketAddr)),
 	RequestAccess(Listen<AccessControlWait>, AccessControlRequest),
-	Reject(
-		(Packet, SocketAddr),
-		#[cfg_attr(not(test), expect(dead_code, reason = "verified by handshake unit tests"))] ConnectionReject,
-	),
+	Reject((Packet, SocketAddr), ConnectionReject),
 	NotHandled(
 		Listen<ConclusionWait>,
 		#[cfg_attr(not(test), expect(dead_code, reason = "verified by handshake unit tests"))] ConnectError,
@@ -55,10 +52,7 @@ pub(crate) enum ListenPacketOutcome {
 )]
 pub(crate) enum AccessControlOutcome {
 	Connected((Packet, SocketAddr), Connection),
-	Reject(
-		(Packet, SocketAddr),
-		#[cfg_attr(not(test), expect(dead_code, reason = "verified by handshake unit tests"))] ConnectionReject,
-	),
+	Reject((Packet, SocketAddr), ConnectionReject),
 }
 
 /// The answer to an induction from `shake`: upgrade it to HSv5 and hand back `cookie`.

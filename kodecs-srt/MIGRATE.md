@@ -10,6 +10,9 @@
   wakeups for its own work must schedule that itself.
 - Match `OptionsError::SendBufferMin` if you match `OptionsError` exhaustively, and keep
   `sender.buffer_size` at 46592 bytes or more.
+- Match `Action::RejectConnection(id, reason, (packet, to))`: send `packet` without
+  unwrapping an `Option`, and read why the caller was refused from `reason` instead of
+  parsing the refusal's handshake type.
 
 ## kodecs-srt 0.3 -> 0.4
 

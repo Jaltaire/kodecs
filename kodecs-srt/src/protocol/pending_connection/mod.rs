@@ -117,7 +117,7 @@ impl fmt::Display for ConnectionReject {
 }
 
 impl ConnectionReject {
-	fn reason(&self) -> RejectReason {
+	pub(crate) fn reason(&self) -> RejectReason {
 		match self {
 			ConnectionReject::Rejecting(r) | ConnectionReject::Rejected(r) => *r,
 		}
