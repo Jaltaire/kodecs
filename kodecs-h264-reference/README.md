@@ -10,7 +10,8 @@ in the `.#reference-build` shell, which leaves out OpenH264; `just reference` li
 crate, and the nightly runs it.
 
 - `tests/conformance.rs` checks both against every conformance stream, each with the exact
-  list of streams it fails, so one that starts passing fails the test too.
+  list of streams it fails, so one that starts passing fails the test too. Its `ffmpeg` test
+  checks kodecs-h264-harness's `order.txt`, which `examples/order.rs` writes.
 - `fuzz/`'s `differential` target feeds the same bytes to kodecs-h264's decoder and to
   FFmpeg failing on every error it detects, and fails where the stream keeps to the tools
   kodecs-h264 decodes, both decode it, and kodecs-h264's pictures differ; on any stream it

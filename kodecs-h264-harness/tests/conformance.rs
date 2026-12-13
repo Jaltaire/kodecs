@@ -13,24 +13,17 @@ fn archive(name: &str) -> Archive {
 	Archive::open(stream).unwrap_or_else(|err| panic!("{name}: {err}"))
 }
 
-/// kodecs-h264 matches every in-scope conformance stream bit for bit, with every kernel set this
-/// CPU runs.
+/// kodecs-h264 matches every conformance stream bit for bit, with every kernel set this CPU runs.
+/// Every stream `conformance.txt` lists stays `in_scope`, so narrowing it, or the
+/// `Sps::check_decoder_scope` it calls, fails here rather than excusing a stream's failure.
 #[test]
 fn kodecs() {
+	assert_eq!(conformance::streams().len(), 99, "conformance.txt's streams");
 	each(|archive| {
-		let result = archive.check(&mut Sets::new());
-		match (in_scope(&archive.bitstream()?), result) {
-			(true, result) => result.map(drop),
-			(false, Err(Error::Decoder(err)))
-				if err.downcast_ref::<kodecs_h264::Error>() == Some(&kodecs_h264::Error::Unsupported) =>
-			{
-				Ok(())
-			}
-			(false, Ok(pictures)) => Err(Error::Unsupported(format!(
-				"decoded all {pictures} pictures, though outside `in_scope`"
-			))),
-			(false, Err(err)) => Err(err),
+		if !in_scope(&archive.bitstream()?) {
+			return Err(Error::Unsupported("outside `in_scope`".into()));
 		}
+		archive.check(&mut Sets::new()).map(drop)
 	});
 }
 
@@ -123,12 +116,7 @@ impl Decoder for Sets {
 /// bit. The `split` fuzz target covers other splits.
 #[test]
 fn packets() {
-	each(|archive| {
-		if !in_scope(&archive.bitstream()?) {
-			return Ok(());
-		}
-		archive.check(&mut Kodecs::packets(7)).map(drop)
-	});
+	each(|archive| archive.check(&mut Kodecs::packets(7)).map(drop));
 }
 
 /// BA1_FT_C, whose pictures hold several slices each, decodes the same as the base layer of an
@@ -211,12 +199,25 @@ fn each(check: impl Fn(&Archive) -> Result<()> + Sync) {
 /// A picture's id, size, and planes, packed.
 type Owned = (u64, usize, usize, [Vec<u8>; 3]);
 
-/// A decoder with one sample of one picture changed, or its last picture dropped.
+/// How `Tampered` changes what its decoder outputs.
+#[derive(Clone, Copy)]
+enum Tamper {
+	/// Nothing.
+	None,
+	/// The output picture whose first chroma sample to flip.
+	Sample(usize),
+	/// The last picture, dropped.
+	DropLast,
+	/// Every picture's id, zeroed.
+	ZeroIds,
+	/// The ids of this output picture and the next, swapped.
+	SwapIds(usize),
+}
+
+/// A decoder whose output is changed as `tamper` says.
 struct Tampered<D> {
 	inner: D,
-	/// The output picture whose first chroma sample to change, if any.
-	change: Option<usize>,
-	drop_last: bool,
+	tamper: Tamper,
 	pictures: usize,
 	/// The last picture the inner decoder output, held back until the next shows it was not the
 	/// last.
@@ -227,11 +228,10 @@ struct Tampered<D> {
 }
 
 impl<D> Tampered<D> {
-	fn new(inner: D, change: Option<usize>, drop_last: bool) -> Self {
+	fn new(inner: D, tamper: Tamper) -> Self {
 		Self {
 			inner,
-			change,
-			drop_last,
+			tamper,
 			pictures: 0,
 			held: None,
 			out: None,
@@ -258,8 +258,14 @@ impl<D: Decoder> Decoder for Tampered<D> {
 			});
 			match next {
 				Some(mut next) => {
-					if self.change == Some(self.pictures) {
-						next.3[1][0] ^= 1;
+					match self.tamper {
+						Tamper::Sample(picture) if picture == self.pictures => next.3[1][0] ^= 1,
+						Tamper::ZeroIds => next.0 = 0,
+						Tamper::SwapIds(picture) if picture + 1 == self.pictures => {
+							let held = self.held.as_mut().expect("the previous picture is held");
+							std::mem::swap(&mut held.0, &mut next.0);
+						}
+						_ => {}
 					}
 					self.pictures += 1;
 					// The first picture stays held until another shows it was not the last.
@@ -267,7 +273,7 @@ impl<D: Decoder> Decoder for Tampered<D> {
 						break Some(previous);
 					}
 				}
-				None if self.flushed && !self.drop_last => break self.held.take(),
+				None if self.flushed && !matches!(self.tamper, Tamper::DropLast) => break self.held.take(),
 				None => break None,
 			}
 		};
@@ -283,21 +289,36 @@ impl<D: Decoder> Decoder for Tampered<D> {
 	}
 }
 
-/// The check catches one changed sample, naming its picture, and a missing last picture.
+/// The check catches one changed sample, naming its picture, a missing last picture, and wrong
+/// ids on pictures whose samples match.
 #[test]
 fn tampered() {
-	let archive = archive("BA1_Sony_D");
-	let tampered = |change, drop_last| Tampered::new(Kodecs::new(), change, drop_last);
-	assert_eq!(archive.check(&mut tampered(None, false)).unwrap(), 17);
-	match archive.check(&mut tampered(Some(5), false)) {
+	let check = |archive: &Archive, tamper| archive.check(&mut Tampered::new(Kodecs::new(), tamper));
+	let sony = archive("BA1_Sony_D");
+	assert_eq!(check(&sony, Tamper::None).unwrap(), 17);
+	match check(&sony, Tamper::Sample(5)) {
 		Err(Error::Mismatch { picture: 5, .. }) => {}
 		other => panic!("expected picture 5 to differ, got {other:?}"),
 	}
-	match archive.check(&mut tampered(None, true)) {
+	match check(&sony, Tamper::DropLast) {
 		Err(Error::Count {
 			decoded: 16,
 			expected: 17,
 		}) => {}
 		other => panic!("expected a missing picture, got {other:?}"),
+	}
+	// Every picture is the same size, so only the ids tell them apart.
+	match check(&sony, Tamper::ZeroIds) {
+		Err(Error::Mismatch { picture: 1, .. }) => {}
+		other => panic!("expected picture 1's id to differ, got {other:?}"),
+	}
+
+	// Output pictures 1 and 2 are access units 3 and 4, decoded after the one output third:
+	// swapping their ids keeps the ids a permutation and the sizes alike.
+	let reordered = archive("CABA3_Sony_C");
+	assert_eq!(reordered.stream.order()[..4], [0, 3, 4, 1], "CABA3_Sony_C reorders");
+	match check(&reordered, Tamper::SwapIds(1)) {
+		Err(Error::Mismatch { picture: 1, .. }) => {}
+		other => panic!("expected picture 1's id to differ, got {other:?}"),
 	}
 }

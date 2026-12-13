@@ -7,11 +7,15 @@ encoders against their own reconstruction, for kodecs-h264. Unpublished.
   (Baseline, Main, and High; progressive, 8-bit, 4:2:0, one slice group). Each one's archive
   is an `h264-<stream>` entry in [`inputs.txt`](../inputs.txt), which `just fetch` downloads
   from the ITU once (1.6 GB) into the shared input cache; a bare `cargo test` fails until it has.
+- [`order.txt`](order.txt) lists each stream's output order as FFmpeg outputs it: every
+  picture's access unit, counted from 0 in decoding order. kodecs-h264-reference's `order`
+  example writes it, and its `ffmpeg` conformance test checks it.
 - `conformance::Archive::check` decodes a stream through any `Decoder` and fails on the first
-  picture that differs from the stream's reference output, or on a wrong picture count.
-- `tests/conformance.rs`, part of `just test`, decodes every stream kodecs-h264 supports bit for
-  bit against its reference output and expects `Unsupported` from the rest. It also checks that
-  the comparison catches a changed sample and a missing picture.
+  picture that differs from the stream's reference output or whose id differs from
+  `order.txt`'s, or on a wrong picture count.
+- `tests/conformance.rs`, part of `just test`, checks that every stream stays `in_scope` and
+  that kodecs-h264 decodes it bit for bit against its reference output. It also checks that
+  the comparison catches a changed sample, a missing picture, zeroed ids, and two swapped ids.
 
 ## Clips
 
@@ -38,8 +42,8 @@ without reference output, the input `clip-<name>` in [`inputs.txt`](../inputs.tx
 
 Every decoder sits behind the `Decoder` trait, fed one access unit at a time, split from the
 stream by `access_units` as 7.4.1.2.3 and 7.4.1.2.4 say. `kodecs::Kodecs` puts kodecs-h264's
-own decoder behind it, and `tests/conformance.rs` checks that it matches every stream that
-keeps to its tools (`in_scope`) and refuses every other with `Unsupported`.
+own decoder behind it, and `tests/conformance.rs` checks that it matches every conformance
+stream, each of which keeps to its tools (`in_scope`).
 
 OpenH264 and FFmpeg, the reference decoders, live in
 [`kodecs-h264-reference`](../kodecs-h264-reference), which the merge queue only lints, never testing.

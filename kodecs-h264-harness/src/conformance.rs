@@ -10,6 +10,9 @@ use std::path::{Path, PathBuf};
 
 use crate::{AccessUnits, Decoder, Error, Result, access_units, inputs};
 
+#[cfg(test)]
+mod test;
+
 /// One conformance stream.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Stream {
@@ -19,6 +22,36 @@ pub struct Stream {
 	pub bitstream: &'static str,
 	/// The reference output's name in the archive: every picture, in output order, as I420.
 	pub reference: &'static str,
+}
+
+impl Stream {
+	/// Each output picture's access unit, counted from 0 in decoding order, in output order, as
+	/// FFmpeg outputs them: the stream's line in `order.txt`, where `a-b` lists `a` to `b`.
+	pub fn order(&self) -> Vec<usize> {
+		let name = self.name;
+		let line = include_str!("../order.txt")
+			.lines()
+			.find_map(|line| line.strip_prefix(name)?.strip_prefix(' '))
+			.unwrap_or_else(|| panic!("order.txt has a line for {name}"));
+		let number = |text: &str| -> usize {
+			text.parse()
+				.unwrap_or_else(|_| panic!("order.txt's {name} line holds numbers, not {text:?}"))
+		};
+		let order: Vec<usize> = line
+			.split_whitespace()
+			.flat_map(|token| match token.split_once('-') {
+				Some((first, last)) => number(first)..=number(last),
+				None => number(token)..=number(token),
+			})
+			.collect();
+		// A permutation of 0..N, so matching it exactly makes the output ids a bijection.
+		let mut seen = vec![false; order.len()];
+		for &id in &order {
+			let seen = seen.get_mut(id).filter(|seen| !**seen);
+			*seen.unwrap_or_else(|| panic!("order.txt's {name} line lists {id} twice or past its end")) = true;
+		}
+		order
+	}
 }
 
 /// Every conformance stream in scope: progressive, 8-bit, 4:2:0, up to High profile, with one
@@ -71,12 +104,26 @@ impl Archive {
 	}
 
 	/// Decodes the bitstream with `decoder`, failing on the first picture that differs from the
-	/// reference output, and returns how many pictures matched.
+	/// reference output or is tagged with another access unit's id than `Stream::order` lists,
+	/// and returns how many pictures matched.
 	pub fn check(&self, decoder: &mut dyn Decoder) -> Result<usize> {
 		let stream = self.bitstream()?;
 		let units = access_units(&stream, true)?;
+		let order = self.stream.order();
+		assert_eq!(
+			order.len(),
+			units.0.len(),
+			"order.txt lists a picture for each of {}'s access units",
+			self.stream.name
+		);
 		self.entry(self.stream.reference, |reference| {
-			Ok(compare(&stream, &units, decoder, &mut BufReader::new(reference)))
+			Ok(compare(
+				&stream,
+				&units,
+				&order,
+				decoder,
+				&mut BufReader::new(reference),
+			))
 		})?
 	}
 
@@ -103,14 +150,30 @@ impl Archive {
 }
 
 /// Decodes every access unit and compares each picture, in output order, with the next one the
-/// reference holds.
-fn compare(stream: &[u8], units: &AccessUnits, decoder: &mut dyn Decoder, reference: &mut impl Read) -> Result<usize> {
+/// reference holds, and its id with the next one `order` lists.
+fn compare(
+	stream: &[u8],
+	units: &AccessUnits,
+	order: &[usize],
+	decoder: &mut dyn Decoder,
+	reference: &mut impl Read,
+) -> Result<usize> {
 	let mut pictures = 0;
 	let mut expected = Vec::new();
 	let mut next = |decoder: &mut dyn Decoder, pictures: &mut usize| -> Result<bool> {
 		let Some(picture) = decoder.receive()? else {
 			return Ok(false);
 		};
+		// The samples alone pass a decoder that tags every picture alike, or swaps two pictures'
+		// ids, on a stream whose pictures share a size.
+		if let Some(&want) = order.get(*pictures)
+			&& usize::try_from(picture.id) != Ok(want)
+		{
+			return Err(Error::Mismatch {
+				picture: *pictures,
+				detail: format!("output id {}, where FFmpeg outputs access unit {want}", picture.id),
+			});
+		}
 		// The reference holds no sizes, so check each picture's against its access unit's SPS,
 		// which the reference's layout then confirms.
 		let unit = usize::try_from(picture.id).ok().and_then(|id| units.0.get(id));
