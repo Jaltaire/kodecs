@@ -1,5 +1,7 @@
 use std::{cell::RefCell, rc::Rc};
 
+const CHILD: &str = "KODECS_PIPEWIRE_CHANNEL_EMFILE_CHILD";
+
 use super::*;
 use crate::{loop_::Timeout, main_loop::MainLoopRc, tests::run};
 
@@ -11,7 +13,7 @@ fn mainloop() -> MainLoopRc {
 
 #[test]
 fn send_fails_after_receiver_drops() {
-	let (tx, rx) = channel::<u8>();
+	let (tx, rx) = channel::<u8>().unwrap();
 	tx.send(1).unwrap();
 	drop(rx);
 	assert_eq!(tx.send(2), Err(2));
@@ -23,7 +25,7 @@ fn burst_from_threads_arrives_in_order() {
 	const SENDERS: usize = 4;
 	const MESSAGES: usize = 10_000;
 	let mainloop = mainloop();
-	let (tx, rx) = channel::<(usize, usize)>();
+	let (tx, rx) = channel::<(usize, usize)>().unwrap();
 	let received = Rc::new(RefCell::new(vec![Vec::new(); SENDERS]));
 	let _attached = rx.attach(mainloop.loop_(), {
 		let (received, mainloop) = (received.clone(), mainloop.downgrade());
@@ -51,7 +53,7 @@ fn burst_from_threads_arrives_in_order() {
 #[cfg_attr(miri, ignore = "loads libpipewire, which Miri cannot run")]
 fn spurious_wakeup_delivers_nothing() {
 	let mainloop = mainloop();
-	let (tx, rx) = channel::<u8>();
+	let (tx, rx) = channel::<u8>().unwrap();
 	let received = Rc::new(RefCell::new(Vec::new()));
 	let attached = rx.attach(mainloop.loop_(), {
 		let received = received.clone();
@@ -81,7 +83,7 @@ fn spurious_wakeup_delivers_nothing() {
 #[cfg_attr(miri, ignore = "loads libpipewire, which Miri cannot run")]
 fn callback_sends_to_its_own_channel() {
 	let mainloop = mainloop();
-	let (tx, rx) = channel::<u32>();
+	let (tx, rx) = channel::<u32>().unwrap();
 	let received = Rc::new(RefCell::new(Vec::new()));
 	let _attached = rx.attach(mainloop.loop_(), {
 		let (tx, received, mainloop) = (tx.clone(), received.clone(), mainloop.downgrade());
@@ -102,7 +104,7 @@ fn callback_sends_to_its_own_channel() {
 #[cfg_attr(miri, ignore = "loads libpipewire, which Miri cannot run")]
 fn detached_receiver_keeps_messages() {
 	let mainloop = mainloop();
-	let (tx, rx) = channel::<u8>();
+	let (tx, rx) = channel::<u8>().unwrap();
 	let received = Rc::new(RefCell::new(Vec::new()));
 	let attach = |rx: Receiver<u8>| {
 		let received = received.clone();
@@ -117,4 +119,35 @@ fn detached_receiver_keeps_messages() {
 	assert_eq!(*received.borrow(), [1, 2]);
 	drop(attached);
 	assert_eq!(tx.send(3), Err(3));
+}
+
+/// A process at `RLIMIT_NOFILE` gets the errno back instead of a panic. The limit is
+/// process-wide, so the child process lowers it, not this test binary's other tests.
+#[test]
+#[cfg_attr(miri, ignore = "spawns a process and calls setrlimit, which Miri cannot run")]
+fn creation_fails_with_errno_at_fd_limit() {
+	if std::env::var_os(CHILD).is_some() {
+		let limit = libc::rlimit {
+			rlim_cur: 0,
+			rlim_max: 0,
+		};
+		// SAFETY: setrlimit reads one live rlimit.
+		assert_eq!(unsafe { libc::setrlimit(libc::RLIMIT_NOFILE, &raw const limit) }, 0);
+		let Err(Error::SpaError(error)) = channel::<u8>() else {
+			panic!("channel creation did not fail with an errno");
+		};
+		assert_eq!(error.raw_os_error(), libc::EMFILE);
+		return;
+	}
+
+	let output = std::process::Command::new(std::env::current_exe().unwrap())
+		.args([
+			"--exact",
+			"channel::test::creation_fails_with_errno_at_fd_limit",
+			"--nocapture",
+		])
+		.env(CHILD, "1")
+		.output()
+		.unwrap();
+	assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stderr));
 }

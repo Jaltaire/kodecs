@@ -26,7 +26,3 @@ public API, so it lands with a `!` title.
   - File it as proposed (Recommended) - the fix is one line per path, and this quest cannot start until a release ships it.
   - Don't file it - kodecs-pipewire keeps aborting, and this quest stays waiting on someone else to find and fix the bug.
 - pipewire/pipewire: a libpipewire release that unlinks a failed source before freeing it, checked by reading `error_exit_free` in that release's `spa/plugins/support/loop.c`.
-
-## Related
-
-- [kodecs-pipewire-fallible-channel](/quest/m2/kodecs-pipewire-fallible-channel.md) - the other kodecs-pipewire constructor that panics on EMFILE, but without the libpipewire bug

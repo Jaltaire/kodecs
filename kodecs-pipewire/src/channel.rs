@@ -20,7 +20,7 @@
 //!
 //! fn main() {
 //!     let (main_sender, main_receiver) = mpsc::channel();
-//!     let (pw_sender, pw_receiver) = kodecs_pipewire::channel::channel();
+//!     let (pw_sender, pw_receiver) = kodecs_pipewire::channel::channel().expect("Failed to create channel");
 //!
 //!     let pw_thread = thread::spawn(move || pw_thread(main_sender, pw_receiver));
 //!
@@ -69,7 +69,9 @@ use std::{
 	sync::{Arc, Mutex},
 };
 
+use crate::Error;
 use crate::loop_::{IoSource, Loop};
+use crate::spa;
 use crate::spa::support::system::IoFlags;
 
 /// A receiver that has not been attached to a loop.
@@ -223,16 +225,21 @@ impl<T> Channel<T> {
 /// This can be used for inter-thread communication without shared state and where [`std::sync::mpsc`] can not be used
 /// because the receiving thread is running the pipewire loop.
 ///
-/// # Panics
-/// When the process is out of file descriptors.
-pub fn channel<T>() -> (Sender<T>, Receiver<T>)
+/// # Errors
+/// [`Error::SpaError`] with the errno when the process cannot create the eventfd, such as at
+/// `RLIMIT_NOFILE`. This touches no libpipewire state, so it is safe to recover from.
+pub fn channel<T>() -> Result<(Sender<T>, Receiver<T>), Error>
 where
 	T: 'static,
 {
-	// SAFETY: eventfd takes no pointers; a non-negative return is a new fd nothing else owns.
+	// SAFETY: eventfd takes no pointers.
 	let fd = unsafe { libc::eventfd(0, libc::EFD_NONBLOCK | libc::EFD_CLOEXEC) };
-	assert!(fd >= 0, "create channel eventfd: {}", std::io::Error::last_os_error());
+	if fd < 0 {
+		let errno = std::io::Error::last_os_error().raw_os_error().unwrap_or(libc::EIO);
+		return Err(spa::utils::result::Error::new(errno).into());
+	}
 	let channel = Arc::new(Channel {
+		// SAFETY: a non-negative eventfd return is a new fd nothing else owns.
 		wakeup: unsafe { OwnedFd::from_raw_fd(fd) },
 		state: Mutex::new(State {
 			queue: VecDeque::new(),
@@ -240,12 +247,12 @@ where
 		}),
 	});
 
-	(
+	Ok((
 		Sender {
 			channel: channel.clone(),
 		},
 		Receiver { channel },
-	)
+	))
 }
 
 #[cfg(test)]
