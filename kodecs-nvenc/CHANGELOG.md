@@ -19,10 +19,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `RegisteredResource` first no longer leaks the registration and its owner.
 - **Breaking:** `BufferLock::write_rows` is safe: it bounds-checks the write against the locked
   picture and returns an error instead of writing out of bounds.
-- **Breaking:** `sys::nvEncodeAPI::NVENCSTATUS` is an integer newtype, so a status code newer than
-  the headers is no longer undefined behavior. So are `NV_ENC_PIC_STRUCT`,
-  `NV_ENC_PARAMS_FRAME_FIELD_MODE`, and `NV_ENC_STATE_RESTORE_TYPE`, whose zero-filled `Default`s
-  (built on every end of stream) were undefined behavior.
+- **Breaking:** every `sys::nvEncodeAPI` enum, such as `NVENCSTATUS`, is an integer newtype, so a
+  value newer than the headers, such as a picture type from `Submission::finish` or a preset field
+  from `Encoder::get_preset_config`, is no longer undefined behavior. Neither are the zero-filled
+  `Default`s of `NV_ENC_PIC_STRUCT`, `NV_ENC_PARAMS_FRAME_FIELD_MODE`, and
+  `NV_ENC_STATE_RESTORE_TYPE` (built on every end of stream). See [MIGRATE.md](MIGRATE.md).
 
 ### Fixed
 

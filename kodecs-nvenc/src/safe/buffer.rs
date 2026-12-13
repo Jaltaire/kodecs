@@ -122,10 +122,18 @@ impl Session {
 	/// # Errors
 	///
 	/// Could error if the `width`, `height`, or `buffer_format` is invalid,
-	/// or if we run out of memory.
+	/// or if we run out of memory. Returns [`ErrorKind::UnsupportedParam`] for
+	/// a `buffer_format` whose plane layout this crate does not know.
 	///
 	/// See [`Session::encode_picture`] for a complete encoding example.
 	pub fn create_input_buffer(&self) -> Result<Buffer, EncodeError> {
+		// Refuse up front: without the layout, no lock could be bounded.
+		if frame_len(self.inner.buffer_format, 0, 0).is_none() {
+			return Err(EncodeError::new(
+				ErrorKind::UnsupportedParam,
+				Some(format!("no input buffer layout for {:?}", self.inner.buffer_format)),
+			));
+		}
 		let mut create_input_buffer_params = NV_ENC_CREATE_INPUT_BUFFER {
 			version: NV_ENC_CREATE_INPUT_BUFFER_VER,
 			width: self.inner.width,
@@ -312,27 +320,28 @@ impl Buffer {
 /// The bytes a pitched picture of `format` occupies, laid out as NVENC reads
 /// it: planar 4:2:0 chroma rows are half the luma pitch, rounded up.
 fn frame_len(format: NV_ENC_BUFFER_FORMAT, pitch: u32, height: u32) -> Option<usize> {
-	use NV_ENC_BUFFER_FORMAT::*;
+	type F = NV_ENC_BUFFER_FORMAT;
 	let pitch = usize::try_from(pitch).ok()?;
 	let height = usize::try_from(height).ok()?;
 	let luma = pitch.checked_mul(height)?;
 	let chroma_height = height.div_ceil(2);
 	match format {
-		NV_ENC_BUFFER_FORMAT_NV12 | NV_ENC_BUFFER_FORMAT_YUV420_10BIT => {
+		F::NV_ENC_BUFFER_FORMAT_NV12 | F::NV_ENC_BUFFER_FORMAT_YUV420_10BIT => {
 			luma.checked_add(pitch.checked_mul(chroma_height)?)
 		}
-		NV_ENC_BUFFER_FORMAT_YV12 | NV_ENC_BUFFER_FORMAT_IYUV => {
+		F::NV_ENC_BUFFER_FORMAT_YV12 | F::NV_ENC_BUFFER_FORMAT_IYUV => {
 			let chroma = pitch.div_ceil(2).checked_mul(chroma_height)?;
 			luma.checked_add(chroma.checked_mul(2)?)
 		}
-		NV_ENC_BUFFER_FORMAT_YUV444 | NV_ENC_BUFFER_FORMAT_YUV444_10BIT => luma.checked_mul(3),
-		NV_ENC_BUFFER_FORMAT_ARGB
-		| NV_ENC_BUFFER_FORMAT_ARGB10
-		| NV_ENC_BUFFER_FORMAT_AYUV
-		| NV_ENC_BUFFER_FORMAT_ABGR
-		| NV_ENC_BUFFER_FORMAT_ABGR10
-		| NV_ENC_BUFFER_FORMAT_U8 => Some(luma),
-		NV_ENC_BUFFER_FORMAT_UNDEFINED => None,
+		F::NV_ENC_BUFFER_FORMAT_YUV444 | F::NV_ENC_BUFFER_FORMAT_YUV444_10BIT => luma.checked_mul(3),
+		F::NV_ENC_BUFFER_FORMAT_ARGB
+		| F::NV_ENC_BUFFER_FORMAT_ARGB10
+		| F::NV_ENC_BUFFER_FORMAT_AYUV
+		| F::NV_ENC_BUFFER_FORMAT_ABGR
+		| F::NV_ENC_BUFFER_FORMAT_ABGR10
+		| F::NV_ENC_BUFFER_FORMAT_U8 => Some(luma),
+		// Undefined, or a format newer than these headers.
+		_ => None,
 	}
 }
 

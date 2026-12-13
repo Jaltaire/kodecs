@@ -341,13 +341,100 @@ pub struct _NVENC_RECT {
 pub struct _NV_ENC_PARAMS_FRAME_FIELD_MODE(pub ::core::ffi::c_uint);
 #[repr(transparent)]
 #[derive(Debug, Copy, Clone, Hash, PartialOrd, Ord, PartialEq, Eq)]
+pub struct _NV_ENC_PARAMS_RC_MODE(pub ::core::ffi::c_uint);
+#[repr(transparent)]
+#[derive(Debug, Copy, Clone, Hash, PartialOrd, Ord, PartialEq, Eq)]
+pub struct _NV_ENC_MULTI_PASS(pub ::core::ffi::c_uint);
+#[repr(transparent)]
+#[derive(Debug, Copy, Clone, Hash, PartialOrd, Ord, PartialEq, Eq)]
 pub struct _NV_ENC_STATE_RESTORE_TYPE(pub ::core::ffi::c_uint);
+#[repr(transparent)]
+#[derive(Debug, Copy, Clone, Hash, PartialOrd, Ord, PartialEq, Eq)]
+pub struct _NV_ENC_OUTPUT_STATS_LEVEL(pub ::core::ffi::c_uint);
+#[repr(transparent)]
+#[derive(Debug, Copy, Clone, Hash, PartialOrd, Ord, PartialEq, Eq)]
+pub struct _NV_ENC_EMPHASIS_MAP_LEVEL(pub ::core::ffi::c_uint);
+#[repr(transparent)]
+#[derive(Debug, Copy, Clone, Hash, PartialOrd, Ord, PartialEq, Eq)]
+pub struct _NV_ENC_QP_MAP_MODE(pub ::core::ffi::c_uint);
 #[repr(transparent)]
 #[derive(Debug, Copy, Clone, Hash, PartialOrd, Ord, PartialEq, Eq)]
 pub struct _NV_ENC_PIC_STRUCT(pub ::core::ffi::c_uint);
 #[repr(transparent)]
 #[derive(Debug, Copy, Clone, Hash, PartialOrd, Ord, PartialEq, Eq)]
+pub struct _NV_ENC_DISPLAY_PIC_STRUCT(pub ::core::ffi::c_uint);
+#[repr(transparent)]
+#[derive(Debug, Copy, Clone, Hash, PartialOrd, Ord, PartialEq, Eq)]
+pub struct _NV_ENC_PIC_TYPE(pub ::core::ffi::c_uint);
+#[repr(transparent)]
+#[derive(Debug, Copy, Clone, Hash, PartialOrd, Ord, PartialEq, Eq)]
+pub struct _NV_ENC_MV_PRECISION(pub ::core::ffi::c_uint);
+#[repr(transparent)]
+#[derive(Debug, Copy, Clone, Hash, PartialOrd, Ord, PartialEq, Eq)]
+pub struct _NV_ENC_BUFFER_FORMAT(pub ::core::ffi::c_uint);
+#[repr(transparent)]
+#[derive(Debug, Copy, Clone, Hash, PartialOrd, Ord, PartialEq, Eq)]
+pub struct _NV_ENC_LEVEL(pub ::core::ffi::c_uint);
+#[repr(transparent)]
+#[derive(Debug, Copy, Clone, Hash, PartialOrd, Ord, PartialEq, Eq)]
 pub struct _NVENCSTATUS(pub ::core::ffi::c_uint);
+#[repr(transparent)]
+#[derive(Debug, Copy, Clone, Hash, PartialOrd, Ord, PartialEq, Eq)]
+pub struct _NV_ENC_PIC_FLAGS(pub ::core::ffi::c_uint);
+#[repr(transparent)]
+#[derive(Debug, Copy, Clone, Hash, PartialOrd, Ord, PartialEq, Eq)]
+pub struct _NV_ENC_MEMORY_HEAP(pub ::core::ffi::c_uint);
+#[repr(transparent)]
+#[derive(Debug, Copy, Clone, Hash, PartialOrd, Ord, PartialEq, Eq)]
+pub struct _NV_ENC_BFRAME_REF_MODE(pub ::core::ffi::c_uint);
+#[repr(transparent)]
+#[derive(Debug, Copy, Clone, Hash, PartialOrd, Ord, PartialEq, Eq)]
+pub struct _NV_ENC_H264_ENTROPY_CODING_MODE(pub ::core::ffi::c_uint);
+#[repr(transparent)]
+#[derive(Debug, Copy, Clone, Hash, PartialOrd, Ord, PartialEq, Eq)]
+pub struct _NV_ENC_H264_BDIRECT_MODE(pub ::core::ffi::c_uint);
+#[repr(transparent)]
+#[derive(Debug, Copy, Clone, Hash, PartialOrd, Ord, PartialEq, Eq)]
+pub struct _NV_ENC_H264_FMO_MODE(pub ::core::ffi::c_uint);
+#[repr(transparent)]
+#[derive(Debug, Copy, Clone, Hash, PartialOrd, Ord, PartialEq, Eq)]
+pub struct _NV_ENC_H264_ADAPTIVE_TRANSFORM_MODE(pub ::core::ffi::c_uint);
+#[repr(transparent)]
+#[derive(Debug, Copy, Clone, Hash, PartialOrd, Ord, PartialEq, Eq)]
+pub struct _NV_ENC_STEREO_PACKING_MODE(pub ::core::ffi::c_uint);
+#[repr(transparent)]
+#[derive(Debug, Copy, Clone, Hash, PartialOrd, Ord, PartialEq, Eq)]
+pub struct _NV_ENC_INPUT_RESOURCE_TYPE(pub ::core::ffi::c_uint);
+#[repr(transparent)]
+#[derive(Debug, Copy, Clone, Hash, PartialOrd, Ord, PartialEq, Eq)]
+pub struct _NV_ENC_BUFFER_USAGE(pub ::core::ffi::c_uint);
+#[repr(transparent)]
+#[derive(Debug, Copy, Clone, Hash, PartialOrd, Ord, PartialEq, Eq)]
+pub struct _NV_ENC_DEVICE_TYPE(pub ::core::ffi::c_uint);
+#[repr(transparent)]
+#[derive(Debug, Copy, Clone, Hash, PartialOrd, Ord, PartialEq, Eq)]
+pub struct _NV_ENC_NUM_REF_FRAMES(pub ::core::ffi::c_uint);
+#[repr(transparent)]
+#[derive(Debug, Copy, Clone, Hash, PartialOrd, Ord, PartialEq, Eq)]
+pub struct _NV_ENC_CAPS(pub ::core::ffi::c_uint);
+#[repr(transparent)]
+#[derive(Debug, Copy, Clone, Hash, PartialOrd, Ord, PartialEq, Eq)]
+pub struct _NV_ENC_HEVC_CUSIZE(pub ::core::ffi::c_uint);
+#[repr(transparent)]
+#[derive(Debug, Copy, Clone, Hash, PartialOrd, Ord, PartialEq, Eq)]
+pub struct _NV_ENC_AV1_PART_SIZE(pub ::core::ffi::c_uint);
+#[repr(transparent)]
+#[derive(Debug, Copy, Clone, Hash, PartialOrd, Ord, PartialEq, Eq)]
+pub struct _NV_ENC_VUI_VIDEO_FORMAT(pub ::core::ffi::c_uint);
+#[repr(transparent)]
+#[derive(Debug, Copy, Clone, Hash, PartialOrd, Ord, PartialEq, Eq)]
+pub struct _NV_ENC_VUI_COLOR_PRIMARIES(pub ::core::ffi::c_uint);
+#[repr(transparent)]
+#[derive(Debug, Copy, Clone, Hash, PartialOrd, Ord, PartialEq, Eq)]
+pub struct _NV_ENC_VUI_TRANSFER_CHARACTERISTIC(pub ::core::ffi::c_uint);
+#[repr(transparent)]
+#[derive(Debug, Copy, Clone, Hash, PartialOrd, Ord, PartialEq, Eq)]
+pub struct _NV_ENC_VUI_MATRIX_COEFFS(pub ::core::ffi::c_uint);
 #[repr(C)]
 #[derive(Debug, Copy, Clone, Hash, PartialOrd, Ord, PartialEq, Eq)]
 pub struct _NV_ENC_CAPS_PARAM {
@@ -695,6 +782,12 @@ pub struct _NV_ENC_CONFIG {
     pub reserved: [u32; 278usize],
     pub reserved2: [*mut ::core::ffi::c_void; 64usize],
 }
+#[repr(transparent)]
+#[derive(Debug, Copy, Clone, Hash, PartialOrd, Ord, PartialEq, Eq)]
+pub struct NV_ENC_TUNING_INFO(pub ::core::ffi::c_uint);
+#[repr(transparent)]
+#[derive(Debug, Copy, Clone, Hash, PartialOrd, Ord, PartialEq, Eq)]
+pub struct _NV_ENC_SPLIT_ENCODE_MODE(pub ::core::ffi::c_uint);
 #[repr(C)]
 #[derive(Debug, Copy, Clone, Hash, PartialOrd, Ord, PartialEq, Eq)]
 pub struct _NV_ENC_INITIALIZE_PARAMS {
@@ -7321,409 +7414,6 @@ fn bindgen_test_layout__NV_ENCODE_API_FUNCTION_LIST() {
         )
     );
 }
-#[repr(u32)]
-#[derive(Debug, Copy, Clone, Hash, PartialOrd, Ord, PartialEq, Eq)]
-pub enum _NV_ENC_PARAMS_RC_MODE {
-    NV_ENC_PARAMS_RC_CONSTQP = 0,
-    NV_ENC_PARAMS_RC_VBR = 1,
-    NV_ENC_PARAMS_RC_CBR = 2,
-}
-#[repr(u32)]
-#[derive(Debug, Copy, Clone, Hash, PartialOrd, Ord, PartialEq, Eq)]
-pub enum _NV_ENC_MULTI_PASS {
-    NV_ENC_MULTI_PASS_DISABLED = 0,
-    NV_ENC_TWO_PASS_QUARTER_RESOLUTION = 1,
-    NV_ENC_TWO_PASS_FULL_RESOLUTION = 2,
-}
-#[repr(u32)]
-#[derive(Debug, Copy, Clone, Hash, PartialOrd, Ord, PartialEq, Eq)]
-pub enum _NV_ENC_OUTPUT_STATS_LEVEL {
-    NV_ENC_OUTPUT_STATS_NONE = 0,
-    NV_ENC_OUTPUT_STATS_BLOCK_LEVEL = 1,
-    NV_ENC_OUTPUT_STATS_ROW_LEVEL = 2,
-}
-#[repr(u32)]
-#[derive(Debug, Copy, Clone, Hash, PartialOrd, Ord, PartialEq, Eq)]
-pub enum _NV_ENC_EMPHASIS_MAP_LEVEL {
-    NV_ENC_EMPHASIS_MAP_LEVEL_0 = 0,
-    NV_ENC_EMPHASIS_MAP_LEVEL_1 = 1,
-    NV_ENC_EMPHASIS_MAP_LEVEL_2 = 2,
-    NV_ENC_EMPHASIS_MAP_LEVEL_3 = 3,
-    NV_ENC_EMPHASIS_MAP_LEVEL_4 = 4,
-    NV_ENC_EMPHASIS_MAP_LEVEL_5 = 5,
-}
-#[repr(u32)]
-#[derive(Debug, Copy, Clone, Hash, PartialOrd, Ord, PartialEq, Eq)]
-pub enum _NV_ENC_QP_MAP_MODE {
-    NV_ENC_QP_MAP_DISABLED = 0,
-    NV_ENC_QP_MAP_EMPHASIS = 1,
-    NV_ENC_QP_MAP_DELTA = 2,
-    NV_ENC_QP_MAP = 3,
-}
-#[repr(u32)]
-#[derive(Debug, Copy, Clone, Hash, PartialOrd, Ord, PartialEq, Eq)]
-pub enum _NV_ENC_DISPLAY_PIC_STRUCT {
-    NV_ENC_PIC_STRUCT_DISPLAY_FRAME = 0,
-    NV_ENC_PIC_STRUCT_DISPLAY_FIELD_TOP_BOTTOM = 1,
-    NV_ENC_PIC_STRUCT_DISPLAY_FIELD_BOTTOM_TOP = 2,
-    NV_ENC_PIC_STRUCT_DISPLAY_FRAME_DOUBLING = 3,
-    NV_ENC_PIC_STRUCT_DISPLAY_FRAME_TRIPLING = 4,
-}
-#[repr(u32)]
-#[derive(Debug, Copy, Clone, Hash, PartialOrd, Ord, PartialEq, Eq)]
-pub enum _NV_ENC_PIC_TYPE {
-    NV_ENC_PIC_TYPE_P = 0,
-    NV_ENC_PIC_TYPE_B = 1,
-    NV_ENC_PIC_TYPE_I = 2,
-    NV_ENC_PIC_TYPE_IDR = 3,
-    NV_ENC_PIC_TYPE_BI = 4,
-    NV_ENC_PIC_TYPE_SKIPPED = 5,
-    NV_ENC_PIC_TYPE_INTRA_REFRESH = 6,
-    NV_ENC_PIC_TYPE_NONREF_P = 7,
-    NV_ENC_PIC_TYPE_UNKNOWN = 255,
-}
-#[repr(u32)]
-#[derive(Debug, Copy, Clone, Hash, PartialOrd, Ord, PartialEq, Eq)]
-pub enum _NV_ENC_MV_PRECISION {
-    NV_ENC_MV_PRECISION_DEFAULT = 0,
-    NV_ENC_MV_PRECISION_FULL_PEL = 1,
-    NV_ENC_MV_PRECISION_HALF_PEL = 2,
-    NV_ENC_MV_PRECISION_QUARTER_PEL = 3,
-}
-#[repr(u32)]
-#[derive(Debug, Copy, Clone, Hash, PartialOrd, Ord, PartialEq, Eq)]
-pub enum _NV_ENC_BUFFER_FORMAT {
-    NV_ENC_BUFFER_FORMAT_UNDEFINED = 0,
-    NV_ENC_BUFFER_FORMAT_NV12 = 1,
-    NV_ENC_BUFFER_FORMAT_YV12 = 16,
-    NV_ENC_BUFFER_FORMAT_IYUV = 256,
-    NV_ENC_BUFFER_FORMAT_YUV444 = 4096,
-    NV_ENC_BUFFER_FORMAT_YUV420_10BIT = 65536,
-    NV_ENC_BUFFER_FORMAT_YUV444_10BIT = 1048576,
-    NV_ENC_BUFFER_FORMAT_ARGB = 16777216,
-    NV_ENC_BUFFER_FORMAT_ARGB10 = 33554432,
-    NV_ENC_BUFFER_FORMAT_AYUV = 67108864,
-    NV_ENC_BUFFER_FORMAT_ABGR = 268435456,
-    NV_ENC_BUFFER_FORMAT_ABGR10 = 536870912,
-    NV_ENC_BUFFER_FORMAT_U8 = 1073741824,
-}
-#[repr(u32)]
-#[derive(Debug, Copy, Clone, Hash, PartialOrd, Ord, PartialEq, Eq)]
-pub enum _NV_ENC_LEVEL {
-    NV_ENC_LEVEL_AUTOSELECT = 0,
-    NV_ENC_LEVEL_H264_1 = 10,
-    NV_ENC_LEVEL_H264_1b = 9,
-    NV_ENC_LEVEL_H264_11 = 11,
-    NV_ENC_LEVEL_H264_12 = 12,
-    NV_ENC_LEVEL_H264_13 = 13,
-    NV_ENC_LEVEL_H264_2 = 20,
-    NV_ENC_LEVEL_H264_21 = 21,
-    NV_ENC_LEVEL_H264_22 = 22,
-    NV_ENC_LEVEL_H264_3 = 30,
-    NV_ENC_LEVEL_H264_31 = 31,
-    NV_ENC_LEVEL_H264_32 = 32,
-    NV_ENC_LEVEL_H264_4 = 40,
-    NV_ENC_LEVEL_H264_41 = 41,
-    NV_ENC_LEVEL_H264_42 = 42,
-    NV_ENC_LEVEL_H264_5 = 50,
-    NV_ENC_LEVEL_H264_51 = 51,
-    NV_ENC_LEVEL_H264_52 = 52,
-    NV_ENC_LEVEL_H264_60 = 60,
-    NV_ENC_LEVEL_H264_61 = 61,
-    NV_ENC_LEVEL_H264_62 = 62,
-    NV_ENC_LEVEL_HEVC_21 = 63,
-    NV_ENC_LEVEL_HEVC_3 = 90,
-    NV_ENC_LEVEL_HEVC_31 = 93,
-    NV_ENC_LEVEL_HEVC_4 = 120,
-    NV_ENC_LEVEL_HEVC_41 = 123,
-    NV_ENC_LEVEL_HEVC_5 = 150,
-    NV_ENC_LEVEL_HEVC_51 = 153,
-    NV_ENC_LEVEL_HEVC_52 = 156,
-    NV_ENC_LEVEL_HEVC_6 = 180,
-    NV_ENC_LEVEL_HEVC_61 = 183,
-    NV_ENC_LEVEL_HEVC_62 = 186,
-    NV_ENC_TIER_HEVC_HIGH = 1,
-    NV_ENC_LEVEL_AV1_22 = 2,
-    NV_ENC_LEVEL_AV1_23 = 3,
-    NV_ENC_LEVEL_AV1_3 = 4,
-    NV_ENC_LEVEL_AV1_31 = 5,
-    NV_ENC_LEVEL_AV1_32 = 6,
-    NV_ENC_LEVEL_AV1_33 = 7,
-    NV_ENC_LEVEL_AV1_4 = 8,
-    NV_ENC_LEVEL_AV1_52 = 14,
-    NV_ENC_LEVEL_AV1_53 = 15,
-    NV_ENC_LEVEL_AV1_6 = 16,
-    NV_ENC_LEVEL_AV1_61 = 17,
-    NV_ENC_LEVEL_AV1_62 = 18,
-    NV_ENC_LEVEL_AV1_63 = 19,
-    NV_ENC_LEVEL_AV1_73 = 23,
-    NV_ENC_LEVEL_AV1_AUTOSELECT = 24,
-}
-#[repr(u32)]
-#[derive(Debug, Copy, Clone, Hash, PartialOrd, Ord, PartialEq, Eq)]
-pub enum _NV_ENC_PIC_FLAGS {
-    NV_ENC_PIC_FLAG_FORCEINTRA = 1,
-    NV_ENC_PIC_FLAG_FORCEIDR = 2,
-    NV_ENC_PIC_FLAG_OUTPUT_SPSPPS = 4,
-    NV_ENC_PIC_FLAG_EOS = 8,
-    NV_ENC_PIC_FLAG_DISABLE_ENC_STATE_ADVANCE = 16,
-    NV_ENC_PIC_FLAG_OUTPUT_RECON_FRAME = 32,
-}
-#[repr(u32)]
-#[derive(Debug, Copy, Clone, Hash, PartialOrd, Ord, PartialEq, Eq)]
-pub enum _NV_ENC_MEMORY_HEAP {
-    NV_ENC_MEMORY_HEAP_AUTOSELECT = 0,
-    NV_ENC_MEMORY_HEAP_VID = 1,
-    NV_ENC_MEMORY_HEAP_SYSMEM_CACHED = 2,
-    NV_ENC_MEMORY_HEAP_SYSMEM_UNCACHED = 3,
-}
-#[repr(u32)]
-#[derive(Debug, Copy, Clone, Hash, PartialOrd, Ord, PartialEq, Eq)]
-pub enum _NV_ENC_BFRAME_REF_MODE {
-    NV_ENC_BFRAME_REF_MODE_DISABLED = 0,
-    NV_ENC_BFRAME_REF_MODE_EACH = 1,
-    NV_ENC_BFRAME_REF_MODE_MIDDLE = 2,
-}
-#[repr(u32)]
-#[derive(Debug, Copy, Clone, Hash, PartialOrd, Ord, PartialEq, Eq)]
-pub enum _NV_ENC_H264_ENTROPY_CODING_MODE {
-    NV_ENC_H264_ENTROPY_CODING_MODE_AUTOSELECT = 0,
-    NV_ENC_H264_ENTROPY_CODING_MODE_CABAC = 1,
-    NV_ENC_H264_ENTROPY_CODING_MODE_CAVLC = 2,
-}
-#[repr(u32)]
-#[derive(Debug, Copy, Clone, Hash, PartialOrd, Ord, PartialEq, Eq)]
-pub enum _NV_ENC_H264_BDIRECT_MODE {
-    NV_ENC_H264_BDIRECT_MODE_AUTOSELECT = 0,
-    NV_ENC_H264_BDIRECT_MODE_DISABLE = 1,
-    NV_ENC_H264_BDIRECT_MODE_TEMPORAL = 2,
-    NV_ENC_H264_BDIRECT_MODE_SPATIAL = 3,
-}
-#[repr(u32)]
-#[derive(Debug, Copy, Clone, Hash, PartialOrd, Ord, PartialEq, Eq)]
-pub enum _NV_ENC_H264_FMO_MODE {
-    NV_ENC_H264_FMO_AUTOSELECT = 0,
-    NV_ENC_H264_FMO_ENABLE = 1,
-    NV_ENC_H264_FMO_DISABLE = 2,
-}
-#[repr(u32)]
-#[derive(Debug, Copy, Clone, Hash, PartialOrd, Ord, PartialEq, Eq)]
-pub enum _NV_ENC_H264_ADAPTIVE_TRANSFORM_MODE {
-    NV_ENC_H264_ADAPTIVE_TRANSFORM_AUTOSELECT = 0,
-    NV_ENC_H264_ADAPTIVE_TRANSFORM_DISABLE = 1,
-    NV_ENC_H264_ADAPTIVE_TRANSFORM_ENABLE = 2,
-}
-#[repr(u32)]
-#[derive(Debug, Copy, Clone, Hash, PartialOrd, Ord, PartialEq, Eq)]
-pub enum _NV_ENC_STEREO_PACKING_MODE {
-    NV_ENC_STEREO_PACKING_MODE_NONE = 0,
-    NV_ENC_STEREO_PACKING_MODE_CHECKERBOARD = 1,
-    NV_ENC_STEREO_PACKING_MODE_COLINTERLEAVE = 2,
-    NV_ENC_STEREO_PACKING_MODE_ROWINTERLEAVE = 3,
-    NV_ENC_STEREO_PACKING_MODE_SIDEBYSIDE = 4,
-    NV_ENC_STEREO_PACKING_MODE_TOPBOTTOM = 5,
-    NV_ENC_STEREO_PACKING_MODE_FRAMESEQ = 6,
-}
-#[repr(u32)]
-#[derive(Debug, Copy, Clone, Hash, PartialOrd, Ord, PartialEq, Eq)]
-pub enum _NV_ENC_INPUT_RESOURCE_TYPE {
-    NV_ENC_INPUT_RESOURCE_TYPE_DIRECTX = 0,
-    NV_ENC_INPUT_RESOURCE_TYPE_CUDADEVICEPTR = 1,
-    NV_ENC_INPUT_RESOURCE_TYPE_CUDAARRAY = 2,
-    NV_ENC_INPUT_RESOURCE_TYPE_OPENGL_TEX = 3,
-}
-#[repr(u32)]
-#[derive(Debug, Copy, Clone, Hash, PartialOrd, Ord, PartialEq, Eq)]
-pub enum _NV_ENC_BUFFER_USAGE {
-    NV_ENC_INPUT_IMAGE = 0,
-    NV_ENC_OUTPUT_MOTION_VECTOR = 1,
-    NV_ENC_OUTPUT_BITSTREAM = 2,
-    NV_ENC_OUTPUT_RECON = 4,
-}
-#[repr(u32)]
-#[derive(Debug, Copy, Clone, Hash, PartialOrd, Ord, PartialEq, Eq)]
-pub enum _NV_ENC_DEVICE_TYPE {
-    NV_ENC_DEVICE_TYPE_DIRECTX = 0,
-    NV_ENC_DEVICE_TYPE_CUDA = 1,
-    NV_ENC_DEVICE_TYPE_OPENGL = 2,
-}
-#[repr(u32)]
-#[derive(Debug, Copy, Clone, Hash, PartialOrd, Ord, PartialEq, Eq)]
-pub enum _NV_ENC_NUM_REF_FRAMES {
-    NV_ENC_NUM_REF_FRAMES_AUTOSELECT = 0,
-    NV_ENC_NUM_REF_FRAMES_1 = 1,
-    NV_ENC_NUM_REF_FRAMES_2 = 2,
-    NV_ENC_NUM_REF_FRAMES_3 = 3,
-    NV_ENC_NUM_REF_FRAMES_4 = 4,
-    NV_ENC_NUM_REF_FRAMES_5 = 5,
-    NV_ENC_NUM_REF_FRAMES_6 = 6,
-    NV_ENC_NUM_REF_FRAMES_7 = 7,
-}
-#[repr(u32)]
-#[derive(Debug, Copy, Clone, Hash, PartialOrd, Ord, PartialEq, Eq)]
-pub enum _NV_ENC_CAPS {
-    NV_ENC_CAPS_NUM_MAX_BFRAMES = 0,
-    NV_ENC_CAPS_SUPPORTED_RATECONTROL_MODES = 1,
-    NV_ENC_CAPS_SUPPORT_FIELD_ENCODING = 2,
-    NV_ENC_CAPS_SUPPORT_MONOCHROME = 3,
-    NV_ENC_CAPS_SUPPORT_FMO = 4,
-    NV_ENC_CAPS_SUPPORT_QPELMV = 5,
-    NV_ENC_CAPS_SUPPORT_BDIRECT_MODE = 6,
-    NV_ENC_CAPS_SUPPORT_CABAC = 7,
-    NV_ENC_CAPS_SUPPORT_ADAPTIVE_TRANSFORM = 8,
-    NV_ENC_CAPS_SUPPORT_STEREO_MVC = 9,
-    NV_ENC_CAPS_NUM_MAX_TEMPORAL_LAYERS = 10,
-    NV_ENC_CAPS_SUPPORT_HIERARCHICAL_PFRAMES = 11,
-    NV_ENC_CAPS_SUPPORT_HIERARCHICAL_BFRAMES = 12,
-    NV_ENC_CAPS_LEVEL_MAX = 13,
-    NV_ENC_CAPS_LEVEL_MIN = 14,
-    NV_ENC_CAPS_SEPARATE_COLOUR_PLANE = 15,
-    NV_ENC_CAPS_WIDTH_MAX = 16,
-    NV_ENC_CAPS_HEIGHT_MAX = 17,
-    NV_ENC_CAPS_SUPPORT_TEMPORAL_SVC = 18,
-    NV_ENC_CAPS_SUPPORT_DYN_RES_CHANGE = 19,
-    NV_ENC_CAPS_SUPPORT_DYN_BITRATE_CHANGE = 20,
-    NV_ENC_CAPS_SUPPORT_DYN_FORCE_CONSTQP = 21,
-    NV_ENC_CAPS_SUPPORT_DYN_RCMODE_CHANGE = 22,
-    NV_ENC_CAPS_SUPPORT_SUBFRAME_READBACK = 23,
-    NV_ENC_CAPS_SUPPORT_CONSTRAINED_ENCODING = 24,
-    NV_ENC_CAPS_SUPPORT_INTRA_REFRESH = 25,
-    NV_ENC_CAPS_SUPPORT_CUSTOM_VBV_BUF_SIZE = 26,
-    NV_ENC_CAPS_SUPPORT_DYNAMIC_SLICE_MODE = 27,
-    NV_ENC_CAPS_SUPPORT_REF_PIC_INVALIDATION = 28,
-    NV_ENC_CAPS_PREPROC_SUPPORT = 29,
-    NV_ENC_CAPS_ASYNC_ENCODE_SUPPORT = 30,
-    NV_ENC_CAPS_MB_NUM_MAX = 31,
-    NV_ENC_CAPS_MB_PER_SEC_MAX = 32,
-    NV_ENC_CAPS_SUPPORT_YUV444_ENCODE = 33,
-    NV_ENC_CAPS_SUPPORT_LOSSLESS_ENCODE = 34,
-    NV_ENC_CAPS_SUPPORT_SAO = 35,
-    NV_ENC_CAPS_SUPPORT_MEONLY_MODE = 36,
-    NV_ENC_CAPS_SUPPORT_LOOKAHEAD = 37,
-    NV_ENC_CAPS_SUPPORT_TEMPORAL_AQ = 38,
-    NV_ENC_CAPS_SUPPORT_10BIT_ENCODE = 39,
-    NV_ENC_CAPS_NUM_MAX_LTR_FRAMES = 40,
-    NV_ENC_CAPS_SUPPORT_WEIGHTED_PREDICTION = 41,
-    NV_ENC_CAPS_DYNAMIC_QUERY_ENCODER_CAPACITY = 42,
-    NV_ENC_CAPS_SUPPORT_BFRAME_REF_MODE = 43,
-    NV_ENC_CAPS_SUPPORT_EMPHASIS_LEVEL_MAP = 44,
-    NV_ENC_CAPS_WIDTH_MIN = 45,
-    NV_ENC_CAPS_HEIGHT_MIN = 46,
-    NV_ENC_CAPS_SUPPORT_MULTIPLE_REF_FRAMES = 47,
-    NV_ENC_CAPS_SUPPORT_ALPHA_LAYER_ENCODING = 48,
-    NV_ENC_CAPS_NUM_ENCODER_ENGINES = 49,
-    NV_ENC_CAPS_SINGLE_SLICE_INTRA_REFRESH = 50,
-    NV_ENC_CAPS_DISABLE_ENC_STATE_ADVANCE = 51,
-    NV_ENC_CAPS_OUTPUT_RECON_SURFACE = 52,
-    NV_ENC_CAPS_OUTPUT_BLOCK_STATS = 53,
-    NV_ENC_CAPS_OUTPUT_ROW_STATS = 54,
-    NV_ENC_CAPS_EXPOSED_COUNT = 55,
-}
-#[repr(u32)]
-#[derive(Debug, Copy, Clone, Hash, PartialOrd, Ord, PartialEq, Eq)]
-pub enum _NV_ENC_HEVC_CUSIZE {
-    NV_ENC_HEVC_CUSIZE_AUTOSELECT = 0,
-    NV_ENC_HEVC_CUSIZE_8x8 = 1,
-    NV_ENC_HEVC_CUSIZE_16x16 = 2,
-    NV_ENC_HEVC_CUSIZE_32x32 = 3,
-    NV_ENC_HEVC_CUSIZE_64x64 = 4,
-}
-#[repr(u32)]
-#[derive(Debug, Copy, Clone, Hash, PartialOrd, Ord, PartialEq, Eq)]
-pub enum _NV_ENC_AV1_PART_SIZE {
-    NV_ENC_AV1_PART_SIZE_AUTOSELECT = 0,
-    NV_ENC_AV1_PART_SIZE_4x4 = 1,
-    NV_ENC_AV1_PART_SIZE_8x8 = 2,
-    NV_ENC_AV1_PART_SIZE_16x16 = 3,
-    NV_ENC_AV1_PART_SIZE_32x32 = 4,
-    NV_ENC_AV1_PART_SIZE_64x64 = 5,
-}
-#[repr(u32)]
-#[derive(Debug, Copy, Clone, Hash, PartialOrd, Ord, PartialEq, Eq)]
-pub enum _NV_ENC_VUI_VIDEO_FORMAT {
-    NV_ENC_VUI_VIDEO_FORMAT_COMPONENT = 0,
-    NV_ENC_VUI_VIDEO_FORMAT_PAL = 1,
-    NV_ENC_VUI_VIDEO_FORMAT_NTSC = 2,
-    NV_ENC_VUI_VIDEO_FORMAT_SECAM = 3,
-    NV_ENC_VUI_VIDEO_FORMAT_MAC = 4,
-    NV_ENC_VUI_VIDEO_FORMAT_UNSPECIFIED = 5,
-}
-#[repr(u32)]
-#[derive(Debug, Copy, Clone, Hash, PartialOrd, Ord, PartialEq, Eq)]
-pub enum _NV_ENC_VUI_COLOR_PRIMARIES {
-    NV_ENC_VUI_COLOR_PRIMARIES_UNDEFINED = 0,
-    NV_ENC_VUI_COLOR_PRIMARIES_BT709 = 1,
-    NV_ENC_VUI_COLOR_PRIMARIES_UNSPECIFIED = 2,
-    NV_ENC_VUI_COLOR_PRIMARIES_RESERVED = 3,
-    NV_ENC_VUI_COLOR_PRIMARIES_BT470M = 4,
-    NV_ENC_VUI_COLOR_PRIMARIES_BT470BG = 5,
-    NV_ENC_VUI_COLOR_PRIMARIES_SMPTE170M = 6,
-    NV_ENC_VUI_COLOR_PRIMARIES_SMPTE240M = 7,
-    NV_ENC_VUI_COLOR_PRIMARIES_FILM = 8,
-    NV_ENC_VUI_COLOR_PRIMARIES_BT2020 = 9,
-    NV_ENC_VUI_COLOR_PRIMARIES_SMPTE428 = 10,
-    NV_ENC_VUI_COLOR_PRIMARIES_SMPTE431 = 11,
-    NV_ENC_VUI_COLOR_PRIMARIES_SMPTE432 = 12,
-    NV_ENC_VUI_COLOR_PRIMARIES_JEDEC_P22 = 22,
-}
-#[repr(u32)]
-#[derive(Debug, Copy, Clone, Hash, PartialOrd, Ord, PartialEq, Eq)]
-pub enum _NV_ENC_VUI_TRANSFER_CHARACTERISTIC {
-    NV_ENC_VUI_TRANSFER_CHARACTERISTIC_UNDEFINED = 0,
-    NV_ENC_VUI_TRANSFER_CHARACTERISTIC_BT709 = 1,
-    NV_ENC_VUI_TRANSFER_CHARACTERISTIC_UNSPECIFIED = 2,
-    NV_ENC_VUI_TRANSFER_CHARACTERISTIC_RESERVED = 3,
-    NV_ENC_VUI_TRANSFER_CHARACTERISTIC_BT470M = 4,
-    NV_ENC_VUI_TRANSFER_CHARACTERISTIC_BT470BG = 5,
-    NV_ENC_VUI_TRANSFER_CHARACTERISTIC_SMPTE170M = 6,
-    NV_ENC_VUI_TRANSFER_CHARACTERISTIC_SMPTE240M = 7,
-    NV_ENC_VUI_TRANSFER_CHARACTERISTIC_LINEAR = 8,
-    NV_ENC_VUI_TRANSFER_CHARACTERISTIC_LOG = 9,
-    NV_ENC_VUI_TRANSFER_CHARACTERISTIC_LOG_SQRT = 10,
-    NV_ENC_VUI_TRANSFER_CHARACTERISTIC_IEC61966_2_4 = 11,
-    NV_ENC_VUI_TRANSFER_CHARACTERISTIC_BT1361_ECG = 12,
-    NV_ENC_VUI_TRANSFER_CHARACTERISTIC_SRGB = 13,
-    NV_ENC_VUI_TRANSFER_CHARACTERISTIC_BT2020_10 = 14,
-    NV_ENC_VUI_TRANSFER_CHARACTERISTIC_BT2020_12 = 15,
-    NV_ENC_VUI_TRANSFER_CHARACTERISTIC_SMPTE2084 = 16,
-    NV_ENC_VUI_TRANSFER_CHARACTERISTIC_SMPTE428 = 17,
-    NV_ENC_VUI_TRANSFER_CHARACTERISTIC_ARIB_STD_B67 = 18,
-}
-#[repr(u32)]
-#[derive(Debug, Copy, Clone, Hash, PartialOrd, Ord, PartialEq, Eq)]
-pub enum _NV_ENC_VUI_MATRIX_COEFFS {
-    NV_ENC_VUI_MATRIX_COEFFS_RGB = 0,
-    NV_ENC_VUI_MATRIX_COEFFS_BT709 = 1,
-    NV_ENC_VUI_MATRIX_COEFFS_UNSPECIFIED = 2,
-    NV_ENC_VUI_MATRIX_COEFFS_RESERVED = 3,
-    NV_ENC_VUI_MATRIX_COEFFS_FCC = 4,
-    NV_ENC_VUI_MATRIX_COEFFS_BT470BG = 5,
-    NV_ENC_VUI_MATRIX_COEFFS_SMPTE170M = 6,
-    NV_ENC_VUI_MATRIX_COEFFS_SMPTE240M = 7,
-    NV_ENC_VUI_MATRIX_COEFFS_YCGCO = 8,
-    NV_ENC_VUI_MATRIX_COEFFS_BT2020_NCL = 9,
-    NV_ENC_VUI_MATRIX_COEFFS_BT2020_CL = 10,
-    NV_ENC_VUI_MATRIX_COEFFS_SMPTE2085 = 11,
-}
-#[repr(u32)]
-#[derive(Debug, Copy, Clone, Hash, PartialOrd, Ord, PartialEq, Eq)]
-pub enum NV_ENC_TUNING_INFO {
-    NV_ENC_TUNING_INFO_UNDEFINED = 0,
-    NV_ENC_TUNING_INFO_HIGH_QUALITY = 1,
-    NV_ENC_TUNING_INFO_LOW_LATENCY = 2,
-    NV_ENC_TUNING_INFO_ULTRA_LOW_LATENCY = 3,
-    NV_ENC_TUNING_INFO_LOSSLESS = 4,
-    NV_ENC_TUNING_INFO_COUNT = 5,
-}
-#[repr(u32)]
-#[derive(Debug, Copy, Clone, Hash, PartialOrd, Ord, PartialEq, Eq)]
-pub enum _NV_ENC_SPLIT_ENCODE_MODE {
-    NV_ENC_SPLIT_AUTO_MODE = 0,
-    NV_ENC_SPLIT_AUTO_FORCED_MODE = 1,
-    NV_ENC_SPLIT_TWO_FORCED_MODE = 2,
-    NV_ENC_SPLIT_THREE_FORCED_MODE = 3,
-    NV_ENC_SPLIT_DISABLE_MODE = 15,
-}
 #[repr(C)]
 #[derive(Copy, Clone)]
 pub union _NV_ENC_CODEC_CONFIG {
@@ -7838,6 +7528,24 @@ impl _NV_ENC_PARAMS_FRAME_FIELD_MODE {
     pub const NV_ENC_PARAMS_FRAME_FIELD_MODE_MBAFF: _NV_ENC_PARAMS_FRAME_FIELD_MODE =
         _NV_ENC_PARAMS_FRAME_FIELD_MODE(3);
 }
+impl _NV_ENC_PARAMS_RC_MODE {
+    pub const NV_ENC_PARAMS_RC_CONSTQP: _NV_ENC_PARAMS_RC_MODE = _NV_ENC_PARAMS_RC_MODE(0);
+}
+impl _NV_ENC_PARAMS_RC_MODE {
+    pub const NV_ENC_PARAMS_RC_VBR: _NV_ENC_PARAMS_RC_MODE = _NV_ENC_PARAMS_RC_MODE(1);
+}
+impl _NV_ENC_PARAMS_RC_MODE {
+    pub const NV_ENC_PARAMS_RC_CBR: _NV_ENC_PARAMS_RC_MODE = _NV_ENC_PARAMS_RC_MODE(2);
+}
+impl _NV_ENC_MULTI_PASS {
+    pub const NV_ENC_MULTI_PASS_DISABLED: _NV_ENC_MULTI_PASS = _NV_ENC_MULTI_PASS(0);
+}
+impl _NV_ENC_MULTI_PASS {
+    pub const NV_ENC_TWO_PASS_QUARTER_RESOLUTION: _NV_ENC_MULTI_PASS = _NV_ENC_MULTI_PASS(1);
+}
+impl _NV_ENC_MULTI_PASS {
+    pub const NV_ENC_TWO_PASS_FULL_RESOLUTION: _NV_ENC_MULTI_PASS = _NV_ENC_MULTI_PASS(2);
+}
 impl _NV_ENC_STATE_RESTORE_TYPE {
     pub const NV_ENC_STATE_RESTORE_FULL: _NV_ENC_STATE_RESTORE_TYPE = _NV_ENC_STATE_RESTORE_TYPE(1);
 }
@@ -7849,6 +7557,53 @@ impl _NV_ENC_STATE_RESTORE_TYPE {
     pub const NV_ENC_STATE_RESTORE_ENCODE: _NV_ENC_STATE_RESTORE_TYPE =
         _NV_ENC_STATE_RESTORE_TYPE(3);
 }
+impl _NV_ENC_OUTPUT_STATS_LEVEL {
+    pub const NV_ENC_OUTPUT_STATS_NONE: _NV_ENC_OUTPUT_STATS_LEVEL = _NV_ENC_OUTPUT_STATS_LEVEL(0);
+}
+impl _NV_ENC_OUTPUT_STATS_LEVEL {
+    pub const NV_ENC_OUTPUT_STATS_BLOCK_LEVEL: _NV_ENC_OUTPUT_STATS_LEVEL =
+        _NV_ENC_OUTPUT_STATS_LEVEL(1);
+}
+impl _NV_ENC_OUTPUT_STATS_LEVEL {
+    pub const NV_ENC_OUTPUT_STATS_ROW_LEVEL: _NV_ENC_OUTPUT_STATS_LEVEL =
+        _NV_ENC_OUTPUT_STATS_LEVEL(2);
+}
+impl _NV_ENC_EMPHASIS_MAP_LEVEL {
+    pub const NV_ENC_EMPHASIS_MAP_LEVEL_0: _NV_ENC_EMPHASIS_MAP_LEVEL =
+        _NV_ENC_EMPHASIS_MAP_LEVEL(0);
+}
+impl _NV_ENC_EMPHASIS_MAP_LEVEL {
+    pub const NV_ENC_EMPHASIS_MAP_LEVEL_1: _NV_ENC_EMPHASIS_MAP_LEVEL =
+        _NV_ENC_EMPHASIS_MAP_LEVEL(1);
+}
+impl _NV_ENC_EMPHASIS_MAP_LEVEL {
+    pub const NV_ENC_EMPHASIS_MAP_LEVEL_2: _NV_ENC_EMPHASIS_MAP_LEVEL =
+        _NV_ENC_EMPHASIS_MAP_LEVEL(2);
+}
+impl _NV_ENC_EMPHASIS_MAP_LEVEL {
+    pub const NV_ENC_EMPHASIS_MAP_LEVEL_3: _NV_ENC_EMPHASIS_MAP_LEVEL =
+        _NV_ENC_EMPHASIS_MAP_LEVEL(3);
+}
+impl _NV_ENC_EMPHASIS_MAP_LEVEL {
+    pub const NV_ENC_EMPHASIS_MAP_LEVEL_4: _NV_ENC_EMPHASIS_MAP_LEVEL =
+        _NV_ENC_EMPHASIS_MAP_LEVEL(4);
+}
+impl _NV_ENC_EMPHASIS_MAP_LEVEL {
+    pub const NV_ENC_EMPHASIS_MAP_LEVEL_5: _NV_ENC_EMPHASIS_MAP_LEVEL =
+        _NV_ENC_EMPHASIS_MAP_LEVEL(5);
+}
+impl _NV_ENC_QP_MAP_MODE {
+    pub const NV_ENC_QP_MAP_DISABLED: _NV_ENC_QP_MAP_MODE = _NV_ENC_QP_MAP_MODE(0);
+}
+impl _NV_ENC_QP_MAP_MODE {
+    pub const NV_ENC_QP_MAP_EMPHASIS: _NV_ENC_QP_MAP_MODE = _NV_ENC_QP_MAP_MODE(1);
+}
+impl _NV_ENC_QP_MAP_MODE {
+    pub const NV_ENC_QP_MAP_DELTA: _NV_ENC_QP_MAP_MODE = _NV_ENC_QP_MAP_MODE(2);
+}
+impl _NV_ENC_QP_MAP_MODE {
+    pub const NV_ENC_QP_MAP: _NV_ENC_QP_MAP_MODE = _NV_ENC_QP_MAP_MODE(3);
+}
 impl _NV_ENC_PIC_STRUCT {
     pub const NV_ENC_PIC_STRUCT_FRAME: _NV_ENC_PIC_STRUCT = _NV_ENC_PIC_STRUCT(1);
 }
@@ -7858,50 +7613,294 @@ impl _NV_ENC_PIC_STRUCT {
 impl _NV_ENC_PIC_STRUCT {
     pub const NV_ENC_PIC_STRUCT_FIELD_BOTTOM_TOP: _NV_ENC_PIC_STRUCT = _NV_ENC_PIC_STRUCT(3);
 }
-impl _NV_ENC_LEVEL {
-    pub const NV_ENC_LEVEL_HEVC_1: _NV_ENC_LEVEL = _NV_ENC_LEVEL::NV_ENC_LEVEL_H264_3;
+impl _NV_ENC_DISPLAY_PIC_STRUCT {
+    pub const NV_ENC_PIC_STRUCT_DISPLAY_FRAME: _NV_ENC_DISPLAY_PIC_STRUCT =
+        _NV_ENC_DISPLAY_PIC_STRUCT(0);
+}
+impl _NV_ENC_DISPLAY_PIC_STRUCT {
+    pub const NV_ENC_PIC_STRUCT_DISPLAY_FIELD_TOP_BOTTOM: _NV_ENC_DISPLAY_PIC_STRUCT =
+        _NV_ENC_DISPLAY_PIC_STRUCT(1);
+}
+impl _NV_ENC_DISPLAY_PIC_STRUCT {
+    pub const NV_ENC_PIC_STRUCT_DISPLAY_FIELD_BOTTOM_TOP: _NV_ENC_DISPLAY_PIC_STRUCT =
+        _NV_ENC_DISPLAY_PIC_STRUCT(2);
+}
+impl _NV_ENC_DISPLAY_PIC_STRUCT {
+    pub const NV_ENC_PIC_STRUCT_DISPLAY_FRAME_DOUBLING: _NV_ENC_DISPLAY_PIC_STRUCT =
+        _NV_ENC_DISPLAY_PIC_STRUCT(3);
+}
+impl _NV_ENC_DISPLAY_PIC_STRUCT {
+    pub const NV_ENC_PIC_STRUCT_DISPLAY_FRAME_TRIPLING: _NV_ENC_DISPLAY_PIC_STRUCT =
+        _NV_ENC_DISPLAY_PIC_STRUCT(4);
+}
+impl _NV_ENC_PIC_TYPE {
+    pub const NV_ENC_PIC_TYPE_P: _NV_ENC_PIC_TYPE = _NV_ENC_PIC_TYPE(0);
+}
+impl _NV_ENC_PIC_TYPE {
+    pub const NV_ENC_PIC_TYPE_B: _NV_ENC_PIC_TYPE = _NV_ENC_PIC_TYPE(1);
+}
+impl _NV_ENC_PIC_TYPE {
+    pub const NV_ENC_PIC_TYPE_I: _NV_ENC_PIC_TYPE = _NV_ENC_PIC_TYPE(2);
+}
+impl _NV_ENC_PIC_TYPE {
+    pub const NV_ENC_PIC_TYPE_IDR: _NV_ENC_PIC_TYPE = _NV_ENC_PIC_TYPE(3);
+}
+impl _NV_ENC_PIC_TYPE {
+    pub const NV_ENC_PIC_TYPE_BI: _NV_ENC_PIC_TYPE = _NV_ENC_PIC_TYPE(4);
+}
+impl _NV_ENC_PIC_TYPE {
+    pub const NV_ENC_PIC_TYPE_SKIPPED: _NV_ENC_PIC_TYPE = _NV_ENC_PIC_TYPE(5);
+}
+impl _NV_ENC_PIC_TYPE {
+    pub const NV_ENC_PIC_TYPE_INTRA_REFRESH: _NV_ENC_PIC_TYPE = _NV_ENC_PIC_TYPE(6);
+}
+impl _NV_ENC_PIC_TYPE {
+    pub const NV_ENC_PIC_TYPE_NONREF_P: _NV_ENC_PIC_TYPE = _NV_ENC_PIC_TYPE(7);
+}
+impl _NV_ENC_PIC_TYPE {
+    pub const NV_ENC_PIC_TYPE_UNKNOWN: _NV_ENC_PIC_TYPE = _NV_ENC_PIC_TYPE(255);
+}
+impl _NV_ENC_MV_PRECISION {
+    pub const NV_ENC_MV_PRECISION_DEFAULT: _NV_ENC_MV_PRECISION = _NV_ENC_MV_PRECISION(0);
+}
+impl _NV_ENC_MV_PRECISION {
+    pub const NV_ENC_MV_PRECISION_FULL_PEL: _NV_ENC_MV_PRECISION = _NV_ENC_MV_PRECISION(1);
+}
+impl _NV_ENC_MV_PRECISION {
+    pub const NV_ENC_MV_PRECISION_HALF_PEL: _NV_ENC_MV_PRECISION = _NV_ENC_MV_PRECISION(2);
+}
+impl _NV_ENC_MV_PRECISION {
+    pub const NV_ENC_MV_PRECISION_QUARTER_PEL: _NV_ENC_MV_PRECISION = _NV_ENC_MV_PRECISION(3);
+}
+impl _NV_ENC_BUFFER_FORMAT {
+    pub const NV_ENC_BUFFER_FORMAT_UNDEFINED: _NV_ENC_BUFFER_FORMAT = _NV_ENC_BUFFER_FORMAT(0);
+}
+impl _NV_ENC_BUFFER_FORMAT {
+    pub const NV_ENC_BUFFER_FORMAT_NV12: _NV_ENC_BUFFER_FORMAT = _NV_ENC_BUFFER_FORMAT(1);
+}
+impl _NV_ENC_BUFFER_FORMAT {
+    pub const NV_ENC_BUFFER_FORMAT_YV12: _NV_ENC_BUFFER_FORMAT = _NV_ENC_BUFFER_FORMAT(16);
+}
+impl _NV_ENC_BUFFER_FORMAT {
+    pub const NV_ENC_BUFFER_FORMAT_IYUV: _NV_ENC_BUFFER_FORMAT = _NV_ENC_BUFFER_FORMAT(256);
+}
+impl _NV_ENC_BUFFER_FORMAT {
+    pub const NV_ENC_BUFFER_FORMAT_YUV444: _NV_ENC_BUFFER_FORMAT = _NV_ENC_BUFFER_FORMAT(4096);
+}
+impl _NV_ENC_BUFFER_FORMAT {
+    pub const NV_ENC_BUFFER_FORMAT_YUV420_10BIT: _NV_ENC_BUFFER_FORMAT =
+        _NV_ENC_BUFFER_FORMAT(65536);
+}
+impl _NV_ENC_BUFFER_FORMAT {
+    pub const NV_ENC_BUFFER_FORMAT_YUV444_10BIT: _NV_ENC_BUFFER_FORMAT =
+        _NV_ENC_BUFFER_FORMAT(1048576);
+}
+impl _NV_ENC_BUFFER_FORMAT {
+    pub const NV_ENC_BUFFER_FORMAT_ARGB: _NV_ENC_BUFFER_FORMAT = _NV_ENC_BUFFER_FORMAT(16777216);
+}
+impl _NV_ENC_BUFFER_FORMAT {
+    pub const NV_ENC_BUFFER_FORMAT_ARGB10: _NV_ENC_BUFFER_FORMAT = _NV_ENC_BUFFER_FORMAT(33554432);
+}
+impl _NV_ENC_BUFFER_FORMAT {
+    pub const NV_ENC_BUFFER_FORMAT_AYUV: _NV_ENC_BUFFER_FORMAT = _NV_ENC_BUFFER_FORMAT(67108864);
+}
+impl _NV_ENC_BUFFER_FORMAT {
+    pub const NV_ENC_BUFFER_FORMAT_ABGR: _NV_ENC_BUFFER_FORMAT = _NV_ENC_BUFFER_FORMAT(268435456);
+}
+impl _NV_ENC_BUFFER_FORMAT {
+    pub const NV_ENC_BUFFER_FORMAT_ABGR10: _NV_ENC_BUFFER_FORMAT = _NV_ENC_BUFFER_FORMAT(536870912);
+}
+impl _NV_ENC_BUFFER_FORMAT {
+    pub const NV_ENC_BUFFER_FORMAT_U8: _NV_ENC_BUFFER_FORMAT = _NV_ENC_BUFFER_FORMAT(1073741824);
 }
 impl _NV_ENC_LEVEL {
-    pub const NV_ENC_LEVEL_HEVC_2: _NV_ENC_LEVEL = _NV_ENC_LEVEL::NV_ENC_LEVEL_H264_60;
+    pub const NV_ENC_LEVEL_AUTOSELECT: _NV_ENC_LEVEL = _NV_ENC_LEVEL(0);
 }
 impl _NV_ENC_LEVEL {
-    pub const NV_ENC_TIER_HEVC_MAIN: _NV_ENC_LEVEL = _NV_ENC_LEVEL::NV_ENC_LEVEL_AUTOSELECT;
+    pub const NV_ENC_LEVEL_H264_1: _NV_ENC_LEVEL = _NV_ENC_LEVEL(10);
 }
 impl _NV_ENC_LEVEL {
-    pub const NV_ENC_LEVEL_AV1_2: _NV_ENC_LEVEL = _NV_ENC_LEVEL::NV_ENC_LEVEL_AUTOSELECT;
+    pub const NV_ENC_LEVEL_H264_1b: _NV_ENC_LEVEL = _NV_ENC_LEVEL(9);
 }
 impl _NV_ENC_LEVEL {
-    pub const NV_ENC_LEVEL_AV1_21: _NV_ENC_LEVEL = _NV_ENC_LEVEL::NV_ENC_TIER_HEVC_HIGH;
+    pub const NV_ENC_LEVEL_H264_11: _NV_ENC_LEVEL = _NV_ENC_LEVEL(11);
 }
 impl _NV_ENC_LEVEL {
-    pub const NV_ENC_LEVEL_AV1_41: _NV_ENC_LEVEL = _NV_ENC_LEVEL::NV_ENC_LEVEL_H264_1b;
+    pub const NV_ENC_LEVEL_H264_12: _NV_ENC_LEVEL = _NV_ENC_LEVEL(12);
 }
 impl _NV_ENC_LEVEL {
-    pub const NV_ENC_LEVEL_AV1_42: _NV_ENC_LEVEL = _NV_ENC_LEVEL::NV_ENC_LEVEL_H264_1;
+    pub const NV_ENC_LEVEL_H264_13: _NV_ENC_LEVEL = _NV_ENC_LEVEL(13);
 }
 impl _NV_ENC_LEVEL {
-    pub const NV_ENC_LEVEL_AV1_43: _NV_ENC_LEVEL = _NV_ENC_LEVEL::NV_ENC_LEVEL_H264_11;
+    pub const NV_ENC_LEVEL_H264_2: _NV_ENC_LEVEL = _NV_ENC_LEVEL(20);
 }
 impl _NV_ENC_LEVEL {
-    pub const NV_ENC_LEVEL_AV1_5: _NV_ENC_LEVEL = _NV_ENC_LEVEL::NV_ENC_LEVEL_H264_12;
+    pub const NV_ENC_LEVEL_H264_21: _NV_ENC_LEVEL = _NV_ENC_LEVEL(21);
 }
 impl _NV_ENC_LEVEL {
-    pub const NV_ENC_LEVEL_AV1_51: _NV_ENC_LEVEL = _NV_ENC_LEVEL::NV_ENC_LEVEL_H264_13;
+    pub const NV_ENC_LEVEL_H264_22: _NV_ENC_LEVEL = _NV_ENC_LEVEL(22);
 }
 impl _NV_ENC_LEVEL {
-    pub const NV_ENC_LEVEL_AV1_7: _NV_ENC_LEVEL = _NV_ENC_LEVEL::NV_ENC_LEVEL_H264_2;
+    pub const NV_ENC_LEVEL_H264_3: _NV_ENC_LEVEL = _NV_ENC_LEVEL(30);
 }
 impl _NV_ENC_LEVEL {
-    pub const NV_ENC_LEVEL_AV1_71: _NV_ENC_LEVEL = _NV_ENC_LEVEL::NV_ENC_LEVEL_H264_21;
+    pub const NV_ENC_LEVEL_H264_31: _NV_ENC_LEVEL = _NV_ENC_LEVEL(31);
 }
 impl _NV_ENC_LEVEL {
-    pub const NV_ENC_LEVEL_AV1_72: _NV_ENC_LEVEL = _NV_ENC_LEVEL::NV_ENC_LEVEL_H264_22;
+    pub const NV_ENC_LEVEL_H264_32: _NV_ENC_LEVEL = _NV_ENC_LEVEL(32);
 }
 impl _NV_ENC_LEVEL {
-    pub const NV_ENC_TIER_AV1_0: _NV_ENC_LEVEL = _NV_ENC_LEVEL::NV_ENC_LEVEL_AUTOSELECT;
+    pub const NV_ENC_LEVEL_H264_4: _NV_ENC_LEVEL = _NV_ENC_LEVEL(40);
 }
 impl _NV_ENC_LEVEL {
-    pub const NV_ENC_TIER_AV1_1: _NV_ENC_LEVEL = _NV_ENC_LEVEL::NV_ENC_TIER_HEVC_HIGH;
+    pub const NV_ENC_LEVEL_H264_41: _NV_ENC_LEVEL = _NV_ENC_LEVEL(41);
+}
+impl _NV_ENC_LEVEL {
+    pub const NV_ENC_LEVEL_H264_42: _NV_ENC_LEVEL = _NV_ENC_LEVEL(42);
+}
+impl _NV_ENC_LEVEL {
+    pub const NV_ENC_LEVEL_H264_5: _NV_ENC_LEVEL = _NV_ENC_LEVEL(50);
+}
+impl _NV_ENC_LEVEL {
+    pub const NV_ENC_LEVEL_H264_51: _NV_ENC_LEVEL = _NV_ENC_LEVEL(51);
+}
+impl _NV_ENC_LEVEL {
+    pub const NV_ENC_LEVEL_H264_52: _NV_ENC_LEVEL = _NV_ENC_LEVEL(52);
+}
+impl _NV_ENC_LEVEL {
+    pub const NV_ENC_LEVEL_H264_60: _NV_ENC_LEVEL = _NV_ENC_LEVEL(60);
+}
+impl _NV_ENC_LEVEL {
+    pub const NV_ENC_LEVEL_H264_61: _NV_ENC_LEVEL = _NV_ENC_LEVEL(61);
+}
+impl _NV_ENC_LEVEL {
+    pub const NV_ENC_LEVEL_H264_62: _NV_ENC_LEVEL = _NV_ENC_LEVEL(62);
+}
+impl _NV_ENC_LEVEL {
+    pub const NV_ENC_LEVEL_HEVC_1: _NV_ENC_LEVEL = _NV_ENC_LEVEL(30);
+}
+impl _NV_ENC_LEVEL {
+    pub const NV_ENC_LEVEL_HEVC_2: _NV_ENC_LEVEL = _NV_ENC_LEVEL(60);
+}
+impl _NV_ENC_LEVEL {
+    pub const NV_ENC_LEVEL_HEVC_21: _NV_ENC_LEVEL = _NV_ENC_LEVEL(63);
+}
+impl _NV_ENC_LEVEL {
+    pub const NV_ENC_LEVEL_HEVC_3: _NV_ENC_LEVEL = _NV_ENC_LEVEL(90);
+}
+impl _NV_ENC_LEVEL {
+    pub const NV_ENC_LEVEL_HEVC_31: _NV_ENC_LEVEL = _NV_ENC_LEVEL(93);
+}
+impl _NV_ENC_LEVEL {
+    pub const NV_ENC_LEVEL_HEVC_4: _NV_ENC_LEVEL = _NV_ENC_LEVEL(120);
+}
+impl _NV_ENC_LEVEL {
+    pub const NV_ENC_LEVEL_HEVC_41: _NV_ENC_LEVEL = _NV_ENC_LEVEL(123);
+}
+impl _NV_ENC_LEVEL {
+    pub const NV_ENC_LEVEL_HEVC_5: _NV_ENC_LEVEL = _NV_ENC_LEVEL(150);
+}
+impl _NV_ENC_LEVEL {
+    pub const NV_ENC_LEVEL_HEVC_51: _NV_ENC_LEVEL = _NV_ENC_LEVEL(153);
+}
+impl _NV_ENC_LEVEL {
+    pub const NV_ENC_LEVEL_HEVC_52: _NV_ENC_LEVEL = _NV_ENC_LEVEL(156);
+}
+impl _NV_ENC_LEVEL {
+    pub const NV_ENC_LEVEL_HEVC_6: _NV_ENC_LEVEL = _NV_ENC_LEVEL(180);
+}
+impl _NV_ENC_LEVEL {
+    pub const NV_ENC_LEVEL_HEVC_61: _NV_ENC_LEVEL = _NV_ENC_LEVEL(183);
+}
+impl _NV_ENC_LEVEL {
+    pub const NV_ENC_LEVEL_HEVC_62: _NV_ENC_LEVEL = _NV_ENC_LEVEL(186);
+}
+impl _NV_ENC_LEVEL {
+    pub const NV_ENC_TIER_HEVC_MAIN: _NV_ENC_LEVEL = _NV_ENC_LEVEL(0);
+}
+impl _NV_ENC_LEVEL {
+    pub const NV_ENC_TIER_HEVC_HIGH: _NV_ENC_LEVEL = _NV_ENC_LEVEL(1);
+}
+impl _NV_ENC_LEVEL {
+    pub const NV_ENC_LEVEL_AV1_2: _NV_ENC_LEVEL = _NV_ENC_LEVEL(0);
+}
+impl _NV_ENC_LEVEL {
+    pub const NV_ENC_LEVEL_AV1_21: _NV_ENC_LEVEL = _NV_ENC_LEVEL(1);
+}
+impl _NV_ENC_LEVEL {
+    pub const NV_ENC_LEVEL_AV1_22: _NV_ENC_LEVEL = _NV_ENC_LEVEL(2);
+}
+impl _NV_ENC_LEVEL {
+    pub const NV_ENC_LEVEL_AV1_23: _NV_ENC_LEVEL = _NV_ENC_LEVEL(3);
+}
+impl _NV_ENC_LEVEL {
+    pub const NV_ENC_LEVEL_AV1_3: _NV_ENC_LEVEL = _NV_ENC_LEVEL(4);
+}
+impl _NV_ENC_LEVEL {
+    pub const NV_ENC_LEVEL_AV1_31: _NV_ENC_LEVEL = _NV_ENC_LEVEL(5);
+}
+impl _NV_ENC_LEVEL {
+    pub const NV_ENC_LEVEL_AV1_32: _NV_ENC_LEVEL = _NV_ENC_LEVEL(6);
+}
+impl _NV_ENC_LEVEL {
+    pub const NV_ENC_LEVEL_AV1_33: _NV_ENC_LEVEL = _NV_ENC_LEVEL(7);
+}
+impl _NV_ENC_LEVEL {
+    pub const NV_ENC_LEVEL_AV1_4: _NV_ENC_LEVEL = _NV_ENC_LEVEL(8);
+}
+impl _NV_ENC_LEVEL {
+    pub const NV_ENC_LEVEL_AV1_41: _NV_ENC_LEVEL = _NV_ENC_LEVEL(9);
+}
+impl _NV_ENC_LEVEL {
+    pub const NV_ENC_LEVEL_AV1_42: _NV_ENC_LEVEL = _NV_ENC_LEVEL(10);
+}
+impl _NV_ENC_LEVEL {
+    pub const NV_ENC_LEVEL_AV1_43: _NV_ENC_LEVEL = _NV_ENC_LEVEL(11);
+}
+impl _NV_ENC_LEVEL {
+    pub const NV_ENC_LEVEL_AV1_5: _NV_ENC_LEVEL = _NV_ENC_LEVEL(12);
+}
+impl _NV_ENC_LEVEL {
+    pub const NV_ENC_LEVEL_AV1_51: _NV_ENC_LEVEL = _NV_ENC_LEVEL(13);
+}
+impl _NV_ENC_LEVEL {
+    pub const NV_ENC_LEVEL_AV1_52: _NV_ENC_LEVEL = _NV_ENC_LEVEL(14);
+}
+impl _NV_ENC_LEVEL {
+    pub const NV_ENC_LEVEL_AV1_53: _NV_ENC_LEVEL = _NV_ENC_LEVEL(15);
+}
+impl _NV_ENC_LEVEL {
+    pub const NV_ENC_LEVEL_AV1_6: _NV_ENC_LEVEL = _NV_ENC_LEVEL(16);
+}
+impl _NV_ENC_LEVEL {
+    pub const NV_ENC_LEVEL_AV1_61: _NV_ENC_LEVEL = _NV_ENC_LEVEL(17);
+}
+impl _NV_ENC_LEVEL {
+    pub const NV_ENC_LEVEL_AV1_62: _NV_ENC_LEVEL = _NV_ENC_LEVEL(18);
+}
+impl _NV_ENC_LEVEL {
+    pub const NV_ENC_LEVEL_AV1_63: _NV_ENC_LEVEL = _NV_ENC_LEVEL(19);
+}
+impl _NV_ENC_LEVEL {
+    pub const NV_ENC_LEVEL_AV1_7: _NV_ENC_LEVEL = _NV_ENC_LEVEL(20);
+}
+impl _NV_ENC_LEVEL {
+    pub const NV_ENC_LEVEL_AV1_71: _NV_ENC_LEVEL = _NV_ENC_LEVEL(21);
+}
+impl _NV_ENC_LEVEL {
+    pub const NV_ENC_LEVEL_AV1_72: _NV_ENC_LEVEL = _NV_ENC_LEVEL(22);
+}
+impl _NV_ENC_LEVEL {
+    pub const NV_ENC_LEVEL_AV1_73: _NV_ENC_LEVEL = _NV_ENC_LEVEL(23);
+}
+impl _NV_ENC_LEVEL {
+    pub const NV_ENC_LEVEL_AV1_AUTOSELECT: _NV_ENC_LEVEL = _NV_ENC_LEVEL(24);
+}
+impl _NV_ENC_LEVEL {
+    pub const NV_ENC_TIER_AV1_0: _NV_ENC_LEVEL = _NV_ENC_LEVEL(0);
+}
+impl _NV_ENC_LEVEL {
+    pub const NV_ENC_TIER_AV1_1: _NV_ENC_LEVEL = _NV_ENC_LEVEL(1);
 }
 impl _NVENCSTATUS {
     pub const NV_ENC_SUCCESS: _NVENCSTATUS = _NVENCSTATUS(0);
@@ -7983,6 +7982,584 @@ impl _NVENCSTATUS {
 }
 impl _NVENCSTATUS {
     pub const NV_ENC_ERR_NEED_MORE_OUTPUT: _NVENCSTATUS = _NVENCSTATUS(26);
+}
+impl _NV_ENC_PIC_FLAGS {
+    pub const NV_ENC_PIC_FLAG_FORCEINTRA: _NV_ENC_PIC_FLAGS = _NV_ENC_PIC_FLAGS(1);
+}
+impl _NV_ENC_PIC_FLAGS {
+    pub const NV_ENC_PIC_FLAG_FORCEIDR: _NV_ENC_PIC_FLAGS = _NV_ENC_PIC_FLAGS(2);
+}
+impl _NV_ENC_PIC_FLAGS {
+    pub const NV_ENC_PIC_FLAG_OUTPUT_SPSPPS: _NV_ENC_PIC_FLAGS = _NV_ENC_PIC_FLAGS(4);
+}
+impl _NV_ENC_PIC_FLAGS {
+    pub const NV_ENC_PIC_FLAG_EOS: _NV_ENC_PIC_FLAGS = _NV_ENC_PIC_FLAGS(8);
+}
+impl _NV_ENC_PIC_FLAGS {
+    pub const NV_ENC_PIC_FLAG_DISABLE_ENC_STATE_ADVANCE: _NV_ENC_PIC_FLAGS = _NV_ENC_PIC_FLAGS(16);
+}
+impl _NV_ENC_PIC_FLAGS {
+    pub const NV_ENC_PIC_FLAG_OUTPUT_RECON_FRAME: _NV_ENC_PIC_FLAGS = _NV_ENC_PIC_FLAGS(32);
+}
+impl _NV_ENC_MEMORY_HEAP {
+    pub const NV_ENC_MEMORY_HEAP_AUTOSELECT: _NV_ENC_MEMORY_HEAP = _NV_ENC_MEMORY_HEAP(0);
+}
+impl _NV_ENC_MEMORY_HEAP {
+    pub const NV_ENC_MEMORY_HEAP_VID: _NV_ENC_MEMORY_HEAP = _NV_ENC_MEMORY_HEAP(1);
+}
+impl _NV_ENC_MEMORY_HEAP {
+    pub const NV_ENC_MEMORY_HEAP_SYSMEM_CACHED: _NV_ENC_MEMORY_HEAP = _NV_ENC_MEMORY_HEAP(2);
+}
+impl _NV_ENC_MEMORY_HEAP {
+    pub const NV_ENC_MEMORY_HEAP_SYSMEM_UNCACHED: _NV_ENC_MEMORY_HEAP = _NV_ENC_MEMORY_HEAP(3);
+}
+impl _NV_ENC_BFRAME_REF_MODE {
+    pub const NV_ENC_BFRAME_REF_MODE_DISABLED: _NV_ENC_BFRAME_REF_MODE = _NV_ENC_BFRAME_REF_MODE(0);
+}
+impl _NV_ENC_BFRAME_REF_MODE {
+    pub const NV_ENC_BFRAME_REF_MODE_EACH: _NV_ENC_BFRAME_REF_MODE = _NV_ENC_BFRAME_REF_MODE(1);
+}
+impl _NV_ENC_BFRAME_REF_MODE {
+    pub const NV_ENC_BFRAME_REF_MODE_MIDDLE: _NV_ENC_BFRAME_REF_MODE = _NV_ENC_BFRAME_REF_MODE(2);
+}
+impl _NV_ENC_H264_ENTROPY_CODING_MODE {
+    pub const NV_ENC_H264_ENTROPY_CODING_MODE_AUTOSELECT: _NV_ENC_H264_ENTROPY_CODING_MODE =
+        _NV_ENC_H264_ENTROPY_CODING_MODE(0);
+}
+impl _NV_ENC_H264_ENTROPY_CODING_MODE {
+    pub const NV_ENC_H264_ENTROPY_CODING_MODE_CABAC: _NV_ENC_H264_ENTROPY_CODING_MODE =
+        _NV_ENC_H264_ENTROPY_CODING_MODE(1);
+}
+impl _NV_ENC_H264_ENTROPY_CODING_MODE {
+    pub const NV_ENC_H264_ENTROPY_CODING_MODE_CAVLC: _NV_ENC_H264_ENTROPY_CODING_MODE =
+        _NV_ENC_H264_ENTROPY_CODING_MODE(2);
+}
+impl _NV_ENC_H264_BDIRECT_MODE {
+    pub const NV_ENC_H264_BDIRECT_MODE_AUTOSELECT: _NV_ENC_H264_BDIRECT_MODE =
+        _NV_ENC_H264_BDIRECT_MODE(0);
+}
+impl _NV_ENC_H264_BDIRECT_MODE {
+    pub const NV_ENC_H264_BDIRECT_MODE_DISABLE: _NV_ENC_H264_BDIRECT_MODE =
+        _NV_ENC_H264_BDIRECT_MODE(1);
+}
+impl _NV_ENC_H264_BDIRECT_MODE {
+    pub const NV_ENC_H264_BDIRECT_MODE_TEMPORAL: _NV_ENC_H264_BDIRECT_MODE =
+        _NV_ENC_H264_BDIRECT_MODE(2);
+}
+impl _NV_ENC_H264_BDIRECT_MODE {
+    pub const NV_ENC_H264_BDIRECT_MODE_SPATIAL: _NV_ENC_H264_BDIRECT_MODE =
+        _NV_ENC_H264_BDIRECT_MODE(3);
+}
+impl _NV_ENC_H264_FMO_MODE {
+    pub const NV_ENC_H264_FMO_AUTOSELECT: _NV_ENC_H264_FMO_MODE = _NV_ENC_H264_FMO_MODE(0);
+}
+impl _NV_ENC_H264_FMO_MODE {
+    pub const NV_ENC_H264_FMO_ENABLE: _NV_ENC_H264_FMO_MODE = _NV_ENC_H264_FMO_MODE(1);
+}
+impl _NV_ENC_H264_FMO_MODE {
+    pub const NV_ENC_H264_FMO_DISABLE: _NV_ENC_H264_FMO_MODE = _NV_ENC_H264_FMO_MODE(2);
+}
+impl _NV_ENC_H264_ADAPTIVE_TRANSFORM_MODE {
+    pub const NV_ENC_H264_ADAPTIVE_TRANSFORM_AUTOSELECT: _NV_ENC_H264_ADAPTIVE_TRANSFORM_MODE =
+        _NV_ENC_H264_ADAPTIVE_TRANSFORM_MODE(0);
+}
+impl _NV_ENC_H264_ADAPTIVE_TRANSFORM_MODE {
+    pub const NV_ENC_H264_ADAPTIVE_TRANSFORM_DISABLE: _NV_ENC_H264_ADAPTIVE_TRANSFORM_MODE =
+        _NV_ENC_H264_ADAPTIVE_TRANSFORM_MODE(1);
+}
+impl _NV_ENC_H264_ADAPTIVE_TRANSFORM_MODE {
+    pub const NV_ENC_H264_ADAPTIVE_TRANSFORM_ENABLE: _NV_ENC_H264_ADAPTIVE_TRANSFORM_MODE =
+        _NV_ENC_H264_ADAPTIVE_TRANSFORM_MODE(2);
+}
+impl _NV_ENC_STEREO_PACKING_MODE {
+    pub const NV_ENC_STEREO_PACKING_MODE_NONE: _NV_ENC_STEREO_PACKING_MODE =
+        _NV_ENC_STEREO_PACKING_MODE(0);
+}
+impl _NV_ENC_STEREO_PACKING_MODE {
+    pub const NV_ENC_STEREO_PACKING_MODE_CHECKERBOARD: _NV_ENC_STEREO_PACKING_MODE =
+        _NV_ENC_STEREO_PACKING_MODE(1);
+}
+impl _NV_ENC_STEREO_PACKING_MODE {
+    pub const NV_ENC_STEREO_PACKING_MODE_COLINTERLEAVE: _NV_ENC_STEREO_PACKING_MODE =
+        _NV_ENC_STEREO_PACKING_MODE(2);
+}
+impl _NV_ENC_STEREO_PACKING_MODE {
+    pub const NV_ENC_STEREO_PACKING_MODE_ROWINTERLEAVE: _NV_ENC_STEREO_PACKING_MODE =
+        _NV_ENC_STEREO_PACKING_MODE(3);
+}
+impl _NV_ENC_STEREO_PACKING_MODE {
+    pub const NV_ENC_STEREO_PACKING_MODE_SIDEBYSIDE: _NV_ENC_STEREO_PACKING_MODE =
+        _NV_ENC_STEREO_PACKING_MODE(4);
+}
+impl _NV_ENC_STEREO_PACKING_MODE {
+    pub const NV_ENC_STEREO_PACKING_MODE_TOPBOTTOM: _NV_ENC_STEREO_PACKING_MODE =
+        _NV_ENC_STEREO_PACKING_MODE(5);
+}
+impl _NV_ENC_STEREO_PACKING_MODE {
+    pub const NV_ENC_STEREO_PACKING_MODE_FRAMESEQ: _NV_ENC_STEREO_PACKING_MODE =
+        _NV_ENC_STEREO_PACKING_MODE(6);
+}
+impl _NV_ENC_INPUT_RESOURCE_TYPE {
+    pub const NV_ENC_INPUT_RESOURCE_TYPE_DIRECTX: _NV_ENC_INPUT_RESOURCE_TYPE =
+        _NV_ENC_INPUT_RESOURCE_TYPE(0);
+}
+impl _NV_ENC_INPUT_RESOURCE_TYPE {
+    pub const NV_ENC_INPUT_RESOURCE_TYPE_CUDADEVICEPTR: _NV_ENC_INPUT_RESOURCE_TYPE =
+        _NV_ENC_INPUT_RESOURCE_TYPE(1);
+}
+impl _NV_ENC_INPUT_RESOURCE_TYPE {
+    pub const NV_ENC_INPUT_RESOURCE_TYPE_CUDAARRAY: _NV_ENC_INPUT_RESOURCE_TYPE =
+        _NV_ENC_INPUT_RESOURCE_TYPE(2);
+}
+impl _NV_ENC_INPUT_RESOURCE_TYPE {
+    pub const NV_ENC_INPUT_RESOURCE_TYPE_OPENGL_TEX: _NV_ENC_INPUT_RESOURCE_TYPE =
+        _NV_ENC_INPUT_RESOURCE_TYPE(3);
+}
+impl _NV_ENC_BUFFER_USAGE {
+    pub const NV_ENC_INPUT_IMAGE: _NV_ENC_BUFFER_USAGE = _NV_ENC_BUFFER_USAGE(0);
+}
+impl _NV_ENC_BUFFER_USAGE {
+    pub const NV_ENC_OUTPUT_MOTION_VECTOR: _NV_ENC_BUFFER_USAGE = _NV_ENC_BUFFER_USAGE(1);
+}
+impl _NV_ENC_BUFFER_USAGE {
+    pub const NV_ENC_OUTPUT_BITSTREAM: _NV_ENC_BUFFER_USAGE = _NV_ENC_BUFFER_USAGE(2);
+}
+impl _NV_ENC_BUFFER_USAGE {
+    pub const NV_ENC_OUTPUT_RECON: _NV_ENC_BUFFER_USAGE = _NV_ENC_BUFFER_USAGE(4);
+}
+impl _NV_ENC_DEVICE_TYPE {
+    pub const NV_ENC_DEVICE_TYPE_DIRECTX: _NV_ENC_DEVICE_TYPE = _NV_ENC_DEVICE_TYPE(0);
+}
+impl _NV_ENC_DEVICE_TYPE {
+    pub const NV_ENC_DEVICE_TYPE_CUDA: _NV_ENC_DEVICE_TYPE = _NV_ENC_DEVICE_TYPE(1);
+}
+impl _NV_ENC_DEVICE_TYPE {
+    pub const NV_ENC_DEVICE_TYPE_OPENGL: _NV_ENC_DEVICE_TYPE = _NV_ENC_DEVICE_TYPE(2);
+}
+impl _NV_ENC_NUM_REF_FRAMES {
+    pub const NV_ENC_NUM_REF_FRAMES_AUTOSELECT: _NV_ENC_NUM_REF_FRAMES = _NV_ENC_NUM_REF_FRAMES(0);
+}
+impl _NV_ENC_NUM_REF_FRAMES {
+    pub const NV_ENC_NUM_REF_FRAMES_1: _NV_ENC_NUM_REF_FRAMES = _NV_ENC_NUM_REF_FRAMES(1);
+}
+impl _NV_ENC_NUM_REF_FRAMES {
+    pub const NV_ENC_NUM_REF_FRAMES_2: _NV_ENC_NUM_REF_FRAMES = _NV_ENC_NUM_REF_FRAMES(2);
+}
+impl _NV_ENC_NUM_REF_FRAMES {
+    pub const NV_ENC_NUM_REF_FRAMES_3: _NV_ENC_NUM_REF_FRAMES = _NV_ENC_NUM_REF_FRAMES(3);
+}
+impl _NV_ENC_NUM_REF_FRAMES {
+    pub const NV_ENC_NUM_REF_FRAMES_4: _NV_ENC_NUM_REF_FRAMES = _NV_ENC_NUM_REF_FRAMES(4);
+}
+impl _NV_ENC_NUM_REF_FRAMES {
+    pub const NV_ENC_NUM_REF_FRAMES_5: _NV_ENC_NUM_REF_FRAMES = _NV_ENC_NUM_REF_FRAMES(5);
+}
+impl _NV_ENC_NUM_REF_FRAMES {
+    pub const NV_ENC_NUM_REF_FRAMES_6: _NV_ENC_NUM_REF_FRAMES = _NV_ENC_NUM_REF_FRAMES(6);
+}
+impl _NV_ENC_NUM_REF_FRAMES {
+    pub const NV_ENC_NUM_REF_FRAMES_7: _NV_ENC_NUM_REF_FRAMES = _NV_ENC_NUM_REF_FRAMES(7);
+}
+impl _NV_ENC_CAPS {
+    pub const NV_ENC_CAPS_NUM_MAX_BFRAMES: _NV_ENC_CAPS = _NV_ENC_CAPS(0);
+}
+impl _NV_ENC_CAPS {
+    pub const NV_ENC_CAPS_SUPPORTED_RATECONTROL_MODES: _NV_ENC_CAPS = _NV_ENC_CAPS(1);
+}
+impl _NV_ENC_CAPS {
+    pub const NV_ENC_CAPS_SUPPORT_FIELD_ENCODING: _NV_ENC_CAPS = _NV_ENC_CAPS(2);
+}
+impl _NV_ENC_CAPS {
+    pub const NV_ENC_CAPS_SUPPORT_MONOCHROME: _NV_ENC_CAPS = _NV_ENC_CAPS(3);
+}
+impl _NV_ENC_CAPS {
+    pub const NV_ENC_CAPS_SUPPORT_FMO: _NV_ENC_CAPS = _NV_ENC_CAPS(4);
+}
+impl _NV_ENC_CAPS {
+    pub const NV_ENC_CAPS_SUPPORT_QPELMV: _NV_ENC_CAPS = _NV_ENC_CAPS(5);
+}
+impl _NV_ENC_CAPS {
+    pub const NV_ENC_CAPS_SUPPORT_BDIRECT_MODE: _NV_ENC_CAPS = _NV_ENC_CAPS(6);
+}
+impl _NV_ENC_CAPS {
+    pub const NV_ENC_CAPS_SUPPORT_CABAC: _NV_ENC_CAPS = _NV_ENC_CAPS(7);
+}
+impl _NV_ENC_CAPS {
+    pub const NV_ENC_CAPS_SUPPORT_ADAPTIVE_TRANSFORM: _NV_ENC_CAPS = _NV_ENC_CAPS(8);
+}
+impl _NV_ENC_CAPS {
+    pub const NV_ENC_CAPS_SUPPORT_STEREO_MVC: _NV_ENC_CAPS = _NV_ENC_CAPS(9);
+}
+impl _NV_ENC_CAPS {
+    pub const NV_ENC_CAPS_NUM_MAX_TEMPORAL_LAYERS: _NV_ENC_CAPS = _NV_ENC_CAPS(10);
+}
+impl _NV_ENC_CAPS {
+    pub const NV_ENC_CAPS_SUPPORT_HIERARCHICAL_PFRAMES: _NV_ENC_CAPS = _NV_ENC_CAPS(11);
+}
+impl _NV_ENC_CAPS {
+    pub const NV_ENC_CAPS_SUPPORT_HIERARCHICAL_BFRAMES: _NV_ENC_CAPS = _NV_ENC_CAPS(12);
+}
+impl _NV_ENC_CAPS {
+    pub const NV_ENC_CAPS_LEVEL_MAX: _NV_ENC_CAPS = _NV_ENC_CAPS(13);
+}
+impl _NV_ENC_CAPS {
+    pub const NV_ENC_CAPS_LEVEL_MIN: _NV_ENC_CAPS = _NV_ENC_CAPS(14);
+}
+impl _NV_ENC_CAPS {
+    pub const NV_ENC_CAPS_SEPARATE_COLOUR_PLANE: _NV_ENC_CAPS = _NV_ENC_CAPS(15);
+}
+impl _NV_ENC_CAPS {
+    pub const NV_ENC_CAPS_WIDTH_MAX: _NV_ENC_CAPS = _NV_ENC_CAPS(16);
+}
+impl _NV_ENC_CAPS {
+    pub const NV_ENC_CAPS_HEIGHT_MAX: _NV_ENC_CAPS = _NV_ENC_CAPS(17);
+}
+impl _NV_ENC_CAPS {
+    pub const NV_ENC_CAPS_SUPPORT_TEMPORAL_SVC: _NV_ENC_CAPS = _NV_ENC_CAPS(18);
+}
+impl _NV_ENC_CAPS {
+    pub const NV_ENC_CAPS_SUPPORT_DYN_RES_CHANGE: _NV_ENC_CAPS = _NV_ENC_CAPS(19);
+}
+impl _NV_ENC_CAPS {
+    pub const NV_ENC_CAPS_SUPPORT_DYN_BITRATE_CHANGE: _NV_ENC_CAPS = _NV_ENC_CAPS(20);
+}
+impl _NV_ENC_CAPS {
+    pub const NV_ENC_CAPS_SUPPORT_DYN_FORCE_CONSTQP: _NV_ENC_CAPS = _NV_ENC_CAPS(21);
+}
+impl _NV_ENC_CAPS {
+    pub const NV_ENC_CAPS_SUPPORT_DYN_RCMODE_CHANGE: _NV_ENC_CAPS = _NV_ENC_CAPS(22);
+}
+impl _NV_ENC_CAPS {
+    pub const NV_ENC_CAPS_SUPPORT_SUBFRAME_READBACK: _NV_ENC_CAPS = _NV_ENC_CAPS(23);
+}
+impl _NV_ENC_CAPS {
+    pub const NV_ENC_CAPS_SUPPORT_CONSTRAINED_ENCODING: _NV_ENC_CAPS = _NV_ENC_CAPS(24);
+}
+impl _NV_ENC_CAPS {
+    pub const NV_ENC_CAPS_SUPPORT_INTRA_REFRESH: _NV_ENC_CAPS = _NV_ENC_CAPS(25);
+}
+impl _NV_ENC_CAPS {
+    pub const NV_ENC_CAPS_SUPPORT_CUSTOM_VBV_BUF_SIZE: _NV_ENC_CAPS = _NV_ENC_CAPS(26);
+}
+impl _NV_ENC_CAPS {
+    pub const NV_ENC_CAPS_SUPPORT_DYNAMIC_SLICE_MODE: _NV_ENC_CAPS = _NV_ENC_CAPS(27);
+}
+impl _NV_ENC_CAPS {
+    pub const NV_ENC_CAPS_SUPPORT_REF_PIC_INVALIDATION: _NV_ENC_CAPS = _NV_ENC_CAPS(28);
+}
+impl _NV_ENC_CAPS {
+    pub const NV_ENC_CAPS_PREPROC_SUPPORT: _NV_ENC_CAPS = _NV_ENC_CAPS(29);
+}
+impl _NV_ENC_CAPS {
+    pub const NV_ENC_CAPS_ASYNC_ENCODE_SUPPORT: _NV_ENC_CAPS = _NV_ENC_CAPS(30);
+}
+impl _NV_ENC_CAPS {
+    pub const NV_ENC_CAPS_MB_NUM_MAX: _NV_ENC_CAPS = _NV_ENC_CAPS(31);
+}
+impl _NV_ENC_CAPS {
+    pub const NV_ENC_CAPS_MB_PER_SEC_MAX: _NV_ENC_CAPS = _NV_ENC_CAPS(32);
+}
+impl _NV_ENC_CAPS {
+    pub const NV_ENC_CAPS_SUPPORT_YUV444_ENCODE: _NV_ENC_CAPS = _NV_ENC_CAPS(33);
+}
+impl _NV_ENC_CAPS {
+    pub const NV_ENC_CAPS_SUPPORT_LOSSLESS_ENCODE: _NV_ENC_CAPS = _NV_ENC_CAPS(34);
+}
+impl _NV_ENC_CAPS {
+    pub const NV_ENC_CAPS_SUPPORT_SAO: _NV_ENC_CAPS = _NV_ENC_CAPS(35);
+}
+impl _NV_ENC_CAPS {
+    pub const NV_ENC_CAPS_SUPPORT_MEONLY_MODE: _NV_ENC_CAPS = _NV_ENC_CAPS(36);
+}
+impl _NV_ENC_CAPS {
+    pub const NV_ENC_CAPS_SUPPORT_LOOKAHEAD: _NV_ENC_CAPS = _NV_ENC_CAPS(37);
+}
+impl _NV_ENC_CAPS {
+    pub const NV_ENC_CAPS_SUPPORT_TEMPORAL_AQ: _NV_ENC_CAPS = _NV_ENC_CAPS(38);
+}
+impl _NV_ENC_CAPS {
+    pub const NV_ENC_CAPS_SUPPORT_10BIT_ENCODE: _NV_ENC_CAPS = _NV_ENC_CAPS(39);
+}
+impl _NV_ENC_CAPS {
+    pub const NV_ENC_CAPS_NUM_MAX_LTR_FRAMES: _NV_ENC_CAPS = _NV_ENC_CAPS(40);
+}
+impl _NV_ENC_CAPS {
+    pub const NV_ENC_CAPS_SUPPORT_WEIGHTED_PREDICTION: _NV_ENC_CAPS = _NV_ENC_CAPS(41);
+}
+impl _NV_ENC_CAPS {
+    pub const NV_ENC_CAPS_DYNAMIC_QUERY_ENCODER_CAPACITY: _NV_ENC_CAPS = _NV_ENC_CAPS(42);
+}
+impl _NV_ENC_CAPS {
+    pub const NV_ENC_CAPS_SUPPORT_BFRAME_REF_MODE: _NV_ENC_CAPS = _NV_ENC_CAPS(43);
+}
+impl _NV_ENC_CAPS {
+    pub const NV_ENC_CAPS_SUPPORT_EMPHASIS_LEVEL_MAP: _NV_ENC_CAPS = _NV_ENC_CAPS(44);
+}
+impl _NV_ENC_CAPS {
+    pub const NV_ENC_CAPS_WIDTH_MIN: _NV_ENC_CAPS = _NV_ENC_CAPS(45);
+}
+impl _NV_ENC_CAPS {
+    pub const NV_ENC_CAPS_HEIGHT_MIN: _NV_ENC_CAPS = _NV_ENC_CAPS(46);
+}
+impl _NV_ENC_CAPS {
+    pub const NV_ENC_CAPS_SUPPORT_MULTIPLE_REF_FRAMES: _NV_ENC_CAPS = _NV_ENC_CAPS(47);
+}
+impl _NV_ENC_CAPS {
+    pub const NV_ENC_CAPS_SUPPORT_ALPHA_LAYER_ENCODING: _NV_ENC_CAPS = _NV_ENC_CAPS(48);
+}
+impl _NV_ENC_CAPS {
+    pub const NV_ENC_CAPS_NUM_ENCODER_ENGINES: _NV_ENC_CAPS = _NV_ENC_CAPS(49);
+}
+impl _NV_ENC_CAPS {
+    pub const NV_ENC_CAPS_SINGLE_SLICE_INTRA_REFRESH: _NV_ENC_CAPS = _NV_ENC_CAPS(50);
+}
+impl _NV_ENC_CAPS {
+    pub const NV_ENC_CAPS_DISABLE_ENC_STATE_ADVANCE: _NV_ENC_CAPS = _NV_ENC_CAPS(51);
+}
+impl _NV_ENC_CAPS {
+    pub const NV_ENC_CAPS_OUTPUT_RECON_SURFACE: _NV_ENC_CAPS = _NV_ENC_CAPS(52);
+}
+impl _NV_ENC_CAPS {
+    pub const NV_ENC_CAPS_OUTPUT_BLOCK_STATS: _NV_ENC_CAPS = _NV_ENC_CAPS(53);
+}
+impl _NV_ENC_CAPS {
+    pub const NV_ENC_CAPS_OUTPUT_ROW_STATS: _NV_ENC_CAPS = _NV_ENC_CAPS(54);
+}
+impl _NV_ENC_CAPS {
+    pub const NV_ENC_CAPS_EXPOSED_COUNT: _NV_ENC_CAPS = _NV_ENC_CAPS(55);
+}
+impl _NV_ENC_HEVC_CUSIZE {
+    pub const NV_ENC_HEVC_CUSIZE_AUTOSELECT: _NV_ENC_HEVC_CUSIZE = _NV_ENC_HEVC_CUSIZE(0);
+}
+impl _NV_ENC_HEVC_CUSIZE {
+    pub const NV_ENC_HEVC_CUSIZE_8x8: _NV_ENC_HEVC_CUSIZE = _NV_ENC_HEVC_CUSIZE(1);
+}
+impl _NV_ENC_HEVC_CUSIZE {
+    pub const NV_ENC_HEVC_CUSIZE_16x16: _NV_ENC_HEVC_CUSIZE = _NV_ENC_HEVC_CUSIZE(2);
+}
+impl _NV_ENC_HEVC_CUSIZE {
+    pub const NV_ENC_HEVC_CUSIZE_32x32: _NV_ENC_HEVC_CUSIZE = _NV_ENC_HEVC_CUSIZE(3);
+}
+impl _NV_ENC_HEVC_CUSIZE {
+    pub const NV_ENC_HEVC_CUSIZE_64x64: _NV_ENC_HEVC_CUSIZE = _NV_ENC_HEVC_CUSIZE(4);
+}
+impl _NV_ENC_AV1_PART_SIZE {
+    pub const NV_ENC_AV1_PART_SIZE_AUTOSELECT: _NV_ENC_AV1_PART_SIZE = _NV_ENC_AV1_PART_SIZE(0);
+}
+impl _NV_ENC_AV1_PART_SIZE {
+    pub const NV_ENC_AV1_PART_SIZE_4x4: _NV_ENC_AV1_PART_SIZE = _NV_ENC_AV1_PART_SIZE(1);
+}
+impl _NV_ENC_AV1_PART_SIZE {
+    pub const NV_ENC_AV1_PART_SIZE_8x8: _NV_ENC_AV1_PART_SIZE = _NV_ENC_AV1_PART_SIZE(2);
+}
+impl _NV_ENC_AV1_PART_SIZE {
+    pub const NV_ENC_AV1_PART_SIZE_16x16: _NV_ENC_AV1_PART_SIZE = _NV_ENC_AV1_PART_SIZE(3);
+}
+impl _NV_ENC_AV1_PART_SIZE {
+    pub const NV_ENC_AV1_PART_SIZE_32x32: _NV_ENC_AV1_PART_SIZE = _NV_ENC_AV1_PART_SIZE(4);
+}
+impl _NV_ENC_AV1_PART_SIZE {
+    pub const NV_ENC_AV1_PART_SIZE_64x64: _NV_ENC_AV1_PART_SIZE = _NV_ENC_AV1_PART_SIZE(5);
+}
+impl _NV_ENC_VUI_VIDEO_FORMAT {
+    pub const NV_ENC_VUI_VIDEO_FORMAT_COMPONENT: _NV_ENC_VUI_VIDEO_FORMAT =
+        _NV_ENC_VUI_VIDEO_FORMAT(0);
+}
+impl _NV_ENC_VUI_VIDEO_FORMAT {
+    pub const NV_ENC_VUI_VIDEO_FORMAT_PAL: _NV_ENC_VUI_VIDEO_FORMAT = _NV_ENC_VUI_VIDEO_FORMAT(1);
+}
+impl _NV_ENC_VUI_VIDEO_FORMAT {
+    pub const NV_ENC_VUI_VIDEO_FORMAT_NTSC: _NV_ENC_VUI_VIDEO_FORMAT = _NV_ENC_VUI_VIDEO_FORMAT(2);
+}
+impl _NV_ENC_VUI_VIDEO_FORMAT {
+    pub const NV_ENC_VUI_VIDEO_FORMAT_SECAM: _NV_ENC_VUI_VIDEO_FORMAT = _NV_ENC_VUI_VIDEO_FORMAT(3);
+}
+impl _NV_ENC_VUI_VIDEO_FORMAT {
+    pub const NV_ENC_VUI_VIDEO_FORMAT_MAC: _NV_ENC_VUI_VIDEO_FORMAT = _NV_ENC_VUI_VIDEO_FORMAT(4);
+}
+impl _NV_ENC_VUI_VIDEO_FORMAT {
+    pub const NV_ENC_VUI_VIDEO_FORMAT_UNSPECIFIED: _NV_ENC_VUI_VIDEO_FORMAT =
+        _NV_ENC_VUI_VIDEO_FORMAT(5);
+}
+impl _NV_ENC_VUI_COLOR_PRIMARIES {
+    pub const NV_ENC_VUI_COLOR_PRIMARIES_UNDEFINED: _NV_ENC_VUI_COLOR_PRIMARIES =
+        _NV_ENC_VUI_COLOR_PRIMARIES(0);
+}
+impl _NV_ENC_VUI_COLOR_PRIMARIES {
+    pub const NV_ENC_VUI_COLOR_PRIMARIES_BT709: _NV_ENC_VUI_COLOR_PRIMARIES =
+        _NV_ENC_VUI_COLOR_PRIMARIES(1);
+}
+impl _NV_ENC_VUI_COLOR_PRIMARIES {
+    pub const NV_ENC_VUI_COLOR_PRIMARIES_UNSPECIFIED: _NV_ENC_VUI_COLOR_PRIMARIES =
+        _NV_ENC_VUI_COLOR_PRIMARIES(2);
+}
+impl _NV_ENC_VUI_COLOR_PRIMARIES {
+    pub const NV_ENC_VUI_COLOR_PRIMARIES_RESERVED: _NV_ENC_VUI_COLOR_PRIMARIES =
+        _NV_ENC_VUI_COLOR_PRIMARIES(3);
+}
+impl _NV_ENC_VUI_COLOR_PRIMARIES {
+    pub const NV_ENC_VUI_COLOR_PRIMARIES_BT470M: _NV_ENC_VUI_COLOR_PRIMARIES =
+        _NV_ENC_VUI_COLOR_PRIMARIES(4);
+}
+impl _NV_ENC_VUI_COLOR_PRIMARIES {
+    pub const NV_ENC_VUI_COLOR_PRIMARIES_BT470BG: _NV_ENC_VUI_COLOR_PRIMARIES =
+        _NV_ENC_VUI_COLOR_PRIMARIES(5);
+}
+impl _NV_ENC_VUI_COLOR_PRIMARIES {
+    pub const NV_ENC_VUI_COLOR_PRIMARIES_SMPTE170M: _NV_ENC_VUI_COLOR_PRIMARIES =
+        _NV_ENC_VUI_COLOR_PRIMARIES(6);
+}
+impl _NV_ENC_VUI_COLOR_PRIMARIES {
+    pub const NV_ENC_VUI_COLOR_PRIMARIES_SMPTE240M: _NV_ENC_VUI_COLOR_PRIMARIES =
+        _NV_ENC_VUI_COLOR_PRIMARIES(7);
+}
+impl _NV_ENC_VUI_COLOR_PRIMARIES {
+    pub const NV_ENC_VUI_COLOR_PRIMARIES_FILM: _NV_ENC_VUI_COLOR_PRIMARIES =
+        _NV_ENC_VUI_COLOR_PRIMARIES(8);
+}
+impl _NV_ENC_VUI_COLOR_PRIMARIES {
+    pub const NV_ENC_VUI_COLOR_PRIMARIES_BT2020: _NV_ENC_VUI_COLOR_PRIMARIES =
+        _NV_ENC_VUI_COLOR_PRIMARIES(9);
+}
+impl _NV_ENC_VUI_COLOR_PRIMARIES {
+    pub const NV_ENC_VUI_COLOR_PRIMARIES_SMPTE428: _NV_ENC_VUI_COLOR_PRIMARIES =
+        _NV_ENC_VUI_COLOR_PRIMARIES(10);
+}
+impl _NV_ENC_VUI_COLOR_PRIMARIES {
+    pub const NV_ENC_VUI_COLOR_PRIMARIES_SMPTE431: _NV_ENC_VUI_COLOR_PRIMARIES =
+        _NV_ENC_VUI_COLOR_PRIMARIES(11);
+}
+impl _NV_ENC_VUI_COLOR_PRIMARIES {
+    pub const NV_ENC_VUI_COLOR_PRIMARIES_SMPTE432: _NV_ENC_VUI_COLOR_PRIMARIES =
+        _NV_ENC_VUI_COLOR_PRIMARIES(12);
+}
+impl _NV_ENC_VUI_COLOR_PRIMARIES {
+    pub const NV_ENC_VUI_COLOR_PRIMARIES_JEDEC_P22: _NV_ENC_VUI_COLOR_PRIMARIES =
+        _NV_ENC_VUI_COLOR_PRIMARIES(22);
+}
+impl _NV_ENC_VUI_TRANSFER_CHARACTERISTIC {
+    pub const NV_ENC_VUI_TRANSFER_CHARACTERISTIC_UNDEFINED: _NV_ENC_VUI_TRANSFER_CHARACTERISTIC =
+        _NV_ENC_VUI_TRANSFER_CHARACTERISTIC(0);
+}
+impl _NV_ENC_VUI_TRANSFER_CHARACTERISTIC {
+    pub const NV_ENC_VUI_TRANSFER_CHARACTERISTIC_BT709: _NV_ENC_VUI_TRANSFER_CHARACTERISTIC =
+        _NV_ENC_VUI_TRANSFER_CHARACTERISTIC(1);
+}
+impl _NV_ENC_VUI_TRANSFER_CHARACTERISTIC {
+    pub const NV_ENC_VUI_TRANSFER_CHARACTERISTIC_UNSPECIFIED: _NV_ENC_VUI_TRANSFER_CHARACTERISTIC =
+        _NV_ENC_VUI_TRANSFER_CHARACTERISTIC(2);
+}
+impl _NV_ENC_VUI_TRANSFER_CHARACTERISTIC {
+    pub const NV_ENC_VUI_TRANSFER_CHARACTERISTIC_RESERVED: _NV_ENC_VUI_TRANSFER_CHARACTERISTIC =
+        _NV_ENC_VUI_TRANSFER_CHARACTERISTIC(3);
+}
+impl _NV_ENC_VUI_TRANSFER_CHARACTERISTIC {
+    pub const NV_ENC_VUI_TRANSFER_CHARACTERISTIC_BT470M: _NV_ENC_VUI_TRANSFER_CHARACTERISTIC =
+        _NV_ENC_VUI_TRANSFER_CHARACTERISTIC(4);
+}
+impl _NV_ENC_VUI_TRANSFER_CHARACTERISTIC {
+    pub const NV_ENC_VUI_TRANSFER_CHARACTERISTIC_BT470BG: _NV_ENC_VUI_TRANSFER_CHARACTERISTIC =
+        _NV_ENC_VUI_TRANSFER_CHARACTERISTIC(5);
+}
+impl _NV_ENC_VUI_TRANSFER_CHARACTERISTIC {
+    pub const NV_ENC_VUI_TRANSFER_CHARACTERISTIC_SMPTE170M: _NV_ENC_VUI_TRANSFER_CHARACTERISTIC =
+        _NV_ENC_VUI_TRANSFER_CHARACTERISTIC(6);
+}
+impl _NV_ENC_VUI_TRANSFER_CHARACTERISTIC {
+    pub const NV_ENC_VUI_TRANSFER_CHARACTERISTIC_SMPTE240M: _NV_ENC_VUI_TRANSFER_CHARACTERISTIC =
+        _NV_ENC_VUI_TRANSFER_CHARACTERISTIC(7);
+}
+impl _NV_ENC_VUI_TRANSFER_CHARACTERISTIC {
+    pub const NV_ENC_VUI_TRANSFER_CHARACTERISTIC_LINEAR: _NV_ENC_VUI_TRANSFER_CHARACTERISTIC =
+        _NV_ENC_VUI_TRANSFER_CHARACTERISTIC(8);
+}
+impl _NV_ENC_VUI_TRANSFER_CHARACTERISTIC {
+    pub const NV_ENC_VUI_TRANSFER_CHARACTERISTIC_LOG: _NV_ENC_VUI_TRANSFER_CHARACTERISTIC =
+        _NV_ENC_VUI_TRANSFER_CHARACTERISTIC(9);
+}
+impl _NV_ENC_VUI_TRANSFER_CHARACTERISTIC {
+    pub const NV_ENC_VUI_TRANSFER_CHARACTERISTIC_LOG_SQRT: _NV_ENC_VUI_TRANSFER_CHARACTERISTIC =
+        _NV_ENC_VUI_TRANSFER_CHARACTERISTIC(10);
+}
+impl _NV_ENC_VUI_TRANSFER_CHARACTERISTIC {
+    pub const NV_ENC_VUI_TRANSFER_CHARACTERISTIC_IEC61966_2_4: _NV_ENC_VUI_TRANSFER_CHARACTERISTIC =
+        _NV_ENC_VUI_TRANSFER_CHARACTERISTIC(11);
+}
+impl _NV_ENC_VUI_TRANSFER_CHARACTERISTIC {
+    pub const NV_ENC_VUI_TRANSFER_CHARACTERISTIC_BT1361_ECG: _NV_ENC_VUI_TRANSFER_CHARACTERISTIC =
+        _NV_ENC_VUI_TRANSFER_CHARACTERISTIC(12);
+}
+impl _NV_ENC_VUI_TRANSFER_CHARACTERISTIC {
+    pub const NV_ENC_VUI_TRANSFER_CHARACTERISTIC_SRGB: _NV_ENC_VUI_TRANSFER_CHARACTERISTIC =
+        _NV_ENC_VUI_TRANSFER_CHARACTERISTIC(13);
+}
+impl _NV_ENC_VUI_TRANSFER_CHARACTERISTIC {
+    pub const NV_ENC_VUI_TRANSFER_CHARACTERISTIC_BT2020_10: _NV_ENC_VUI_TRANSFER_CHARACTERISTIC =
+        _NV_ENC_VUI_TRANSFER_CHARACTERISTIC(14);
+}
+impl _NV_ENC_VUI_TRANSFER_CHARACTERISTIC {
+    pub const NV_ENC_VUI_TRANSFER_CHARACTERISTIC_BT2020_12: _NV_ENC_VUI_TRANSFER_CHARACTERISTIC =
+        _NV_ENC_VUI_TRANSFER_CHARACTERISTIC(15);
+}
+impl _NV_ENC_VUI_TRANSFER_CHARACTERISTIC {
+    pub const NV_ENC_VUI_TRANSFER_CHARACTERISTIC_SMPTE2084: _NV_ENC_VUI_TRANSFER_CHARACTERISTIC =
+        _NV_ENC_VUI_TRANSFER_CHARACTERISTIC(16);
+}
+impl _NV_ENC_VUI_TRANSFER_CHARACTERISTIC {
+    pub const NV_ENC_VUI_TRANSFER_CHARACTERISTIC_SMPTE428: _NV_ENC_VUI_TRANSFER_CHARACTERISTIC =
+        _NV_ENC_VUI_TRANSFER_CHARACTERISTIC(17);
+}
+impl _NV_ENC_VUI_TRANSFER_CHARACTERISTIC {
+    pub const NV_ENC_VUI_TRANSFER_CHARACTERISTIC_ARIB_STD_B67: _NV_ENC_VUI_TRANSFER_CHARACTERISTIC =
+        _NV_ENC_VUI_TRANSFER_CHARACTERISTIC(18);
+}
+impl _NV_ENC_VUI_MATRIX_COEFFS {
+    pub const NV_ENC_VUI_MATRIX_COEFFS_RGB: _NV_ENC_VUI_MATRIX_COEFFS =
+        _NV_ENC_VUI_MATRIX_COEFFS(0);
+}
+impl _NV_ENC_VUI_MATRIX_COEFFS {
+    pub const NV_ENC_VUI_MATRIX_COEFFS_BT709: _NV_ENC_VUI_MATRIX_COEFFS =
+        _NV_ENC_VUI_MATRIX_COEFFS(1);
+}
+impl _NV_ENC_VUI_MATRIX_COEFFS {
+    pub const NV_ENC_VUI_MATRIX_COEFFS_UNSPECIFIED: _NV_ENC_VUI_MATRIX_COEFFS =
+        _NV_ENC_VUI_MATRIX_COEFFS(2);
+}
+impl _NV_ENC_VUI_MATRIX_COEFFS {
+    pub const NV_ENC_VUI_MATRIX_COEFFS_RESERVED: _NV_ENC_VUI_MATRIX_COEFFS =
+        _NV_ENC_VUI_MATRIX_COEFFS(3);
+}
+impl _NV_ENC_VUI_MATRIX_COEFFS {
+    pub const NV_ENC_VUI_MATRIX_COEFFS_FCC: _NV_ENC_VUI_MATRIX_COEFFS =
+        _NV_ENC_VUI_MATRIX_COEFFS(4);
+}
+impl _NV_ENC_VUI_MATRIX_COEFFS {
+    pub const NV_ENC_VUI_MATRIX_COEFFS_BT470BG: _NV_ENC_VUI_MATRIX_COEFFS =
+        _NV_ENC_VUI_MATRIX_COEFFS(5);
+}
+impl _NV_ENC_VUI_MATRIX_COEFFS {
+    pub const NV_ENC_VUI_MATRIX_COEFFS_SMPTE170M: _NV_ENC_VUI_MATRIX_COEFFS =
+        _NV_ENC_VUI_MATRIX_COEFFS(6);
+}
+impl _NV_ENC_VUI_MATRIX_COEFFS {
+    pub const NV_ENC_VUI_MATRIX_COEFFS_SMPTE240M: _NV_ENC_VUI_MATRIX_COEFFS =
+        _NV_ENC_VUI_MATRIX_COEFFS(7);
+}
+impl _NV_ENC_VUI_MATRIX_COEFFS {
+    pub const NV_ENC_VUI_MATRIX_COEFFS_YCGCO: _NV_ENC_VUI_MATRIX_COEFFS =
+        _NV_ENC_VUI_MATRIX_COEFFS(8);
+}
+impl _NV_ENC_VUI_MATRIX_COEFFS {
+    pub const NV_ENC_VUI_MATRIX_COEFFS_BT2020_NCL: _NV_ENC_VUI_MATRIX_COEFFS =
+        _NV_ENC_VUI_MATRIX_COEFFS(9);
+}
+impl _NV_ENC_VUI_MATRIX_COEFFS {
+    pub const NV_ENC_VUI_MATRIX_COEFFS_BT2020_CL: _NV_ENC_VUI_MATRIX_COEFFS =
+        _NV_ENC_VUI_MATRIX_COEFFS(10);
+}
+impl _NV_ENC_VUI_MATRIX_COEFFS {
+    pub const NV_ENC_VUI_MATRIX_COEFFS_SMPTE2085: _NV_ENC_VUI_MATRIX_COEFFS =
+        _NV_ENC_VUI_MATRIX_COEFFS(11);
 }
 impl Default for _NV_ENC_CAPS_PARAM {
     fn default() -> Self {
@@ -10457,6 +11034,42 @@ impl Default for _NV_ENC_CONFIG {
             s.assume_init()
         }
     }
+}
+impl NV_ENC_TUNING_INFO {
+    pub const NV_ENC_TUNING_INFO_UNDEFINED: NV_ENC_TUNING_INFO = NV_ENC_TUNING_INFO(0);
+}
+impl NV_ENC_TUNING_INFO {
+    pub const NV_ENC_TUNING_INFO_HIGH_QUALITY: NV_ENC_TUNING_INFO = NV_ENC_TUNING_INFO(1);
+}
+impl NV_ENC_TUNING_INFO {
+    pub const NV_ENC_TUNING_INFO_LOW_LATENCY: NV_ENC_TUNING_INFO = NV_ENC_TUNING_INFO(2);
+}
+impl NV_ENC_TUNING_INFO {
+    pub const NV_ENC_TUNING_INFO_ULTRA_LOW_LATENCY: NV_ENC_TUNING_INFO = NV_ENC_TUNING_INFO(3);
+}
+impl NV_ENC_TUNING_INFO {
+    pub const NV_ENC_TUNING_INFO_LOSSLESS: NV_ENC_TUNING_INFO = NV_ENC_TUNING_INFO(4);
+}
+impl NV_ENC_TUNING_INFO {
+    pub const NV_ENC_TUNING_INFO_COUNT: NV_ENC_TUNING_INFO = NV_ENC_TUNING_INFO(5);
+}
+impl _NV_ENC_SPLIT_ENCODE_MODE {
+    pub const NV_ENC_SPLIT_AUTO_MODE: _NV_ENC_SPLIT_ENCODE_MODE = _NV_ENC_SPLIT_ENCODE_MODE(0);
+}
+impl _NV_ENC_SPLIT_ENCODE_MODE {
+    pub const NV_ENC_SPLIT_AUTO_FORCED_MODE: _NV_ENC_SPLIT_ENCODE_MODE =
+        _NV_ENC_SPLIT_ENCODE_MODE(1);
+}
+impl _NV_ENC_SPLIT_ENCODE_MODE {
+    pub const NV_ENC_SPLIT_TWO_FORCED_MODE: _NV_ENC_SPLIT_ENCODE_MODE =
+        _NV_ENC_SPLIT_ENCODE_MODE(2);
+}
+impl _NV_ENC_SPLIT_ENCODE_MODE {
+    pub const NV_ENC_SPLIT_THREE_FORCED_MODE: _NV_ENC_SPLIT_ENCODE_MODE =
+        _NV_ENC_SPLIT_ENCODE_MODE(3);
+}
+impl _NV_ENC_SPLIT_ENCODE_MODE {
+    pub const NV_ENC_SPLIT_DISABLE_MODE: _NV_ENC_SPLIT_ENCODE_MODE = _NV_ENC_SPLIT_ENCODE_MODE(15);
 }
 impl Default for _NV_ENC_INITIALIZE_PARAMS {
     fn default() -> Self {

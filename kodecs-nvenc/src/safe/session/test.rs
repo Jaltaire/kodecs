@@ -10,9 +10,8 @@ use crate::{
 	safe::mock,
 	sys::nvEncodeAPI::{NVENCSTATUS, NV_ENC_INPUT_RESOURCE_TYPE},
 	sys::nvEncodeAPI::{
-		NV_ENC_BUFFER_FORMAT::NV_ENC_BUFFER_FORMAT_NV12,
-		NV_ENC_CODEC_H264_GUID, NV_ENC_CONFIG, NV_ENC_PRESET_P1_GUID, NV_ENC_PRESET_P7_GUID,
-		NV_ENC_TUNING_INFO::{NV_ENC_TUNING_INFO_HIGH_QUALITY, NV_ENC_TUNING_INFO_LOW_LATENCY},
+		NV_ENC_BUFFER_FORMAT, NV_ENC_CODEC_H264_GUID, NV_ENC_CONFIG, NV_ENC_PRESET_P1_GUID, NV_ENC_PRESET_P7_GUID,
+		NV_ENC_TUNING_INFO,
 	},
 	EncoderInitParams,
 };
@@ -386,6 +385,24 @@ fn failed_wait_abandons_without_waiting_again() {
 	assert_eq!(*events.lock().unwrap(), ["wait", "abandon"]);
 }
 
+/// A preset value newer than the headers passes through as a plain value.
+#[test]
+fn preset_config_reports_an_unlisted_rate_control_mode() {
+	let encoder = mock::encoder();
+	mock::driver(|driver| driver.preset_rc_mode = NV_ENC_PARAMS_RC_MODE(0x7fff_0000));
+	let preset = encoder
+		.get_preset_config(
+			NV_ENC_CODEC_H264_GUID,
+			NV_ENC_PRESET_P1_GUID,
+			NV_ENC_TUNING_INFO::NV_ENC_TUNING_INFO_LOW_LATENCY,
+		)
+		.unwrap();
+	assert_eq!(
+		preset.presetCfg.rcParams.rateControlMode,
+		NV_ENC_PARAMS_RC_MODE(0x7fff_0000)
+	);
+}
+
 /// An encoder on CUDA device 0. Panics without one: the hardware tests that
 /// call it are ignored by default and run with `--ignored` on an NVENC host.
 fn encoder() -> Encoder {
@@ -399,7 +416,7 @@ fn low_latency_session() -> Session {
 	let (codec, preset, tuning) = (
 		NV_ENC_CODEC_H264_GUID,
 		NV_ENC_PRESET_P1_GUID,
-		NV_ENC_TUNING_INFO_LOW_LATENCY,
+		NV_ENC_TUNING_INFO::NV_ENC_TUNING_INFO_LOW_LATENCY,
 	);
 	let mut config = encoder.get_preset_config(codec, preset, tuning).unwrap().presetCfg;
 	config.frameIntervalP = 1;
@@ -412,7 +429,7 @@ fn low_latency_session() -> Session {
 	// SAFETY: the preset config holds no borrowed extension pointers.
 	unsafe { init.encode_config(config) };
 	encoder
-		.start_session(NV_ENC_BUFFER_FORMAT_NV12, init)
+		.start_session(NV_ENC_BUFFER_FORMAT::NV_ENC_BUFFER_FORMAT_NV12, init)
 		.expect("low-latency session was refused")
 }
 
@@ -425,7 +442,11 @@ fn start_session_refuses_held_frames() {
 	let encoder = encoder();
 	let codec = NV_ENC_CODEC_H264_GUID;
 	let preset = encoder
-		.get_preset_config(codec, NV_ENC_PRESET_P7_GUID, NV_ENC_TUNING_INFO_HIGH_QUALITY)
+		.get_preset_config(
+			codec,
+			NV_ENC_PRESET_P7_GUID,
+			NV_ENC_TUNING_INFO::NV_ENC_TUNING_INFO_HIGH_QUALITY,
+		)
 		.unwrap()
 		.presetCfg;
 	assert!(
@@ -434,10 +455,10 @@ fn start_session_refuses_held_frames() {
 	);
 	let mut init = EncoderInitParams::new(codec, 320, 240);
 	init.preset_guid(NV_ENC_PRESET_P7_GUID)
-		.tuning_info(NV_ENC_TUNING_INFO_HIGH_QUALITY)
+		.tuning_info(NV_ENC_TUNING_INFO::NV_ENC_TUNING_INFO_HIGH_QUALITY)
 		.enable_picture_type_decision();
 	let error = encoder
-		.start_session(NV_ENC_BUFFER_FORMAT_NV12, init)
+		.start_session(NV_ENC_BUFFER_FORMAT::NV_ENC_BUFFER_FORMAT_NV12, init)
 		.expect_err("preset lookahead or B-frames were accepted");
 	assert_eq!(error.kind(), ErrorKind::InvalidParam);
 
@@ -469,7 +490,7 @@ fn refuse_explicit(set: fn(&mut NV_ENC_CONFIG)) {
 	// SAFETY: this config holds no borrowed extension pointers.
 	unsafe { init.encode_config(config) };
 	let error = encoder
-		.start_session(NV_ENC_BUFFER_FORMAT_NV12, init)
+		.start_session(NV_ENC_BUFFER_FORMAT::NV_ENC_BUFFER_FORMAT_NV12, init)
 		.expect_err("held frames were accepted");
 	assert_eq!(error.kind(), ErrorKind::InvalidParam);
 }

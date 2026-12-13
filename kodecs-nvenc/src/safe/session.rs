@@ -83,7 +83,7 @@ impl SessionState for Ended {}
 fn send_eos(encoder: &Encoder) -> Result<(), EncodeError> {
 	let mut encode_pic_params = NV_ENC_PIC_PARAMS {
 		version: NV_ENC_PIC_PARAMS_VER,
-		encodePicFlags: NV_ENC_PIC_FLAGS::NV_ENC_PIC_FLAG_EOS as u32,
+		encodePicFlags: NV_ENC_PIC_FLAGS::NV_ENC_PIC_FLAG_EOS.0,
 		..Default::default()
 	};
 	unsafe { (encoder.api.encode_picture)(encoder.ptr, &mut encode_pic_params) }.result(encoder)
@@ -240,9 +240,8 @@ impl Session<Active> {
 	/// use kodecs_nvenc::{
 	///     Encoder, EncoderInitParams, EncodePictureParams,
 	///     sys::nvEncodeAPI::{
-	///         NV_ENC_BUFFER_FORMAT::NV_ENC_BUFFER_FORMAT_NV12,
-	///         NV_ENC_CODEC_H264_GUID, NV_ENC_PRESET_P1_GUID,
-	///         NV_ENC_TUNING_INFO::NV_ENC_TUNING_INFO_LOW_LATENCY,
+	///         NV_ENC_BUFFER_FORMAT, NV_ENC_CODEC_H264_GUID, NV_ENC_PRESET_P1_GUID,
+	///         NV_ENC_TUNING_INFO,
 	///     },
 	/// };
 	///
@@ -253,7 +252,7 @@ impl Session<Active> {
 	/// let encoder = Encoder::initialize_with_cuda(cuda)?;
 	/// let codec = NV_ENC_CODEC_H264_GUID;
 	/// let preset = NV_ENC_PRESET_P1_GUID;
-	/// let tuning = NV_ENC_TUNING_INFO_LOW_LATENCY;
+	/// let tuning = NV_ENC_TUNING_INFO::NV_ENC_TUNING_INFO_LOW_LATENCY;
 	/// let mut config = encoder.get_preset_config(codec, preset, tuning)?.presetCfg;
 	/// // Synchronous completion needs each submission to produce its own output.
 	/// config.frameIntervalP = 1;
@@ -264,7 +263,7 @@ impl Session<Active> {
 	///     .enable_picture_type_decision();
 	/// // SAFETY: the preset configuration contains no borrowed extension pointers.
 	/// unsafe { init.encode_config(config) };
-	/// let mut session = encoder.start_session(NV_ENC_BUFFER_FORMAT_NV12, init)?;
+	/// let mut session = encoder.start_session(NV_ENC_BUFFER_FORMAT::NV_ENC_BUFFER_FORMAT_NV12, init)?;
 	/// let mut input = session.create_input_buffer()?;
 	/// let output = session.create_output_bitstream()?;
 	/// {
@@ -319,7 +318,7 @@ impl Session<Active> {
 			// applies with it enabled, which is how you request an out-of-cadence
 			// keyframe.
 			encodePicFlags: if params.force_idr {
-				NV_ENC_PIC_FLAGS::NV_ENC_PIC_FLAG_FORCEIDR as u32
+				NV_ENC_PIC_FLAGS::NV_ENC_PIC_FLAG_FORCEIDR.0
 			} else {
 				0
 			},

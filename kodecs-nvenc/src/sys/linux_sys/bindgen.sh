@@ -30,7 +30,6 @@ trap 'rm -f "$rustfmt_config"' EXIT
 echo 'edition = "2018"' > "$rustfmt_config"
 
 common=(
-	--default-enum-style=rust
 	--no-doc-comments
 	--with-derive-default
 	--with-derive-eq
@@ -42,9 +41,10 @@ common=(
 	--rustfmt-configuration-file "$rustfmt_config"
 )
 
-# Integer newtypes, not Rust enums: the driver may return status codes newer
-# than these headers, and the zero-filled `Default`s hold 0 in enums with no
-# zero variant; either would be undefined behavior in a Rust enum.
+# Every enum is an integer newtype, not a Rust enum: a driver newer than these
+# headers may write values they do not list, and the zero-filled `Default`s
+# hold 0 in enums with no zero variant; either would be undefined behavior in
+# a Rust enum. One rule for every enum leaves nothing to audit per SDK bump.
 bindgen \
 	--allowlist-type 'NVENC.*' \
 	--allowlist-type 'NV_ENC.*' \
@@ -61,7 +61,7 @@ bindgen \
 	--blocklist-file '.*/std.*\.h' \
 	--blocklist-file '.*/cuviddec\.h' \
 	--must-use-type NVENCSTATUS \
-	--newtype-enum '_?(NVENCSTATUS|NV_ENC_PARAMS_FRAME_FIELD_MODE|NV_ENC_STATE_RESTORE_TYPE|NV_ENC_PIC_STRUCT)' \
+	--default-enum-style=newtype \
 	"${common[@]}" \
 	--output nvEncodeAPI.rs ../headers/nvEncodeAPI.h
 

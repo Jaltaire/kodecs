@@ -7,9 +7,9 @@ use super::{api::EncodeAPI, encoder::Encoder};
 use crate::sys::nvEncodeAPI::{
 	GUID, NVENCSTATUS, NV_ENC_BUFFER_FORMAT, NV_ENC_CONFIG, NV_ENC_CREATE_BITSTREAM_BUFFER, NV_ENC_CREATE_INPUT_BUFFER,
 	NV_ENC_INITIALIZE_PARAMS, NV_ENC_INPUT_PTR, NV_ENC_LOCK_BITSTREAM, NV_ENC_LOCK_INPUT_BUFFER,
-	NV_ENC_MAP_INPUT_RESOURCE, NV_ENC_OPEN_ENCODE_SESSION_EX_PARAMS, NV_ENC_OUTPUT_PTR, NV_ENC_PIC_FLAGS,
-	NV_ENC_PIC_PARAMS, NV_ENC_PRESET_CONFIG, NV_ENC_RC_PARAMS, NV_ENC_RECONFIGURE_PARAMS, NV_ENC_REGISTERED_PTR,
-	NV_ENC_REGISTER_RESOURCE, NV_ENC_TUNING_INFO,
+	NV_ENC_MAP_INPUT_RESOURCE, NV_ENC_OPEN_ENCODE_SESSION_EX_PARAMS, NV_ENC_OUTPUT_PTR, NV_ENC_PARAMS_RC_MODE,
+	NV_ENC_PIC_FLAGS, NV_ENC_PIC_PARAMS, NV_ENC_PIC_TYPE, NV_ENC_PRESET_CONFIG, NV_ENC_RC_PARAMS,
+	NV_ENC_RECONFIGURE_PARAMS, NV_ENC_REGISTERED_PTR, NV_ENC_REGISTER_RESOURCE, NV_ENC_TUNING_INFO,
 };
 use crate::{EncoderInitParams, Session};
 
@@ -26,6 +26,10 @@ pub(crate) struct Driver {
 	pub(crate) input: Option<(NonNull<u8>, u32)>,
 	/// The rate control of each reconfigure call.
 	pub(crate) reconfigured: Vec<NV_ENC_RC_PARAMS>,
+	/// The picture type an output lock reports.
+	pub(crate) picture_type: NV_ENC_PIC_TYPE,
+	/// The rate control mode a preset query reports.
+	pub(crate) preset_rc_mode: NV_ENC_PARAMS_RC_MODE,
 }
 
 impl Default for Driver {
@@ -36,6 +40,8 @@ impl Default for Driver {
 			eos: NVENCSTATUS::NV_ENC_SUCCESS,
 			input: None,
 			reconfigured: Vec::new(),
+			picture_type: NV_ENC_PIC_TYPE::NV_ENC_PIC_TYPE_P,
+			preset_rc_mode: NV_ENC_PARAMS_RC_MODE::NV_ENC_PARAMS_RC_CONSTQP,
 		}
 	}
 }
@@ -83,8 +89,11 @@ unsafe extern "C" fn preset(
 	_: GUID,
 	_: GUID,
 	_: NV_ENC_TUNING_INFO,
-	_: *mut NV_ENC_PRESET_CONFIG,
+	params: *mut NV_ENC_PRESET_CONFIG,
 ) -> NVENCSTATUS {
+	let mode = driver(|driver| driver.preset_rc_mode);
+	// SAFETY: the wrapper passes valid params.
+	unsafe { (*params).presetCfg.rcParams.rateControlMode = mode };
 	call("preset")
 }
 
@@ -123,8 +132,10 @@ unsafe extern "C" fn destroy_output(_: *mut c_void, _: NV_ENC_OUTPUT_PTR) -> NVE
 	call("destroy_output")
 }
 
-unsafe extern "C" fn lock_output(_: *mut c_void, _: *mut NV_ENC_LOCK_BITSTREAM) -> NVENCSTATUS {
-	// An empty output, which needs no address.
+unsafe extern "C" fn lock_output(_: *mut c_void, params: *mut NV_ENC_LOCK_BITSTREAM) -> NVENCSTATUS {
+	let picture_type = driver(|driver| driver.picture_type);
+	// SAFETY: the wrapper passes valid params. An empty output needs no address.
+	unsafe { (*params).pictureType = picture_type };
 	call("lock_output")
 }
 
@@ -150,7 +161,7 @@ unsafe extern "C" fn unregister(_: *mut c_void, _: NV_ENC_REGISTERED_PTR) -> NVE
 
 unsafe extern "C" fn encode(_: *mut c_void, params: *mut NV_ENC_PIC_PARAMS) -> NVENCSTATUS {
 	// SAFETY: the wrapper passes valid params.
-	let eos = unsafe { (*params).encodePicFlags } & NV_ENC_PIC_FLAGS::NV_ENC_PIC_FLAG_EOS as u32 != 0;
+	let eos = unsafe { (*params).encodePicFlags } & NV_ENC_PIC_FLAGS::NV_ENC_PIC_FLAG_EOS.0 != 0;
 	let status = driver(|driver| match eos {
 		true => driver.eos,
 		false => driver.encode.pop_front().unwrap_or(NVENCSTATUS::NV_ENC_SUCCESS),

@@ -28,9 +28,9 @@ let Some(submission) = session.encode_picture(input, output, params)? else {
 nothing, when the rows would end past the locked picture or `src` is shorter
 than `rows * row_bytes`.
 
-`sys::nvEncodeAPI::NVENCSTATUS`, `NV_ENC_PIC_STRUCT`,
-`NV_ENC_PARAMS_FRAME_FIELD_MODE`, and `NV_ENC_STATE_RESTORE_TYPE` are newtypes
-over `u32` with an associated constant per value, not Rust enums. Paths such as
+Every `sys::nvEncodeAPI` enum, such as `NVENCSTATUS`, `NV_ENC_BUFFER_FORMAT`,
+`NV_ENC_TUNING_INFO`, `NV_ENC_PIC_TYPE`, and `NV_ENC_PARAMS_RC_MODE`, is a newtype
+over `u32` with an associated constant per value, not a Rust enum. Paths such as
 `NVENCSTATUS::NV_ENC_SUCCESS` still work, but `use` cannot import the
 constants; replace `value as u32` with `value.0`, and add a wildcard arm to
 exhaustive matches.

@@ -5,8 +5,8 @@
 //! `linux_sys/bindgen.sh` regenerates the NVENC ones, and the upstream
 //! `nvidia-video-codec-sdk` repo holds the scripts for the NVDEC ones.
 //!
-//! [`NVENCSTATUS`](nvEncodeAPI::NVENCSTATUS) is an integer newtype, so a
-//! status code newer than these headers is still a valid value.
+//! Every NVENC enum, such as [`NVENCSTATUS`](nvEncodeAPI::NVENCSTATUS), is an
+//! integer newtype, so a value newer than these headers is still valid.
 
 mod guid;
 mod version;
