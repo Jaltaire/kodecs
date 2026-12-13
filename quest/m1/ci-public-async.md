@@ -3,7 +3,8 @@
 ## Goal
 
 The eligible trusted async x86_64 Linux jobs in `.github/workflows/nightly.yml`
-(`reference`) and `.github/workflows/fuzz.yml` (`fuzz` `kernels` target) run on
+(`reference`) and `.github/workflows/fuzz.yml` (`fuzz`'s x86_64 targets: `kernels`,
+`opus_decode`, and `opus_encode`) run on
 `azure-ci`'s self-hosted `[self-hosted, public-async]` runners on upstream
 `main`, while falling back to GitHub's hosted Ubuntu runners on non-`main`
 branches (fork runs remain skipped by each job's existing repository guard).
@@ -12,7 +13,7 @@ before-and-after durations reported and any job that hits a container
 restriction kept hosted with the reason documented.
 
 Non-goals: moving `nightly.yml`'s `v4l2` (requires `sudo modprobe vivid` and
-`/dev/video*`), `bench` (timing measurement job), or `windows`; moving `fuzz.yml`'s ten ARM targets;
+`/dev/video*`), `bench` (timing measurement job), or `windows`; moving `fuzz.yml`'s ARM targets;
 or moving `release.yml` or future Nix cache publishing jobs
 ([nix-cache-publish](/quest/m0/nix-cache-publish.md)).
 
@@ -37,7 +38,7 @@ and `moq-dev/kodecs/.github/workflows/fuzz.yml@refs/heads/main`.
     ```
   - In `.github/workflows/fuzz.yml` (`fuzz`):
     ```yaml
-    runs-on: ${{ matrix.target == 'kernels' && (github.ref == 'refs/heads/main' && github.repository == 'moq-dev/kodecs' && fromJSON('["self-hosted","public-async"]') || 'ubuntu-24.04') || 'ubuntu-24.04-arm' }}
+    runs-on: ${{ contains(fromJSON('["kernels", "opus_decode", "opus_encode"]'), matrix.target) && (github.ref == 'refs/heads/main' && github.repository == 'moq-dev/kodecs' && fromJSON('["self-hosted","public-async"]') || 'ubuntu-24.04') || 'ubuntu-24.04-arm' }}
     ```
 - **Nix setup**: guard `cachix/install-nix-action` with
   `if: runner.environment != 'self-hosted'` in `nightly.yml` (`reference`) and
@@ -62,18 +63,19 @@ and `moq-dev/kodecs/.github/workflows/fuzz.yml@refs/heads/main`.
     and writes `/dev/video*`, which the `mq-async` container does not grant.
   - `nightly.yml` `bench`: timing/benchmark measurement job.
   - `nightly.yml` `windows`: Windows leg.
-  - `fuzz.yml` non-`kernels` targets: ARM (`ubuntu-24.04-arm`).
+  - `fuzz.yml` targets other than the x86_64 ones (`kernels`, `opus_decode`,
+    `opus_encode`): ARM (`ubuntu-24.04-arm`).
 - **Verification**:
   - Run `actionlint` and `nix develop --command just ci`, and test the hosted
     branch fallback with `workflow_dispatch` on the PR branch before landing.
   - After merging to `main`, dispatch `nightly.yml` and `fuzz.yml` on `main`
-    (or observe the next scheduled run), confirm `reference` and `fuzz (kernels)`
-    run on `azure-ci-moq-dev-public-async-*`, verify `actions/cache/restore` on
+    (or observe the next scheduled run), confirm `reference` and the x86_64 fuzz jobs
+    (`kernels`, `opus_decode`, `opus_encode`) run on `azure-ci-moq-dev-public-async-*`, verify `actions/cache/restore` on
     `~/.cache/kodecs` and ASan/libFuzzer inside `mq-async`'s container (keeping
-    `fuzz (kernels)` hosted with the reason documented if a container
+    those fuzz jobs hosted with the reason documented if a container
     restriction blocks ASan), and report before-and-after durations (hosted
     baseline on 2026-12-12: `Reference decoders` 10m 14s, `Fuzz (kernels)` 6m
-    29s). Update workflow header comments where they say all jobs run on
+    29s; record the Opus targets' first hosted x86_64 runs as theirs). Update workflow header comments where they say all jobs run on
     GitHub's hosted runners.
 
 ## Waiting

@@ -66,8 +66,8 @@ suites keep checking it, while `kodecs-opus-scalar` stays exact.
 - `libopus::packet_tests`: public packet helpers match libopus 1.6.1 on frame sizes and duration.
 - `tests/random.rs`: random packets and losses decode alike in both, at every output rate and
   with mono or stereo output.
-- `fuzz::tests`: the committed fuzz regressions and seeds decode alike in both, with the same
-  final ranges, and output by kodecs-opus's oracle.
+- `fuzz::tests`: the committed fuzz regressions and seeds of both fuzz targets, `opus_decode`
+  and `opus_encode`, replay alike in both, by kodecs-opus's oracle.
 
 The streams are generated speech and music (`src/stream.rs`), encoded by C libopus 1.6.1, so
 the tests need no recorded audio.
@@ -78,6 +78,7 @@ the tests need no recorded audio.
 cargo run --release -p kodecs-opus-harness --example report  # every implementation against its C release
 cargo bench -p kodecs-opus-harness --bench opus              # swole benchmarks, decode and encode
 just fuzz opus_decode                                        # kodecs-opus's decoder against C 1.6.1
+just fuzz opus_encode                                        # kodecs-opus's encoder against C 1.6.1
 ```
 
 The benchmarks are swole `#[bench]` targets, one case per implementation and stream, each a

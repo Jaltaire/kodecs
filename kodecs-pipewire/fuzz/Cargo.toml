@@ -1,0 +1,29 @@
+# The libFuzzer harness for kodecs-pipewire's SPA POD decoders. `just fuzz spa_pod` drives it,
+# and fuzz.yml runs it nightly for five minutes.
+#
+# The target body lives in kodecs-pipewire's `fuzz` module, not here: sharing the body is what
+# lets the crate's own tests replay the corpus on stable.
+[package]
+name = "kodecs-pipewire-fuzz"
+version = "0.0.0"
+license = "MIT"
+publish = false
+edition = "2024"
+autobins = false
+
+[package.metadata]
+cargo-fuzz = true
+
+[[bin]]
+name = "spa_pod"
+path = "fuzz_targets/spa_pod.rs"
+test = false
+doc = false
+bench = false
+
+[dependencies]
+kodecs-pipewire = { path = "..", features = ["fuzz"] }
+libfuzzer-sys = "0.4"
+
+# Its own workspace: it builds on nightly, apart from the crates.
+[workspace]

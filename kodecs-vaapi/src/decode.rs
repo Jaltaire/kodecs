@@ -240,6 +240,12 @@ impl ExportedFrame {
 	pub fn download(&self) -> anyhow::Result<Frame> {
 		read_back(self.surface.get(), self.timestamp, self.width, self.height)
 	}
+
+	/// The surface this frame holds, which the decoder must not decode into while it does.
+	#[cfg(any(test, feature = "fuzz"))]
+	pub(crate) fn surface_id(&self) -> bindings::VASurfaceID {
+		self.surface.id()
+	}
 }
 
 impl std::fmt::Debug for ExportedFrame {
@@ -342,11 +348,16 @@ impl Decoder {
 		};
 
 		tracing::info!("opened VA-API {codec:?} decoder on {device:?}");
+		Ok(Self::from_display(display, codec))
+	}
+
+	/// Decodes `codec` on `display`, whose driver [`probe`] has passed.
+	pub(crate) fn from_display(display: Display, codec: Codec) -> Self {
 		let inner = match codec {
 			Codec::H264 => Inner::H264(H264::new(display)),
 			Codec::H265 => Inner::H265(h265::Decoder::new(display)),
 		};
-		Ok(Self { inner })
+		Self { inner }
 	}
 
 	/// Decodes one Annex-B access unit, returning the pictures that came due, in

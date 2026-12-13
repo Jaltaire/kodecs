@@ -10,7 +10,7 @@ edition.workspace = true
 rust-version.workspace = true
 
 [features]
-# Exposes the decoder fuzz target body and its seeds to the `fuzz/` harness.
+# Exposes the fuzz target bodies and their seeds to the `fuzz/` harness.
 fuzz = []
 
 [dependencies]

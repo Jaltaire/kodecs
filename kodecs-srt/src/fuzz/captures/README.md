@@ -18,4 +18,5 @@ libsrt sent no drop request in either session, so the seeds add them.
 
 Recorded with ffmpeg 9.0.2 (2.5 seconds of a 64x48 test pattern as MPEG-2 at 100 kb/s,
 `latency=40000`) and srt-live-transmit from libsrt 1.5.7 (`latency=40`). To re-record,
-check that `fuzz::tests::seeds_are_accepted` still opens a connection with each.
+check that `fuzz::test::seeds_are_accepted` still opens a connection with each, and
+`fuzz::test::caller_connects_to_libsrt` with the plain listener's side.

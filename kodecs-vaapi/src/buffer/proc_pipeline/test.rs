@@ -5,7 +5,7 @@ use crate::{BufferType, ProcColorProperties, ProcPipelineParameterBuffer};
 /// was copied into outlived what the wrapper owned.
 #[test]
 fn the_parameters_point_at_nothing() {
-	let (context, _config, mock) = context(State::default());
+	let (_config, context, mock) = context(State::default());
 	let properties = ProcColorProperties::new(0, 1, 2, 3, 4);
 	context
 		.create_buffer(BufferType::ProcPipelineParameter(ProcPipelineParameterBuffer::new(

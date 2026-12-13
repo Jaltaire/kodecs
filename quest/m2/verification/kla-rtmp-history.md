@@ -7,8 +7,8 @@ Exhaustively check bounded protocol sequences on real `ClientSessionAny` and
 `just test` / `just ci`, catching wire-level client/server desynchronization and
 adversarial peer command-ordering bugs without refactoring `HashMap` or `f64`
 transaction IDs to satisfy `Eq + Hash`. Non-goals: modeling AMF0 or chunk codec
-parsing (covered by `kodecs-rtmp`'s `proptest` suites and by
-[fuzz-expansion](/quest/m2/verification/fuzz-expansion.md)).
+parsing (covered by `kodecs-rtmp`'s `proptest` suites and its `amf0`,
+`rtmp_chunk`, and `rtmp_handshake` fuzz targets).
 
 ## Plan
 

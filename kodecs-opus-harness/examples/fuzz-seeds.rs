@@ -1,5 +1,5 @@
-//! Writes the decoder fuzz target's seeds under the directory given, one subdirectory per
-//! target. `just fuzz` runs it before each run.
+//! Writes the fuzz targets' seeds under the directory given, one subdirectory per target.
+//! `just fuzz` runs it before each run.
 
 fn main() {
 	let dir = std::env::args_os().nth(1).expect("usage: fuzz-seeds DIR");

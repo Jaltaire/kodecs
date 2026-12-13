@@ -6,7 +6,7 @@ use crate::{BufferType, MappedCodedBuffer};
 
 #[test]
 fn coded_segments_read_in_order_until_unmapped() {
-	let (context, _config, mock) = context(State {
+	let (_config, context, mock) = context(State {
 		coded: vec![
 			Segment::new(0, b"ab"),
 			Segment::new(0, b""),
@@ -42,7 +42,7 @@ fn coded_segments_read_in_order_until_unmapped() {
 
 #[test]
 fn a_segment_without_its_bytes_fails_and_unmaps() {
-	let (context, _config, mock) = context(State {
+	let (_config, context, mock) = context(State {
 		coded: vec![
 			Segment::new(0, b"ab"),
 			Segment {
@@ -66,7 +66,7 @@ fn a_segment_without_its_bytes_fails_and_unmaps() {
 
 #[test]
 fn a_failed_map_does_not_unmap() {
-	let (context, _config, mock) = context(State {
+	let (_config, context, mock) = context(State {
 		fail_map: true,
 		..Default::default()
 	});
@@ -80,7 +80,7 @@ fn a_failed_map_does_not_unmap() {
 
 #[test]
 fn a_buffer_is_destroyed_on_drop_and_only_if_created() {
-	let (context, _config, mock) = context(State::default());
+	let (_config, context, mock) = context(State::default());
 	let buffer = context
 		.create_buffer(BufferType::SliceData(vec![1, 2, 3]))
 		.expect("create a buffer");
@@ -95,7 +95,7 @@ fn a_buffer_is_destroyed_on_drop_and_only_if_created() {
 
 #[test]
 fn a_size_past_u32_is_refused_before_libva() {
-	let (context, _config, mock) = context(State::default());
+	let (_config, context, mock) = context(State::default());
 	let Err(err) = context.create_enc_coded(usize::MAX) else {
 		panic!("a coded buffer past u32::MAX bytes must be refused");
 	};
@@ -105,7 +105,7 @@ fn a_size_past_u32_is_refused_before_libva() {
 
 #[test]
 fn a_buffer_keeps_its_context_alive() {
-	let (context, _config, mock) = context(State::default());
+	let (_config, context, mock) = context(State::default());
 	let context_id = context.id();
 	let buffer = context
 		.create_buffer(BufferType::SliceData(vec![1]))

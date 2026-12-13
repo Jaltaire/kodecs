@@ -1,0 +1,36 @@
+# The libFuzzer harnesses for kodecs-vaapi's H.264 and H.265 decoders on its fake driver.
+# `just fuzz vaapi_h264` and `just fuzz vaapi_h265` drive them.
+#
+# The target body lives in kodecs-vaapi's `fuzz` module, not here: sharing the body is what
+# lets the crate's own tests replay the corpus on stable.
+[package]
+name = "kodecs-vaapi-fuzz"
+version = "0.0.0"
+license = "BSD-3-Clause"
+publish = false
+edition = "2024"
+autobins = false
+
+[package.metadata]
+cargo-fuzz = true
+
+[[bin]]
+name = "vaapi_h264"
+path = "fuzz_targets/vaapi_h264.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "vaapi_h265"
+path = "fuzz_targets/vaapi_h265.rs"
+test = false
+doc = false
+bench = false
+
+[dependencies]
+kodecs-vaapi = { path = "..", features = ["fuzz"] }
+libfuzzer-sys = "0.4"
+
+# Its own workspace: it builds on nightly, apart from the crates.
+[workspace]

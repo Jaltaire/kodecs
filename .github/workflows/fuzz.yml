@@ -3,7 +3,8 @@ name: Fuzz
 # Nightly coverage-guided fuzzing of every <crate>/fuzz/ target, resuming from the
 # previous night's minimized corpus. Nothing waits on it, so it runs on GitHub's
 # runners; failure inputs upload as artifacts, and a fixed one is committed under
-# <crate>/fuzz/regressions/ so `just test` replays it.
+# <crate>/fuzz/regressions/ so `just test` replays it, or `just reference` for
+# kodecs-h264-reference's FFmpeg-backed targets.
 on:
   schedule:
     - cron: "0 7 * * *"
@@ -16,13 +17,33 @@ jobs:
   fuzz:
     name: Fuzz (${{ matrix.target }})
     if: github.repository == 'moq-dev/kodecs'
-    # kernels compares the x86_64 SIMD kernels with their scalar twins, so it needs x86_64.
-    runs-on: ${{ matrix.target == 'kernels' && 'ubuntu-24.04' || 'ubuntu-24.04-arm' }}
+    # kernels compares the x86_64 SIMD kernels with their scalar twins, and kodecs-opus takes its
+    # AVX2 kernels only on x86_64, so those targets need it.
+    runs-on: ${{ contains(fromJSON('["kernels", "opus_decode", "opus_encode"]'), matrix.target) && 'ubuntu-24.04' || 'ubuntu-24.04-arm' }}
     timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
-        target: [amf0, differential, h265, kernels, opus_decode, session, split, srt_connection, srt_listener, srt_packet, stream]
+        target:
+          - amf0
+          - differential
+          - h265
+          - h265_differential
+          - kernels
+          - opus_decode
+          - opus_encode
+          - rtmp_chunk
+          - rtmp_handshake
+          - session
+          - spa_pod
+          - split
+          - srt_caller
+          - srt_connection
+          - srt_listener
+          - srt_packet
+          - stream
+          - vaapi_h264
+          - vaapi_h265
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -45,8 +66,9 @@ jobs:
             fuzz-corpus-v1-${{ runner.os }}-${{ runner.arch }}-${{ matrix.target }}-
 
       - name: Fuzz
-        # A low per-input timeout, so unbounded work an input causes is a finding.
-        run: nix develop --command just fuzz ${{ matrix.target }} -- -max_total_time=300 -timeout=10
+        # A low per-input timeout, so unbounded work an input causes is a finding. opus_encode runs
+        # two encoders and two decoders per frame, about 20 inputs a second, so it gets longer.
+        run: nix develop --command just fuzz ${{ matrix.target }} -- -max_total_time=${{ matrix.target == 'opus_encode' && 1500 || 300 }} -timeout=10
 
       - name: Minimize corpus
         run: nix develop --command just fuzz --minimize ${{ matrix.target }}

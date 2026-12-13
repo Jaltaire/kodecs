@@ -1,6 +1,6 @@
 [package]
 name = "kodecs-h264-reference"
-description = "OpenH264, FFmpeg, and x264 as reference H.264 codecs: their conformance, differential fuzzing, and benchmarks"
+description = "OpenH264, FFmpeg, and x264 as reference H.264 codecs: their conformance, differential fuzzing, and benchmarks, and FFmpeg as kodecs-h265's reference parser"
 authors = ["Luke Curley <kixelated@gmail.com>"]
 version = "0.0.0"
 # Dev tooling for kodecs-h264. Outside the workspace's default members, so the merge queue only
@@ -21,6 +21,7 @@ encode-bench = []
 ffmpeg-next = { version = "9.1.0", default-features = false, features = ["format"] }
 kodecs-h264 = { path = "../kodecs-h264" }
 kodecs-h264-harness = { path = "../kodecs-h264-harness" }
+kodecs-h265 = { path = "../kodecs-h265" }
 openh264-sys2 = { version = "0.9.10", default-features = false, features = ["libloading"] }
 
 [build-dependencies]

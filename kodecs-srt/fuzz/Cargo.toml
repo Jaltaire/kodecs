@@ -1,6 +1,6 @@
-# The libFuzzer harnesses for kodecs-srt's packet parser, connection, and listener. `just fuzz
-# srt_packet` (and `srt_connection`, `srt_listener`) drive them, and fuzz.yml runs each
-# nightly for five minutes.
+# The libFuzzer harnesses for kodecs-srt's packet parser, connection, listener, and caller. `just
+# fuzz srt_packet` (and `srt_connection`, `srt_listener`, `srt_caller`) drive them, and fuzz.yml
+# runs each nightly for five minutes.
 #
 # The target bodies live in kodecs-srt's `fuzz` module, not here: sharing the body is what
 # lets the crate's own tests replay the corpus on stable.
@@ -32,6 +32,13 @@ bench = false
 [[bin]]
 name = "srt_listener"
 path = "fuzz_targets/srt_listener.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "srt_caller"
+path = "fuzz_targets/srt_caller.rs"
 test = false
 doc = false
 bench = false

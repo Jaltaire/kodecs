@@ -19,6 +19,8 @@ run = "just quest-check"
 tier = "gate"
 phase = "fast"
 paths = ["kodecs-*/", "Cargo.toml", "Cargo.lock", ".rustfmt.toml"]
+# Its fuzz target check reads the Nightly matrix.
+inputs = [".github/workflows/fuzz.yml"]
 run = "just lint"
 
 # Every default member, which kodecs-h264-reference is not; nothing depends on it.

@@ -7,10 +7,22 @@ repository.workspace = true
 rust-version.workspace = true
 description = "Linux PipeWire streaming, registry, and SPA types with runtime-loaded libpipewire"
 
+[features]
+# Exposes the fuzz target body and seeds to the `fuzz/` harness through the `fuzz` module. Off
+# by default.
+fuzz = []
+
 [target.'cfg(target_os = "linux")'.dependencies]
 bitflags = "2"
 libc = "0.2"
 libloading = "0.9"
+
+# Writes the generated fuzzer corpus to disk. Needs the `fuzz` feature, so a default
+# `--all-targets` build skips it rather than failing to find the module.
+[[example]]
+name = "fuzz-seeds"
+path = "examples/fuzz-seeds.rs"
+required-features = ["fuzz"]
 
 [lints]
 workspace = true

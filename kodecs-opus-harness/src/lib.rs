@@ -34,6 +34,9 @@ pub trait Decode {
 	/// Forget all history, keeping the gain.
 	fn reset(&mut self) -> Result<(), Error>;
 
+	/// Scale the output by `gain` in Q7.8 dB from the next decode on (`OPUS_SET_GAIN`).
+	fn set_gain(&mut self, gain: i16) -> Result<(), Error>;
+
 	/// The range coder's state after the last packet (`OPUS_GET_FINAL_RANGE`), which matches
 	/// the encoder's for that packet, or 0 when the packet was concealed.
 	fn final_range(&self) -> Result<u32, Error>;
@@ -228,6 +231,10 @@ impl Decode for KodecsDecoder {
 
 	fn reset(&mut self) -> Result<(), Error> {
 		tier(self.scalar, || self.inner.reset())
+	}
+
+	fn set_gain(&mut self, gain: i16) -> Result<(), Error> {
+		self.inner.set_gain(gain)
 	}
 
 	fn final_range(&self) -> Result<u32, Error> {

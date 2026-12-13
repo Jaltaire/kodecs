@@ -5,9 +5,10 @@
 //! ordering, or on anything sent back that does not parse.
 //!
 //! - `srt_packet`: [`Packet::parse`], and a parsed packet reparses unchanged once serialized.
-//! - `srt_connection`: an open [`DuplexConnection`] that keeps sending data.
+//! - `srt_connection`: an open [`DuplexConnection`] that sends or receives media.
 //! - `srt_listener`: a [`MultiplexListener`] that accepts every stream, with the connections it
 //!   opens.
+//! - `srt_caller`: a caller's [`Connect`] dialing a listener, with the connection it opens.
 //!
 //! The bodies live here rather than in `fuzz/fuzz_targets/` so the tests below replay them on
 //! stable, and so they can reach crate-private state.
@@ -15,22 +16,25 @@
 //! It tracks the crate's internals, so it can change in any release. See `fuzz/README.md` for
 //! the workflow.
 
-use std::{collections::HashMap, net::SocketAddr, ops::RangeInclusive, time::Duration};
+use std::{collections::HashMap, io::ErrorKind, mem, net::SocketAddr, ops::RangeInclusive, time::Duration};
 
 use bytes::Bytes;
 
 use crate::{
 	Instant,
+	caller::{ConclusionStep, ConclusionWait, Connect, InductionStep, InductionWait},
 	connection::{Connection, ConnectionSettings, DuplexConnection},
 	listener::{AccessControlResponse, Action, Input, MultiplexListener, NextInputContext},
-	options::{PacketCount, PacketSize},
+	options::{MAX_LATENCY, PacketCount, PacketSize},
 	packet::{
 		Acknowledgement, CompressedLossList, ControlPacket, ControlTypes, DataEncryption, DataPacket, MsgNumber,
-		Packet, PacketLocation, SeqNumber, ShakeType, SocketId, TimeStamp,
+		Packet, PacketLocation, ReceivePacketError, SeqNumber, ShakeType, SocketId, TimeStamp,
 	},
 	protocol::handshake::Handshake,
 	rng::Rng,
-	settings::{CipherSettings, ConnInitSettings, KeySettings, KeySize, MediaDirection, Passphrase},
+	settings::{
+		CipherSettings, ConnInitSettings, KeyMaterialRefreshSettings, KeySettings, KeySize, MediaDirection, Passphrase,
+	},
 };
 
 /// One fuzz target body: it returns whether the input got past its framing, or for the
@@ -42,19 +46,36 @@ pub const TARGETS: &[(&str, Target)] = &[
 	("srt_packet", packet),
 	("srt_connection", connection),
 	("srt_listener", listener),
+	("srt_caller", caller),
 ];
 
-/// Bit 0 of a target's flags byte: encrypt the connection, or give the listener a passphrase.
+/// Bit 0 of a target's flags byte: encrypt the connection, or give the listener or caller a
+/// passphrase.
 pub const ENCRYPTED: u8 = 1;
 /// Bit 1 of a target's flags byte: rewrite the identifiers a real peer would have learned (the
 /// destination socket id, and a conclusion's SYN cookie) to the ones this side handed out, so a
 /// captured session reaches the state machine instead of being dropped as unsolicited.
 pub const ADAPT: u8 = 2;
+/// Bit 2 of a connection's or caller's flags byte: with [`ENCRYPTED`], it receives the media
+/// while its peer sends it and rotates the keys, where otherwise it does both itself.
+pub const RECEIVE: u8 = 4;
+/// The top bit of a caller's record port: its driver's retransmit timer fires before the
+/// datagram arrives.
+pub const RETRANSMIT: u8 = 0x80;
 
 /// The addresses a listener's peers send from, picked by a record's port byte.
 pub const PEERS: u16 = 4;
 /// What a connection submits to send: small, since its content never matters here.
 const PAYLOAD: Bytes = Bytes::from_static(&[0x47; 188]);
+/// What the peer of a generated session submits each tick: smaller, so its seeds stay short.
+const PEER_PAYLOAD: Bytes = Bytes::from_static(&[0x47; 16]);
+/// The time between a generated session's exchanges.
+const TICK: Duration = Duration::from_millis(10);
+/// The IPv4, UDP, and SRT header bytes a handshake's MSS includes.
+const HEADERS: u64 = 20 + 8 + 16;
+/// The smallest payload a handshake can negotiate: libsrt's smallest MSS, 76 bytes, less
+/// [`HEADERS`].
+const MIN_PAYLOAD: PacketSize = PacketSize(76 - HEADERS);
 
 /// One datagram from a peer.
 #[derive(Debug)]
@@ -84,6 +105,14 @@ fn records(mut input: &[u8]) -> impl Iterator<Item = Record<'_>> {
 	})
 }
 
+/// The media direction `flags` key a connection for, if [`ENCRYPTED`].
+fn encryption(flags: u8) -> Option<MediaDirection> {
+	(flags & ENCRYPTED != 0).then_some(match flags & RECEIVE {
+		0 => MediaDirection::Send,
+		_ => MediaDirection::Receive,
+	})
+}
+
 /// A datagram parsed, as IPv4 or as IPv6 by the first byte, then serialized and parsed again.
 /// Returns whether it parsed.
 pub fn packet(data: &[u8]) -> bool {
@@ -102,44 +131,88 @@ pub fn packet(data: &[u8]) -> bool {
 	true
 }
 
-/// A peer's datagrams to an open connection that keeps sending data.
+/// A peer's datagrams to an open connection.
 ///
-/// A flags byte ([`ENCRYPTED`], [`ADAPT`]), the initial sequence number (u32, big-endian), and
-/// how many payloads to submit before each record, then `records`; a port byte other than 0
-/// sends from a stranger's address. The connection submits 20 payloads before the first record.
+/// A flags byte ([`ENCRYPTED`], [`RECEIVE`], [`ADAPT`]), the initial sequence number (u32,
+/// big-endian), and how many payloads to submit before each record, then `records`; a port
+/// byte other than 0 sends from a stranger's address. A connection that sends media submits 20
+/// payloads before the first record. Encrypted, the side sending media rotates keys every 16
+/// packets.
 pub fn connection(data: &[u8]) -> bool {
-	let [flags, s0, s1, s2, s3, burst, input @ ..] = data else {
+	let Some((mut run, input)) = ConnectionRun::open(data) else {
 		return false;
 	};
-	let start = start();
-	let mut connection = DuplexConnection::new(open_connection(
-		flags & ENCRYPTED != 0,
-		SeqNumber::new_truncate(u32::from_be_bytes([*s0, *s1, *s2, *s3])),
-	));
-	let local = connection.settings().local_sockid;
-	let mut now = start;
-	for _ in 0..20 {
-		connection.handle_data_input(now, Some((now, PAYLOAD)));
-	}
 	for record in records(input) {
-		now = now.saturating_add(record.gap);
-		for _ in 0..*burst {
-			connection.handle_data_input(now, Some((now, PAYLOAD)));
+		run.step(&record);
+	}
+	true
+}
+
+/// An open connection a target hands records to.
+struct ConnectionRun {
+	connection: DuplexConnection,
+	/// The direction it carries media in, if encrypted.
+	encrypted: Option<MediaDirection>,
+	adapt: bool,
+	/// How many payloads it submits before each record.
+	burst: u8,
+	now: Instant,
+}
+
+impl ConnectionRun {
+	/// The connection a `srt_connection` input's header opens, and the records after it.
+	fn open(data: &[u8]) -> Option<(Self, &[u8])> {
+		let [flags, s0, s1, s2, s3, burst, input @ ..] = data else {
+			return None;
+		};
+		let encrypted = encryption(*flags);
+		let mut connection = DuplexConnection::new(open_connection(
+			encrypted,
+			SeqNumber::new_truncate(u32::from_be_bytes([*s0, *s1, *s2, *s3])),
+		));
+		let now = start();
+		// One that receives encrypted media aborts on media to send.
+		if encrypted != Some(MediaDirection::Receive) {
+			for _ in 0..20 {
+				connection.handle_data_input(now, Some((now, PAYLOAD)));
+			}
+		}
+		let run = Self {
+			connection,
+			encrypted,
+			adapt: flags & ADAPT != 0,
+			// One that receives encrypted media aborts on media to send, so it sends none.
+			burst: if encrypted == Some(MediaDirection::Receive) {
+				0
+			} else {
+				*burst
+			},
+			now,
+		};
+		Some((run, input))
+	}
+
+	/// Hand the connection one record, from its peer at port 0 or else a stranger, and return
+	/// what it sent.
+	fn step(&mut self, record: &Record) -> Vec<Packet> {
+		self.now = self.now.saturating_add(record.gap);
+		let now = self.now;
+		for _ in 0..self.burst {
+			self.connection.handle_data_input(now, Some((now, PAYLOAD)));
 		}
 		let mut datagram = record.bytes.to_vec();
-		if flags & ADAPT != 0 {
-			adapt(&mut datagram, Some(local), None);
+		if self.adapt {
+			adapt(&mut datagram, Some(self.connection.settings().local_sockid), None);
 		}
 		if let Ok(packet) = Packet::parse(&mut &datagram[..], false) {
 			let from = match record.port {
-				0 => peer(),
-				port => ([127, 0, 0, 2], u16::from(port)).into(),
+				0 => self.connection.settings().remote,
+				port => stranger(port),
 			};
-			connection.handle_packet_input(now, Ok((packet, from)));
+			self.connection.handle_packet_input(now, Ok((packet, from)));
 		}
-		drive(&mut connection, now);
+		drive(&mut self.connection, now, self.encrypted)
 	}
-	true
 }
 
 /// A peer's datagrams to a listener, from one of [`PEERS`] addresses, accepting every stream and
@@ -155,8 +228,9 @@ pub fn listener(data: &[u8]) -> bool {
 		key_settings: (flags & ENCRYPTED != 0).then(key_settings),
 		..ConnInitSettings::default()
 	};
+	let encrypted = settings.key_settings.as_ref().map(|keys| keys.direction);
 	let mut now = start();
-	let mut listener = MultiplexListener::new(now, ([127, 0, 0, 1], 9001).into(), settings, &mut seeded());
+	let mut listener = MultiplexListener::new(now, server(), settings, &mut seeded());
 	let mut peers: HashMap<SocketAddr, Peer> = HashMap::new();
 	let mut opened = false;
 	for record in records(input) {
@@ -169,13 +243,19 @@ pub fn listener(data: &[u8]) -> bool {
 			adapt(&mut datagram, peer.socket, peer.cookie);
 		}
 		if let Ok(packet) = Packet::parse(&mut &datagram[..], false) {
-			handle(&mut listener, &mut peers, now, Input::Packet(Ok((packet, from))));
+			handle(
+				&mut listener,
+				&mut peers,
+				now,
+				Input::Packet(Ok((packet, from))),
+				&mut Vec::new(),
+			);
 		}
-		handle(&mut listener, &mut peers, now, Input::Timer);
+		handle(&mut listener, &mut peers, now, Input::Timer, &mut Vec::new());
 		for peer in peers.values_mut() {
 			if let Some(connection) = &mut peer.connection {
 				opened = true;
-				drive(connection, now);
+				drive(connection, now, encrypted);
 			}
 		}
 		listener.assert_bounded(now);
@@ -191,8 +271,15 @@ struct Peer {
 	connection: Option<DuplexConnection>,
 }
 
-/// Hand `input` to the listener and carry out every action it asks for, as a driver would.
-fn handle(listener: &mut MultiplexListener, peers: &mut HashMap<SocketAddr, Peer>, now: Instant, input: Input) {
+/// Hand `input` to the listener and carry out every action it asks for, as a driver would,
+/// adding every packet it sends to `sent`.
+fn handle(
+	listener: &mut MultiplexListener,
+	peers: &mut HashMap<SocketAddr, Peer>,
+	now: Instant,
+	input: Input,
+	sent: &mut Vec<Packet>,
+) {
 	let mut input = input;
 	loop {
 		let action = listener.handle_input(now, input);
@@ -209,6 +296,7 @@ fn handle(listener: &mut MultiplexListener, peers: &mut HashMap<SocketAddr, Peer
 						_ => {}
 					}
 				}
+				sent.push(packet);
 				Ok(())
 			}
 			Action::RequestAccess(session, _) => {
@@ -226,6 +314,7 @@ fn handle(listener: &mut MultiplexListener, peers: &mut HashMap<SocketAddr, Peer
 					panic!("refused with {packet:?}, not a handshake");
 				};
 				assert_eq!(shake.shake_type, ShakeType::Rejection(reason));
+				sent.push(packet);
 				Ok(())
 			}
 			Action::OpenConnection(session, opening) => {
@@ -233,6 +322,7 @@ fn handle(listener: &mut MultiplexListener, peers: &mut HashMap<SocketAddr, Peer
 				let peer = peers.entry(session.0).or_default();
 				if let Some((packet, _)) = packet {
 					wire(&packet);
+					sent.push(packet);
 				}
 				peer.socket = Some(connection.settings.local_sockid);
 				peer.connection = Some(DuplexConnection::new(connection));
@@ -261,15 +351,257 @@ fn handle(listener: &mut MultiplexListener, peers: &mut HashMap<SocketAddr, Peer
 	}
 }
 
+/// A listener's datagrams to a caller dialing it, then to the connection it opens.
+///
+/// A flags byte ([`ENCRYPTED`] gives the caller a passphrase, [`RECEIVE`], and [`ADAPT`], which
+/// also points a handshake at the caller's initial sequence number, as a listener's response
+/// must), then `records`. A port byte is the listener at 0 or else a stranger, plus
+/// [`RETRANSMIT`]. Returns whether the caller got as far as its conclusion.
+pub fn caller(data: &[u8]) -> bool {
+	let Some((&flags, input)) = data.split_first() else {
+		return false;
+	};
+	let (mut run, _) = CallerRun::new(flags);
+	for record in records(input) {
+		run.step(&record);
+	}
+	!matches!(run.dial, Dial::Induction(_))
+}
+
+/// Where a caller's handshake stands.
+#[expect(
+	clippy::large_enum_variant,
+	reason = "one per input, moved only as the handshake advances"
+)]
+enum Dial {
+	Induction(Connect<InductionWait>),
+	Conclusion(Connect<ConclusionWait>),
+	Connected(ConnectionRun),
+	/// Refused or failed, so its driver gave up.
+	Ended,
+}
+
+/// A caller a target hands records to.
+struct CallerRun {
+	dial: Dial,
+	flags: u8,
+	settings: ConnInitSettings,
+	local_sockid: SocketId,
+	init_seq_num: SeqNumber,
+	/// The handshake it last sent, which it retransmits until answered.
+	handshake: Packet,
+	/// When it sent its induction.
+	started: Instant,
+	now: Instant,
+}
+
+impl CallerRun {
+	/// A caller `flags` configure dialing [`server`], and the induction it sends first.
+	fn new(flags: u8) -> (Self, Packet) {
+		let settings = init_settings(encryption(flags));
+		let connect = Connect::new(
+			server(),
+			peer().ip(),
+			settings.clone(),
+			Some("live".parse().expect("a short stream id")),
+			&mut seeded(),
+		);
+		let (local_sockid, init_seq_num) = (connect.local_sockid, connect.starting_send_seqnum);
+		let (connect, (induction, to)) = connect.start();
+		assert_eq!(to, server());
+		wire(&induction);
+		let run = Self {
+			dial: Dial::Induction(connect),
+			flags,
+			settings,
+			local_sockid,
+			init_seq_num,
+			handshake: induction.clone(),
+			started: start(),
+			now: start(),
+		};
+		(run, induction)
+	}
+
+	/// Hand the caller one record and return what it sent.
+	///
+	/// Panics if a stranger's datagram moves the handshake on, if one that changes nothing
+	/// changes what it retransmits, if its conclusion does not echo the listener's cookie, or if
+	/// it connects other than as configured.
+	fn step(&mut self, record: &Record) -> Vec<Packet> {
+		self.now = self.now.saturating_add(record.gap);
+		let now = self.now;
+		if let Dial::Connected(run) = &mut self.dial {
+			return run.step(record);
+		}
+		let from = match record.port & !RETRANSMIT {
+			0 => server(),
+			port => stranger(port),
+		};
+		let mut datagram = record.bytes.to_vec();
+		if self.flags & ADAPT != 0 {
+			adapt_to_caller(&mut datagram, self.local_sockid, self.init_seq_num);
+		}
+		let packet = Packet::parse(&mut &datagram[..], false)
+			.map(|packet| (packet, from))
+			.map_err(ReceivePacketError::Parse);
+		let cookie = match &packet {
+			Ok((
+				Packet::Control(ControlPacket {
+					control_type: ControlTypes::Handshake(shake),
+					..
+				}),
+				_,
+			)) => Some(shake.syn_cookie),
+			_ => None,
+		};
+		let retransmit = record.port & RETRANSMIT != 0;
+		let mut sent = Vec::new();
+		self.dial = match mem::replace(&mut self.dial, Dial::Ended) {
+			Dial::Induction(connect) => {
+				if retransmit {
+					sent.push(self.retransmits(connect.retransmit()));
+				}
+				match connect.handle_packet(packet, now) {
+					InductionStep::Concluding(connect, (conclusion, to)) => {
+						assert_eq!((from, to), (server(), server()), "concluded with a stranger");
+						let Packet::Control(ControlPacket {
+							dest_sockid: SocketId(0),
+							control_type: ControlTypes::Handshake(shake),
+							..
+						}) = &conclusion
+						else {
+							panic!("concluded with {conclusion:?}");
+						};
+						assert_eq!(
+							(
+								shake.shake_type,
+								shake.socket_id,
+								shake.init_seq_num,
+								Some(shake.syn_cookie)
+							),
+							(ShakeType::Conclusion, self.local_sockid, self.init_seq_num, cookie),
+							"its conclusion does not echo the induction response"
+						);
+						wire(&conclusion);
+						self.handshake = conclusion.clone();
+						sent.push(conclusion);
+						Dial::Conclusion(connect)
+					}
+					InductionStep::Pending(connect) | InductionStep::NotHandled(connect, _) => {
+						self.retransmits(connect.retransmit());
+						Dial::Induction(connect)
+					}
+					InductionStep::Failure(error) => panic!("a datagram failed it as I/O: {error}"),
+				}
+			}
+			Dial::Conclusion(connect) => {
+				if retransmit {
+					sent.push(self.retransmits(connect.retransmit()));
+				}
+				match connect.handle_packet(packet, now) {
+					ConclusionStep::Connected(connection) => {
+						assert_eq!(from, server(), "connected to a stranger");
+						self.check(&connection);
+						let encrypted = encryption(self.flags);
+						Dial::Connected(ConnectionRun {
+							connection: DuplexConnection::new(connection),
+							encrypted,
+							adapt: self.flags & ADAPT != 0,
+							// One that receives encrypted media aborts on media to send.
+							burst: u8::from(encrypted != Some(MediaDirection::Receive)),
+							now,
+						})
+					}
+					ConclusionStep::Rejected(_) => {
+						assert_eq!(from, server(), "a stranger refused it");
+						Dial::Ended
+					}
+					ConclusionStep::Failure(error) => {
+						assert_eq!(from, server(), "a stranger failed it: {error}");
+						assert_eq!(error.kind(), ErrorKind::ConnectionRefused, "{error}");
+						Dial::Ended
+					}
+					ConclusionStep::Pending(connect) | ConclusionStep::NotHandled(connect, _) => {
+						self.retransmits(connect.retransmit());
+						Dial::Conclusion(connect)
+					}
+				}
+			}
+			dial => dial,
+		};
+		sent
+	}
+
+	/// Panics unless `retransmit` repeats the last handshake to the listener; returns it.
+	fn retransmits(&self, (packet, to): (Packet, SocketAddr)) -> Packet {
+		assert!(
+			packet == self.handshake && to == server(),
+			"retransmits {packet:?} to {to}, not {:?}",
+			self.handshake
+		);
+		packet
+	}
+
+	/// Panics unless `connection` is what this caller asked for, whatever the listener answered:
+	/// keyed in its direction, and with sizes and latencies within its own settings and the
+	/// wire's range.
+	fn check(&self, connection: &Connection) {
+		let (settings, ours) = (&connection.settings, &self.settings);
+		assert_eq!(
+			connection.cipher.as_ref().map(|cipher| cipher.direction),
+			encryption(self.flags),
+			"connected without the keys asked for"
+		);
+		assert_eq!((settings.remote, settings.local_sockid), (server(), self.local_sockid));
+		assert!(
+			PacketCount(1) <= settings.max_flow_size && settings.max_flow_size <= ours.max_flow_size,
+			"a flight window of {:?}",
+			settings.max_flow_size
+		);
+		assert!(
+			MIN_PAYLOAD <= settings.max_payload_size
+				&& settings.max_payload_size <= ours.max_payload_size
+				&& settings.max_payload_size <= settings.max_recv_payload_size
+				&& settings.max_recv_payload_size.0 + HEADERS <= ours.max_segment_size.0,
+			"payloads of {:?} sent and {:?} received",
+			settings.max_payload_size,
+			settings.max_recv_payload_size
+		);
+		for (latency, own) in [
+			(settings.send_tsbpd_latency, ours.send_latency),
+			(settings.recv_tsbpd_latency, ours.recv_latency),
+		] {
+			assert!((own..=MAX_LATENCY).contains(&latency), "a latency of {latency:?}");
+		}
+		assert!(
+			self.started <= settings.socket_start_time && settings.socket_start_time <= self.now,
+			"started at {:?}",
+			settings.socket_start_time
+		);
+		assert_eq!(settings.peer_last_seen, self.now);
+	}
+}
+
 /// Run a connection's timers, send everything it has, release what it holds, and check its
-/// buffers.
-fn drive(connection: &mut DuplexConnection, now: Instant) {
+/// buffers, and that it sends media only as `encrypted` allows. Returns what it sent.
+fn drive(connection: &mut DuplexConnection, now: Instant, encrypted: Option<MediaDirection>) -> Vec<Packet> {
 	connection.check_timers(now);
+	let mut sent = Vec::new();
 	while let Some((packet, _)) = connection.next_packet(now) {
 		wire(&packet);
+		if let Packet::Data(data) = &packet {
+			match encrypted {
+				Some(MediaDirection::Receive) => panic!("a receiving connection sent media: {packet:?}"),
+				Some(MediaDirection::Send) => assert_ne!(data.encryption, DataEncryption::None, "sent plaintext media"),
+				None => assert_eq!(data.encryption, DataEncryption::None, "encrypted without keys"),
+			}
+		}
+		sent.push(packet);
 	}
 	while connection.next_data(now).is_some() {}
 	connection.assert_bounded();
+	sent
 }
 
 /// `packet` serialized, checking that it parses back unchanged, as a peer would read it.
@@ -299,12 +631,34 @@ fn adapt(datagram: &mut [u8], socket: Option<SocketId>, cookie: Option<[u8; 4]>)
 	}
 }
 
+/// Point a listener's `datagram` at a caller: its socket id, and for a handshake, the initial
+/// sequence number a response repeats.
+fn adapt_to_caller(datagram: &mut [u8], socket: SocketId, init_seq_num: SeqNumber) {
+	if datagram.len() >= 16 {
+		datagram[12..16].copy_from_slice(&socket.0.to_be_bytes());
+	}
+	if datagram.len() >= 28 && datagram[..2] == [0x80, 0] {
+		datagram[24..28].copy_from_slice(&init_seq_num.as_raw().to_be_bytes());
+	}
+}
+
 fn socket_id(bytes: &[u8]) -> SocketId {
 	SocketId(u32::from_be_bytes(bytes.try_into().unwrap()))
 }
 
+/// The address a fuzzed connection's peer and a fuzzed caller send from.
 fn peer() -> SocketAddr {
 	([127, 0, 0, 1], 9000).into()
+}
+
+/// The address a fuzzed listener listens at, and a fuzzed caller dials.
+fn server() -> SocketAddr {
+	([127, 0, 0, 1], 9001).into()
+}
+
+/// The address a record's nonzero `port` picks for a stranger.
+fn stranger(port: u8) -> SocketAddr {
+	([127, 0, 0, 2], u16::from(port)).into()
 }
 
 /// The fixed source every fuzzed listener and connection draws from, so an input replays.
@@ -325,8 +679,46 @@ pub(crate) fn key_settings() -> KeySettings {
 	}
 }
 
-/// A connection with libsrt's defaults, as a listener at [`peer`] would open it.
-pub(crate) fn open_connection(encrypted: bool, init_seq_num: SeqNumber) -> Connection {
+/// A key refresh every 16 packets, announced 4 ahead, so a short input reaches several where
+/// libsrt's default waits 2^24 packets.
+fn key_refresh() -> KeyMaterialRefreshSettings {
+	KeyMaterialRefreshSettings::new(16, 4).expect("a valid refresh schedule")
+}
+
+/// A fuzzed caller's or generated listener's settings: libsrt's defaults, with [`key_settings`]
+/// for `encrypted` media, refreshed on [`key_refresh`].
+fn init_settings(encrypted: Option<MediaDirection>) -> ConnInitSettings {
+	ConnInitSettings {
+		key_settings: encrypted.map(|direction| KeySettings {
+			direction,
+			..key_settings()
+		}),
+		key_refresh: key_refresh(),
+		..ConnInitSettings::default()
+	}
+}
+
+/// The keys of a fuzzed connection carrying media in `direction`: a sender's drawn from
+/// [`seeded`], or a receiver's copy of them, refreshed on [`key_refresh`].
+fn cipher(direction: MediaDirection) -> CipherSettings {
+	let sender = CipherSettings::new_random(&key_settings(), &key_refresh(), &mut Rng::from_source(&mut seeded()));
+	match direction {
+		MediaDirection::Send => sender,
+		MediaDirection::Receive => {
+			let keys = sender.wrap_keying_material().expect("fresh keys wrap");
+			let settings = KeySettings {
+				direction,
+				..key_settings()
+			};
+			CipherSettings::new(&settings, &key_refresh(), &keys, &mut Rng::from_source(&mut seeded()))
+				.expect("a sender's own keys unwrap")
+		}
+	}
+}
+
+/// A connection with libsrt's defaults, as a listener at [`peer`] would open it, keyed for
+/// `encrypted` media.
+pub(crate) fn open_connection(encrypted: Option<MediaDirection>, init_seq_num: SeqNumber) -> Connection {
 	Connection {
 		settings: ConnectionSettings {
 			remote: peer(),
@@ -350,13 +742,7 @@ pub(crate) fn open_connection(encrypted: bool, init_seq_num: SeqNumber) -> Conne
 			peer_idle_timeout: Duration::from_secs(5),
 			too_late_packet_drop: true,
 		},
-		cipher: encrypted.then(|| {
-			CipherSettings::new_random(
-				&key_settings(),
-				&Default::default(),
-				&mut Rng::from_source(&mut seeded()),
-			)
-		}),
+		cipher: encrypted.map(cipher),
 		handshake: Handshake::Connector,
 	}
 }
@@ -377,9 +763,24 @@ const CAPTURES: &[(u8, &[u8])] = &[
 	(ENCRYPTED, include_bytes!("fuzz/captures/encrypted.bin")),
 ];
 
+/// The generated `srt_connection` sessions, by flags and burst: encrypted media each way, so
+/// one side rotates keys and the other takes its rotations.
+const CONNECTION_SESSIONS: [(u8, u8); 2] = [(ENCRYPTED | ADAPT, 1), (ENCRYPTED | RECEIVE | ADAPT, 0)];
+
+/// The generated `srt_caller` sessions, by the caller's flags and the listener's encryption:
+/// plain, encrypted media each way, and refused for lacking the listener's passphrase.
+const CALLER_SESSIONS: [(u8, Option<MediaDirection>); 4] = [
+	(ADAPT, None),
+	(ENCRYPTED | ADAPT, Some(MediaDirection::Receive)),
+	(ENCRYPTED | RECEIVE | ADAPT, Some(MediaDirection::Send)),
+	(ADAPT, Some(MediaDirection::Send)),
+];
+
 /// The starting corpus: every captured datagram; each capture's caller side through a listener,
-/// and into a connection as a receiver; its listener side into a connection as the sender; and
-/// acknowledgements, losses, and drops across the sequence number wrap.
+/// and into a connection as a receiver; its listener side into a connection as the sender, and
+/// into a caller; sessions with this crate's own peers, encrypted connections rotating keys and
+/// callers dialing listeners; and acknowledgements, losses, and drops across the sequence number
+/// wrap.
 pub fn seeds() -> Vec<Seed> {
 	let mut seeds = Vec::new();
 	for (flags, capture) in CAPTURES {
@@ -405,14 +806,12 @@ pub fn seeds() -> Vec<Seed> {
 			});
 		}
 
-		let mut data = vec![flags | ADAPT];
-		for record in records.iter().filter(|record| record.port == 0) {
-			encode(&mut data, 0, record.gap, record.bytes);
+		for (port, target) in [(0, "srt_listener"), (1, "srt_caller")] {
+			seeds.push(Seed {
+				target,
+				data: capture_side(flags | ADAPT, capture, port),
+			});
 		}
-		seeds.push(Seed {
-			target: "srt_listener",
-			data,
-		});
 
 		// A connection keys its own cipher, so only the plain capture decrypts.
 		if *flags == 0 {
@@ -429,6 +828,19 @@ pub fn seeds() -> Vec<Seed> {
 				});
 			}
 		}
+	}
+
+	for (flags, burst) in CONNECTION_SESSIONS {
+		seeds.push(Seed {
+			target: "srt_connection",
+			data: connection_session(flags, burst),
+		});
+	}
+	for (flags, listener) in CALLER_SESSIONS {
+		seeds.push(Seed {
+			target: "srt_caller",
+			data: caller_session(flags, listener),
+		});
 	}
 
 	// Sequence numbers that wrap ten packets into the connection's data.
@@ -492,6 +904,107 @@ pub fn seeds() -> Vec<Seed> {
 	seeds
 }
 
+/// A `srt_connection` input recorded from this crate's own peer over 150 ticks: it sends media
+/// with [`RECEIVE`] and otherwise acknowledges the connection's, so encrypted, one side rotates
+/// keys and the other takes its rotations.
+fn connection_session(flags: u8, burst: u8) -> Vec<u8> {
+	let isn = SeqNumber::new_truncate(u32::MAX - 99);
+	let mut data = vec![flags];
+	data.extend_from_slice(&isn.as_raw().to_be_bytes());
+	data.push(burst);
+	let (mut run, _) = ConnectionRun::open(&data).expect("a whole header");
+	let encrypted = run.encrypted.map(|direction| match direction {
+		MediaDirection::Send => MediaDirection::Receive,
+		MediaDirection::Receive => MediaDirection::Send,
+	});
+	let opened = open_connection(encrypted, isn);
+	let mut peer = DuplexConnection::new(Connection {
+		settings: ConnectionSettings {
+			remote: server(),
+			remote_sockid: SocketId(2),
+			local_sockid: SocketId(1),
+			..opened.settings
+		},
+		..opened
+	});
+	let mut to_peer = Vec::new();
+	for _ in 0..150 {
+		let now = run.now.saturating_add(TICK);
+		if encrypted == Some(MediaDirection::Send) {
+			peer.handle_data_input(now, Some((now, PEER_PAYLOAD)));
+		}
+		for packet in mem::take(&mut to_peer) {
+			peer.handle_packet_input(now, Ok((packet, server())));
+		}
+		let sent = drive(&mut peer, now, encrypted);
+		to_peer = exchange(&mut data, &sent, |record| run.step(record));
+	}
+	data
+}
+
+/// A `srt_caller` input recorded from this crate's listener, keyed for `encrypted` media, over
+/// 100 ticks: the handshake, then the connection it opens, which sends media if keyed to.
+fn caller_session(flags: u8, encrypted: Option<MediaDirection>) -> Vec<u8> {
+	let mut data = vec![flags];
+	let (mut run, induction) = CallerRun::new(flags);
+	let mut listener = MultiplexListener::new(run.now, server(), init_settings(encrypted), &mut seeded());
+	let mut peers = HashMap::new();
+	let mut to_listener = vec![induction];
+	for _ in 0..100 {
+		let now = run.now.saturating_add(TICK);
+		let mut sent = Vec::new();
+		for packet in mem::take(&mut to_listener) {
+			handle(
+				&mut listener,
+				&mut peers,
+				now,
+				Input::Packet(Ok((packet, peer()))),
+				&mut sent,
+			);
+		}
+		handle(&mut listener, &mut peers, now, Input::Timer, &mut sent);
+		if let Some(Peer {
+			connection: Some(connection),
+			..
+		}) = peers.get_mut(&peer())
+		{
+			if encrypted == Some(MediaDirection::Send) {
+				connection.handle_data_input(now, Some((now, PEER_PAYLOAD)));
+			}
+			sent.extend(drive(connection, now, encrypted));
+		}
+		to_listener = exchange(&mut data, &sent, |record| run.step(record));
+	}
+	data
+}
+
+/// `flags`, then one side of a capture, the datagrams from `port`, as records from port 0.
+fn capture_side(flags: u8, capture: &[u8], port: u8) -> Vec<u8> {
+	let mut data = vec![flags];
+	for record in records(capture).filter(|record| record.port == port) {
+		encode(&mut data, 0, record.gap, record.bytes);
+	}
+	data
+}
+
+/// Append what a generated session's peer `sent` in one tick to `data` as records from port 0,
+/// the first a [`TICK`] after the last, or an empty one that only moves time on, and return
+/// what `step` sends back, taking each as its target would.
+fn exchange(data: &mut Vec<u8>, sent: &[Packet], mut step: impl FnMut(&Record) -> Vec<Packet>) -> Vec<Packet> {
+	let datagrams = match sent {
+		[] => vec![Vec::new()],
+		sent => sent.iter().map(serialize).collect(),
+	};
+	let mut replies = Vec::new();
+	let mut gap = TICK;
+	for bytes in &datagrams {
+		encode(data, 0, gap, bytes);
+		replies.extend(step(&Record { port: 0, gap, bytes }));
+		gap = Duration::ZERO;
+	}
+	replies
+}
+
 /// Append one record in `records`' framing.
 fn encode(data: &mut Vec<u8>, port: u8, gap: Duration, bytes: &[u8]) {
 	data.push(port);
@@ -507,42 +1020,4 @@ fn serialize(packet: &Packet) -> Vec<u8> {
 }
 
 #[cfg(test)]
-mod tests {
-	use super::*;
-
-	/// Every seed gets past its framing, and each captured caller opens a connection on the
-	/// listener, plain or encrypted, so the fuzzer starts past the handshake.
-	#[test]
-	fn seeds_are_accepted() {
-		for (index, seed) in seeds().iter().enumerate() {
-			let (_, target) = TARGETS
-				.iter()
-				.find(|(name, _)| *name == seed.target)
-				.unwrap_or_else(|| panic!("seed {index} names unknown target {}", seed.target));
-			assert!(target(&seed.data), "seed {index} refused");
-		}
-	}
-
-	/// Replay the inputs committed under `fuzz/regressions/`, so a bug the fuzzer found stays
-	/// fixed on the stable toolchain, in the suite CI already runs.
-	#[test]
-	fn regressions() {
-		let root =
-			std::path::PathBuf::from(std::env::var_os("CARGO_MANIFEST_DIR").expect("cargo sets CARGO_MANIFEST_DIR"))
-				.join("fuzz/regressions");
-
-		for (name, target) in TARGETS {
-			let dir = root.join(name);
-			// Skip only a missing directory, so an unreadable one fails instead of passing empty.
-			if !dir.try_exists().expect("could not check the regression directory") {
-				continue;
-			}
-			let entries = std::fs::read_dir(&dir).expect("could not read the regression directory");
-			for entry in entries {
-				let path = entry.expect("could not read the regression directory").path();
-				let data = std::fs::read(&path).expect("could not read a regression input");
-				target(&data);
-			}
-		}
-	}
-}
+mod test;

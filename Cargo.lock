@@ -674,6 +674,7 @@ dependencies = [
  "ffmpeg-next",
  "kodecs-h264",
  "kodecs-h264-harness",
+ "kodecs-h265",
  "openh264-sys2",
  "pkg-config",
  "swole",

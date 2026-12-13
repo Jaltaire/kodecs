@@ -15,7 +15,7 @@ use crate::{
 	packet::{
 		ControlPacket, ControlTypes, KeyingMaterialMessage, Packet, SeqNumber, SocketId, SrtControlPacket, TimeStamp,
 	},
-	settings::{CipherSettings, ConnInitSettings},
+	settings::{CipherSettings, ConnInitSettings, MediaDirection},
 };
 
 /// A datagram: arbitrary bytes, or a control header of a chosen type before arbitrary bytes.
@@ -91,7 +91,10 @@ fn peer() -> SocketAddr {
 
 /// A connection that sent data, encrypted or not.
 fn connection(encrypted: bool) -> DuplexConnection {
-	DuplexConnection::new(open_connection(encrypted, SeqNumber::new_truncate(1000)))
+	DuplexConnection::new(open_connection(
+		encrypted.then_some(MediaDirection::Send),
+		SeqNumber::new_truncate(1000),
+	))
 }
 
 proptest! {

@@ -1,7 +1,7 @@
 # Regressions
 
 Failing inputs the fuzzer found, one file per input, in a directory named after its
-target (`opus_decode/`). `fuzz::tests::regressions` replays them on the stable toolchain as
+target (`opus_decode/`, `opus_encode/`). `fuzz::tests::regressions` replays them on the stable toolchain as
 part of `just test`, so a bug found by fuzzing stays fixed without anyone running the fuzzer
 again.
 

@@ -254,12 +254,25 @@ impl MultiplexListener {
 		}
 	}
 
-	/// Panics if the listener, just after a timer, remembers an ended caller whose cookies
-	/// have expired, or one past the expiry of any cookie it could replay, or more callers at an
-	/// address than [`CALLERS_PER_ADDRESS`]. Those bound this memory by the addresses that
-	/// answer, however many callers each names.
+	/// Panics if the listener, just after a timer, keeps a session whose peer has been silent for
+	/// its idle timeout, or remembers an ended caller whose cookies have expired, or one past the
+	/// expiry of any cookie it could replay, or more callers at an address than
+	/// [`CALLERS_PER_ADDRESS`]. Those bound this memory by the addresses that answer, however
+	/// many callers each names.
 	#[cfg(any(test, feature = "fuzz"))]
 	pub(crate) fn assert_bounded(&self, now: Instant) {
+		for (from, session) in &self.sessions {
+			assert!(
+				session.last_seen <= now && now - session.last_seen < self.settings.peer_idle_timeout,
+				"{from}'s session outlived its idle timeout, last seen at {:?}",
+				session.last_seen
+			);
+			assert!(
+				session.cookie_expiry <= now.saturating_add(2 * COOKIE_BUCKET),
+				"{from}'s cookie is kept until {:?}, past {now:?}'s cookies",
+				session.cookie_expiry
+			);
+		}
 		for (from, callers) in &self.retired {
 			assert!(!callers.is_empty(), "{from} keeps an empty record");
 			let live = usize::from(self.sessions.contains_key(from));

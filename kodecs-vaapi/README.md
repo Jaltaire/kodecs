@@ -76,7 +76,9 @@ It lived in [moq-dev/vaapi](https://github.com/moq-dev/vaapi) through 0.2.1.
 - **Tested offline against a fake driver.** Every libva call goes through the
   display's `VaApi` table, which unit tests replace with a fake (`src/mock.rs`),
   so drop order, error paths, and what the driver reads through each pointer run
-  in `just ci` without a GPU.
+  in `just ci` without a GPU. The fake also decodes, checking each picture's
+  parameters against the surfaces it made, and `fuzz/` drives the H.264 and
+  H.265 decoders over it with hostile streams.
 
 ## Upstream
 

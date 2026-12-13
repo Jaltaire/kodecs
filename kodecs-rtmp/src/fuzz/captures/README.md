@@ -16,5 +16,5 @@ The last one has a `ClientSession` as its client because ffmpeg's publisher send
 server's replies would not match a `ClientSession`'s.
 
 Recorded with ffmpeg 9.0.2. To re-record, keep each capture short (half a second of a
-64x48 test pattern is enough) and check that `fuzz::tests::seeds_are_accepted` still
+64x48 test pattern is enough) and check that `fuzz::test::seeds_are_accepted` still
 reaches publishing or playing with it.

@@ -110,6 +110,14 @@ lint:
 		echo 'use no_run, not ignore, for a doc example that cannot run here' >&2
 		exit 1
 	fi
+	# Nightly fuzzes only what fuzz.yml's matrix names, so a target missing from it never runs.
+	for shim in kodecs-*/fuzz/fuzz_targets/*.rs; do
+		target=$(basename "$shim" .rs)
+		if ! grep -qxE "[[:space:]]+- $target" .github/workflows/fuzz.yml; then
+			echo "fuzz target $target ($shim) is missing from .github/workflows/fuzz.yml's matrix" >&2
+			exit 1
+		fi
+	done
 	cargo fmt --all --check
 	cargo shear
 	cargo sort --workspace --check
@@ -187,9 +195,9 @@ test: fetch-tests
 # Lint and test kodecs-h264-reference, which loads OpenH264 and links libavcodec, x264, and
 # libvmaf, so the merge queue only compiles it and leaves its tests to this recipe and the
 # nightly: it checks both decoders against the conformance streams, cross-checks them on the
-# benchmark clips, replays the differential fuzz target's corpus, and checks every reference
-# encoder's streams on the raw sources against its reconstruction, in the flake's .#reference
-# shell, which alone builds OpenH264.
+# benchmark clips, replays the differential and h265_differential fuzz targets' corpora, and
+# checks every reference encoder's streams on the raw sources against its reconstruction, in the
+# flake's .#reference shell, which alone builds OpenH264.
 reference: fetch
 	nix develop .#reference --command cargo clippy -p kodecs-h264-reference --all-targets --all-features --locked -- -D warnings
 	nix develop .#reference --command env RUSTDOCFLAGS="-D warnings" cargo doc -p kodecs-h264-reference --no-deps --all-features --locked
@@ -332,7 +340,8 @@ release:
 
 # Fuzz a target of any <crate>/fuzz/ by name: `just fuzz amf0 -- -max_total_time=300`.
 # `just fuzz --minimize amf0` shrinks its corpus. The .#fuzz shell supplies nightly Rust
-# and cargo-fuzz (install both on Windows). `just test` replays regressions on stable.
+# and cargo-fuzz (install both on Windows). `just test` replays regressions on stable, and
+# `just reference` those of kodecs-h264-reference's FFmpeg-backed targets.
 [positional-arguments]
 fuzz *args: fetch-builds
 	#!/usr/bin/env bash
@@ -384,7 +393,7 @@ fuzz *args: fetch-builds
 		export RUSTUP_TOOLCHAIN=nightly
 		fuzz_command=(cargo fuzz)
 	elif [[ $crate == kodecs-h264-reference ]]; then
-		# Its differential target loads OpenH264 and binds libavcodec, from the .#reference shell.
+		# Its targets load OpenH264 and bind libavcodec, from the .#reference shell.
 		fuzz_command=(nix develop .#reference --command "${fuzz_command[@]}")
 	fi
 	# Fat LTO drops sanitizer-coverage globals ASan references; keep symbols for reports.

@@ -131,13 +131,12 @@ impl Library {
 		check(err)?;
 		assert!(!inner.is_null(), "libopus returned no decoder and no error");
 		// Owned from here, so an error below frees it.
-		let decoder = Decoder {
+		let mut decoder = Decoder {
 			library: self,
 			inner,
 			channels: config.mapping.table.len(),
 		};
-		// SAFETY: `inner` is live and OPUS_SET_GAIN takes one int.
-		check(unsafe { (self.decoder_ctl)(inner, OPUS_SET_GAIN_REQUEST, c_int::from(config.gain)) })?;
+		decoder.set_gain(config.gain)?;
 		Ok(decoder)
 	}
 
@@ -243,6 +242,12 @@ impl Decode for Decoder {
 	fn reset(&mut self) -> Result<(), Error> {
 		// SAFETY: `inner` is live and OPUS_RESET_STATE takes no arguments.
 		check(unsafe { (self.library.decoder_ctl)(self.inner, OPUS_RESET_STATE) })?;
+		Ok(())
+	}
+
+	fn set_gain(&mut self, gain: i16) -> Result<(), Error> {
+		// SAFETY: `inner` is live and OPUS_SET_GAIN takes one int.
+		check(unsafe { (self.library.decoder_ctl)(self.inner, OPUS_SET_GAIN_REQUEST, c_int::from(gain)) })?;
 		Ok(())
 	}
 

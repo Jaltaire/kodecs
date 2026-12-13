@@ -58,6 +58,8 @@ pub mod channel;
 pub mod constants;
 pub mod context;
 pub mod core;
+#[cfg(any(test, feature = "fuzz"))]
+pub mod fuzz;
 pub mod keys;
 pub mod loop_;
 pub mod main_loop;

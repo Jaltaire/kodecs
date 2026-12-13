@@ -18,5 +18,12 @@ test = false
 doc = false
 bench = false
 
+[[bin]]
+name = "h265_differential"
+path = "fuzz_targets/h265_differential.rs"
+test = false
+doc = false
+bench = false
+
 # Its own workspace: it builds on nightly, apart from the crates.
 [workspace]

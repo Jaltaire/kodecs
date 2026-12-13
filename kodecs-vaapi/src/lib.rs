@@ -45,7 +45,9 @@ mod color;
 pub mod dmabuf;
 pub mod vpp;
 
-#[cfg(test)]
+#[cfg(any(test, feature = "fuzz"))]
+pub mod fuzz;
+#[cfg(any(test, feature = "fuzz"))]
 mod mock;
 #[cfg(test)]
 mod test;
