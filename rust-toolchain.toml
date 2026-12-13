@@ -2,4 +2,7 @@
 # The build toolchain, matching moq-dev/moq's so the shared mbx cache serves
 # both repositories. Each crate's lower `rust-version` is what users see.
 channel = "1.98.1"
+# Skip rust-docs (740 MB on x86_64 Linux) when assembling the dev shell.
+# rustc still provides rustdoc for cargo doc and doctests.
+profile = "minimal"
 components = ["rustfmt", "clippy"]

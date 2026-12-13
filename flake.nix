@@ -1,9 +1,8 @@
 {
   description = "kodecs - reusable media crates";
 
-  # moq-dev/moq's binary cache, which already holds this shell's toolchain.
-  # --accept-flake-config opts into it for one command; `fallback` builds
-  # whatever the cache has expired instead of failing the substitution.
+  # Opt into moq-dev/moq's binary cache with --accept-flake-config.
+  # `fallback` allows local builds if a cached path expires.
   nixConfig = {
     extra-substituters = [ "https://nix.moq.dev" ];
     extra-trusted-public-keys = [
