@@ -42,6 +42,7 @@ pub struct Decoder {
 	rate: SampleRate,
 	streams: Vec<Stream>,
 	table: Vec<u8>,
+	/// One stream's PCM, sized for the longest packet.
 	scratch: Vec<f32>,
 }
 
@@ -68,11 +69,16 @@ impl Decoder {
 		for index in 0..streams {
 			decoders.push(Stream::new(rate, if index < coupled { 2 } else { 1 })?);
 		}
+		// One stream's samples of the longest packet, 120 ms, so no decode allocates.
+		let mut scratch = Vec::new();
+		let scratch_len = rate as usize * 3 / 25 * if coupled > 0 { 2 } else { 1 };
+		scratch.try_reserve_exact(scratch_len).map_err(|_| Error::AllocFail)?;
+		scratch.resize(scratch_len, 0.0);
 		Ok(Self {
 			rate,
 			streams: decoders,
 			table: mapping.table.clone(),
-			scratch: Vec::new(),
+			scratch,
 		})
 	}
 
@@ -111,7 +117,7 @@ impl Decoder {
 			if !capacity.is_multiple_of(rate / 400) {
 				return Err(Error::BadArg);
 			}
-			return self.decode_streams(std::iter::repeat_n(None, self.streams.len()), capacity, pcm);
+			return self.decode_streams((0..self.streams.len()).map(|_| Ok(None)), capacity, pcm);
 		}
 		if self.streams.len() == 1 {
 			let parsed = Packet::parse(packet)?;
@@ -119,39 +125,33 @@ impl Decoder {
 			if samples > capacity {
 				return Err(Error::BufferTooSmall);
 			}
-			return self.decode_streams(std::iter::once(Some(&parsed)), samples, pcm);
+			return self.decode_streams(std::iter::once(Ok(Some(parsed))), samples, pcm);
 		}
 
-		// Validate every elementary packet and their common duration before decoding any.
-		let mut rest = packet;
-		let mut packets = Vec::new();
-		packets
-			.try_reserve_exact(self.streams.len())
-			.map_err(|_| Error::AllocFail)?;
+		// Validate every elementary packet and their common duration before decoding any, then
+		// parse them again to decode, which costs less than keeping them.
 		let mut samples = 0;
-		for index in 0..self.streams.len() {
-			let parsed = if index + 1 == self.streams.len() {
-				Packet::parse(rest)?
-			} else {
-				Packet::parse_self_delimited(rest)?
-			};
-			let duration = parsed.samples(self.rate);
+		for (index, parsed) in elementary(packet, self.streams.len()).enumerate() {
+			let duration = parsed?.samples(self.rate);
 			if index != 0 && duration != samples {
 				return Err(Error::InvalidPacket);
 			}
 			samples = duration;
-			rest = &rest[parsed.packet_bytes()..];
-			packets.push(parsed);
 		}
 		if samples > capacity {
 			return Err(Error::BufferTooSmall);
 		}
-		self.decode_streams(packets.iter().map(Some), samples, pcm)
+		self.decode_streams(
+			elementary(packet, self.streams.len()).map(|parsed| parsed.map(Some)),
+			samples,
+			pcm,
+		)
 	}
 
+	/// Decode each stream's packet, or conceal it when `None`, into its channels of `pcm`.
 	fn decode_streams<'a>(
 		&mut self,
-		packets: impl Iterator<Item = Option<&'a Packet<'a>>>,
+		packets: impl Iterator<Item = Result<Option<Packet<'a>>, Error>>,
 		samples: usize,
 		pcm: &mut [f32],
 	) -> Result<usize, Error> {
@@ -160,15 +160,8 @@ impl Decoder {
 		let mut first = 0;
 		for (stream, packet) in self.streams.iter_mut().zip(packets) {
 			let end = first + stream.channels;
-			let needed = samples * stream.channels;
-			if self.scratch.len() < needed {
-				self.scratch
-					.try_reserve_exact(needed - self.scratch.len())
-					.map_err(|_| Error::AllocFail)?;
-				self.scratch.resize(needed, 0.0);
-			}
-			let scratch = &mut self.scratch[..needed];
-			stream.decode(packet, scratch)?;
+			let scratch = &mut self.scratch[..samples * stream.channels];
+			stream.decode(packet?.as_ref(), scratch)?;
 			for (channel, &source) in self.table.iter().enumerate() {
 				let source = usize::from(source);
 				if (first..end).contains(&source) {
@@ -209,6 +202,20 @@ impl Decoder {
 		}
 		Ok(())
 	}
+}
+
+/// The `streams` elementary packets of a multistream `packet`: each self-delimited but the last.
+fn elementary(packet: &[u8], streams: usize) -> impl Iterator<Item = Result<Packet<'_>, Error>> {
+	let mut rest = packet;
+	(0..streams).map(move |index| {
+		let parsed = if index + 1 == streams {
+			Packet::parse(rest)?
+		} else {
+			Packet::parse_self_delimited(rest)?
+		};
+		rest = &rest[parsed.packet_bytes()..];
+		Ok(parsed)
+	})
 }
 
 #[cfg(test)]

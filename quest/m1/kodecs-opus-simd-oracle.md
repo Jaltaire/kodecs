@@ -49,7 +49,3 @@ Implementation:
     `pvq_search`, `nsq_del_dec`, `resampler`, `comb_filter`, and `gemm_accum`
     so `swole sim` verifies instruction-count wins and confirms LLVM vectorizes
     `Isa::Avx2` over `Isa::Baseline`.
-
-## Required
-
-- [Opus decode scratch](/quest/m1/kodecs-opus-decode-scratch.md) - lands the decode scratch refactor first to avoid conflicts in `kodecs-opus`

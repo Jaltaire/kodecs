@@ -268,14 +268,28 @@ impl Stream {
 
 	fn decode_silk(
 		&mut self,
-		mut range: Option<&mut range::Decoder<'_>>,
+		range: Option<&mut range::Decoder<'_>>,
 		pcm: &mut [f32],
 		samples: usize,
 	) -> Result<(), Error> {
-		let f10 = self.rate / 100;
 		self.silk_control.payload_ms = (1000 * samples / self.rate).max(10) as u32;
-		let mut scratch = [0.0; MAX_10_MS_STEREO];
-		let out: &mut [f32] = if samples < f10 { &mut scratch } else { pcm };
+		if samples >= self.rate / 100 {
+			return self.decode_silk_into(range, pcm, samples);
+		}
+		// SILK codes at least 10 ms, so a shorter concealment decodes that much aside.
+		let mut short = [0.0; MAX_10_MS_STEREO];
+		self.decode_silk_into(range, &mut short, samples)?;
+		pcm.copy_from_slice(&short[..pcm.len()]);
+		Ok(())
+	}
+
+	/// Decode `samples` per channel, or at least 10 ms, into `out`.
+	fn decode_silk_into(
+		&mut self,
+		mut range: Option<&mut range::Decoder<'_>>,
+		out: &mut [f32],
+		samples: usize,
+	) -> Result<(), Error> {
 		let mut done = 0;
 		while done < samples {
 			let offset = done * self.channels;
@@ -291,9 +305,6 @@ impl Stream {
 				}
 				Err(_) => return Err(Error::Internal),
 			}
-		}
-		if samples < f10 {
-			pcm.copy_from_slice(&scratch[..pcm.len()]);
 		}
 		Ok(())
 	}

@@ -65,6 +65,8 @@ pub(crate) struct Decoder {
 	old_log_e2: [f32; 2 * BANDS],
 	background_log_e: [f32; 2 * BANDS],
 	lpc: [[f32; LPC_ORDER]; 2],
+	/// The inverse MDCT's FFT buffer, which holds nothing between calls.
+	mdct_scratch: mdct::Scratch,
 }
 
 /// What a frame decode reads.
@@ -111,6 +113,7 @@ impl Decoder {
 			old_log_e2: [0.0; 2 * BANDS],
 			background_log_e: [0.0; 2 * BANDS],
 			lpc: [[0.0; LPC_ORDER]; 2],
+			mdct_scratch: [Default::default(); _],
 		};
 		decoder.reset();
 		Ok(decoder)
@@ -474,9 +477,10 @@ impl Decoder {
 		let denormalise = |x: &[f32], freq: &mut [f32], log_e: &[f32]| {
 			bands::denormalise(x, freq, log_e, start, eff_end, m, downsample, silence);
 		};
-		let imdct = |freq: &[f32], out: &mut [f32; BUFFER]| {
+		let scratch = &mut self.mdct_scratch;
+		let mut imdct = |freq: &[f32], out: &mut [f32; BUFFER]| {
 			for b in 0..blocks {
-				mdct::backward(&freq[b..], blocks, &mut out[out_start + nb * b..], shift);
+				mdct::backward(&freq[b..], blocks, &mut out[out_start + nb * b..], shift, scratch);
 			}
 		};
 		let mut freq = [0.0f32; MAX_FRAME];
