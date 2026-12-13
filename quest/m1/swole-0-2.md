@@ -22,8 +22,9 @@ which switched `just test` to `swole test` on the pinned 0.1.1:
 - Its `swole bench --report` writes `schema_version` 3; the Nightly's
   "Report benchmark changes" step rejects all but 1.
 - It deletes `swole bench --shard`
-  ([kixel-ai/swole#315](https://github.com/kixel-ai/swole/pull/315)), which
-  [bench-nightly](/quest/m1/bench-nightly.md)'s plan shards the Nightly with.
+  ([kixel-ai/swole#315](https://github.com/kixel-ai/swole/pull/315));
+  [bench-nightly](/quest/m1/bench-nightly.md) now plans on 0.2's
+  `--benchmarks` instead.
 - 0.2.0 still requires the bench crates' `swole` to be its exact release;
   wire-protocol versioning
   ([kixel-ai/swole#342](https://github.com/kixel-ai/swole/pull/342)) landed
@@ -35,9 +36,9 @@ which switched `just test` to `swole test` on the pinned 0.1.1:
 ## Waiting
 
 - Maintainer: Bump swole to 0.2 now, or stay on 0.1.1 until `vango test` replaces `swole test`?
-  - Bump now (Recommended) - one clippy build instead of two, bench checks in parallel, and cached test passes shared across worktrees and runners; costs a Nightly report update and re-planning bench-nightly's sharding, which 0.2 deleted
+  - Bump now (Recommended) - one clippy build instead of two, bench checks in parallel, and cached test passes shared across worktrees and runners; costs a Nightly report update, and unblocks bench-nightly, whose plan builds on 0.2
   - Stay on 0.1.1 - no churn on a runner swole plans to retire, keeps the separate clippy pass and serial bench checks
 
 ## Related
 
-- [bench-nightly](/quest/m1/bench-nightly.md) - also bumps swole, for sharding 0.2 no longer has
+- [bench-nightly](/quest/m1/bench-nightly.md) - requires this bump to fail Nightly on 0.2's regression verdicts

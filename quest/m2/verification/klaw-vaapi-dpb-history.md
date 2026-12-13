@@ -1,9 +1,9 @@
-# [S] Model-check kodecs-vaapi H.264 and H.265 DPBs with kla::history
+# [S] Model-check kodecs-vaapi H.264 and H.265 DPBs with klaw::history
 
 ## Goal
 
 Exhaustively check bounded picture-management sequences on `kodecs-vaapi`'s
-real H.264 and H.265 `Dpb<u8>` state machines using `kla::history` inside
+real H.264 and H.265 `Dpb<u8>` state machines using `klaw::history` inside
 `just test` / `just ci` on Linux (without GPU hardware), catching buffer-limit,
 bumping, POC-ordering, and surface-handle leaks without refactoring H.265's
 `Rc<RefCell<PictureData>>`. Non-goals: re-proving `kodecs-h264`'s Verus-verified
@@ -11,22 +11,24 @@ DPB or modeling libva FFI calls (covered by the offline `VaApi` mock in `kodecs-
 
 ## Plan
 
-Settled (2026-12-11, `/quest-plan`):
+Settled (2026-12-11, `/quest-plan`; updated 2026-12-12, `/quest-plan` — `kixel-ai/kla`
+renamed to `kixel-ai/klaw`, whose `0.4.1` release shipped `klaw::history`,
+clearing the upstream wait):
 
-- ✅ Use bounded `kla::history` on `kodecs-vaapi`'s H.264 and H.265 `Dpb<u8>`
-  once released rather than expanding Verus off `kodecs-h264` or refactoring
+- ✅ Use bounded `klaw::history` on `kodecs-vaapi`'s H.264 and H.265 `Dpb<u8>`
+  rather than expanding Verus off `kodecs-h264` or refactoring
   H.265's `Rc<RefCell<PictureData>>` into `Clone + Eq + Hash` (rejected:
   skipping VA-API DPBs or re-expanding Verus).
 - ✅ Run both models in `just test` / `just ci` on Linux with
-  `kla.opt-level = 3` in `[profile.dev.package]` and depth bounds tuned to a few
+  `klaw.opt-level = 3` in `[profile.dev.package]` and depth bounds tuned to a few
   seconds total (rejected: Nightly-only `#[ignore]` models).
 
 Implementation:
 
-- Add `kla` (at the release shipping `kla::history`) under
+- Add the latest `klaw` (`0.5.0` at planning) under
   `[target.'cfg(target_os = "linux")'.dev-dependencies]` in
   `kodecs-vaapi/Cargo.toml` (so non-Linux builds keep `kodecs-vaapi` as a
-  zero-dep stub), and ensure `kla.opt-level = 3` is set in root `Cargo.toml`
+  zero-dep stub), and ensure `klaw.opt-level = 3` is set in root `Cargo.toml`
   `[profile.dev.package]`.
 - **H.264 DPB history model (`codec/h264/dpb.rs`)**:
   - Replay a small 3-slot `Dpb<u8>` across bounded sequences (depth 4 to 5) of
@@ -56,7 +58,3 @@ Implementation:
 ## Hosts
 
 - linux - `kodecs-vaapi` is Linux-only (`#![cfg(target_os = "linux")]`)
-
-## Waiting
-
-- kixel-ai/kla: release `kla` with the bounded `History` API (`https://github.com/kixel-ai/kla/blob/main/quest/m1/history/serial.md`); verify with `cargo info kla` and `https://docs.rs/kla`

@@ -3,6 +3,6 @@
 ## Goal
 
 Give `kodecs`'s codecs, protocols, and Linux FFI crates the fuzz targets,
-`kla` model checks, Miri/sanitizer jobs, live-peer interop tests, cross-kernel
+`klaw` model checks, Miri/sanitizer jobs, live-peer interop tests, cross-kernel
 conformance, and decoder/Opus microbenchmarks needed to optimize aggressively
 without weakening correctness or slowing the merge queue (`just ci`).
