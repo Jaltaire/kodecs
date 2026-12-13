@@ -28,12 +28,9 @@ pub struct Fd(pub i64);
 pub struct Choice<T: CanonicalFixedSizedPod>(pub ChoiceFlags, pub ChoiceEnum<T>);
 
 bitflags! {
-	/// [`Choice`] flags
+	/// [`Choice`] flags. SPA defines none, so use [`ChoiceFlags::empty`].
 	#[derive(Debug, PartialEq, Eq, Clone, Copy)]
-	pub struct ChoiceFlags: u32 {
-		/// Placeholder bit with no defined SPA meaning. Leave it unset.
-		const _FAKE = 1;
-	}
+	pub struct ChoiceFlags: u32 {}
 }
 
 #[derive(Debug, PartialEq, Eq, Clone)]

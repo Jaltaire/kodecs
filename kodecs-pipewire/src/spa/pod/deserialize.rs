@@ -1,5 +1,6 @@
 use super::{
 	CanonicalFixedSizedPod as Fixed, ChoiceValue, Object, PodObject, Property, Value, ValueArray,
+	frame::Codec,
 	frame::{invalid, split, word},
 };
 use crate::spa::{
@@ -43,7 +44,7 @@ fn object(body: &[u8]) -> Result<Object> {
 		properties,
 	})
 }
-fn choice<T: Fixed>(kind: u32, flags: u32, values: &[T]) -> Result<Choice<T>> {
+fn choice<T: Fixed + Codec>(kind: u32, flags: u32, values: &[T]) -> Result<Choice<T>> {
 	let (&default, rest) = values.split_first().ok_or_else(invalid)?;
 	let c = match (kind, rest) {
 		(sys::SPA_CHOICE_None, _) => ChoiceEnum::None(default),

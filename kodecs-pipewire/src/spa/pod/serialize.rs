@@ -1,4 +1,4 @@
-use super::{CanonicalFixedSizedPod as Fixed, ChoiceValue, Value, ValueArray, frame::invalid};
+use super::{CanonicalFixedSizedPod as Fixed, ChoiceValue, Value, ValueArray, frame::Codec, frame::invalid};
 use crate::spa::{
 	sys,
 	utils::{Choice, ChoiceEnum},
@@ -20,14 +20,14 @@ impl PodSerializer {
 fn word(out: &mut Vec<u8>, value: u32) {
 	out.extend(value.to_ne_bytes());
 }
-fn array<T: Fixed>(out: &mut Vec<u8>, values: &[T]) {
+fn array<T: Fixed + Codec>(out: &mut Vec<u8>, values: &[T]) {
 	word(out, T::SIZE as u32);
 	word(out, T::TYPE);
 	for value in values {
 		value.encode(out);
 	}
 }
-fn choice<T: Fixed>(out: &mut Vec<u8>, choice: &Choice<T>) {
+fn choice<T: Fixed + Codec>(out: &mut Vec<u8>, choice: &Choice<T>) {
 	use ChoiceEnum::*;
 	let kind = match choice.1 {
 		None(_) => sys::SPA_CHOICE_None,
