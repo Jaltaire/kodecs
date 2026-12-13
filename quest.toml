@@ -1,0 +1,53 @@
+# The gate `just ci` runs on Linux and macOS, and so the merge queue (queue-build.yml): each test
+# runs its justfile recipe, at once with the others once the fast phase passes, and is skipped when
+# its inputs match a pass this user recorded on this host (~/.cache/quest/tasks). `paths` and
+# `inputs` name every file a recipe reads; a pinned input it fetches is covered by inputs.txt.
+
+[repo]
+# Every test runs a recipe.
+invalidate_all = ["justfile"]
+# The Nix the flake imports; flake.nix and flake.lock count already.
+shell = ["nix/"]
+
+# The quest tree, and the root files `quest check` also reads, so any change runs it.
+[tests.quest-check]
+tier = "gate"
+phase = "fast"
+run = "just quest-check"
+
+[tests.lint]
+tier = "gate"
+phase = "fast"
+paths = ["kodecs-*/", "Cargo.toml", "Cargo.lock", ".rustfmt.toml"]
+run = "just lint"
+
+# Every default member, which kodecs-h264-reference is not; nothing depends on it.
+[tests.clippy]
+tier = "gate"
+paths = ["kodecs-*/", "Cargo.toml", "Cargo.lock", "rust-toolchain.toml", "inputs.txt"]
+exclude = ["kodecs-h264-reference/"]
+run = "just clippy"
+
+# It runs in the .#reference-build shell, whose derivation the digest leaves out, so the flake is an
+# input as well as a selector.
+[tests.clippy-reference]
+tier = "gate"
+os = ["linux"]
+paths = ["kodecs-*/", "Cargo.toml", "Cargo.lock", "rust-toolchain.toml", "inputs.txt"]
+inputs = ["flake.nix", "flake.lock", "nix/"]
+run = "just clippy-reference"
+
+[tests.test]
+tier = "gate"
+paths = ["kodecs-*/", "Cargo.toml", "Cargo.lock", "rust-toolchain.toml", "inputs.txt"]
+exclude = ["kodecs-h264-reference/"]
+run = "just test"
+
+# kodecs-h264's sources that kodecs-h264/verify/lib.rs proves, in the .#verus shell, whose
+# derivation the digest leaves out, so the flake is an input as well as a selector.
+[tests.verify]
+tier = "gate"
+os = ["linux"]
+paths = ["kodecs-h264/src/", "kodecs-h264/verify/"]
+inputs = ["flake.nix", "flake.lock", "nix/"]
+run = "just verify"

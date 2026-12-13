@@ -24,7 +24,7 @@ Run inside the Nix dev shell so local tooling matches the merge queue:
 nix develop --command just check  # lint, format, and compile checks
 nix develop --command just test   # tests
 nix develop --command just verify # Verus proofs, Linux only
-nix develop --command just ci     # all of the above: what the merge queue runs
+nix develop --command just ci     # all of the above: what the merge queue runs, skipping checks whose inputs are unchanged (quest.toml)
 nix develop --command just fix    # fix what the checks can
 nix develop --command just reference  # OpenH264 and FFmpeg (kodecs-h264-reference), which just ci only compiles, on Linux
 nix develop --command just v4l2   # kodecs-v4l's tests against the vivid virtual camera

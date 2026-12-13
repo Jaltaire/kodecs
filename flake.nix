@@ -3,10 +3,16 @@
 
   # Opt into moq-dev/moq's binary cache with --accept-flake-config.
   # `fallback` allows local builds if a cached path expires.
+  # nix.kixel.quest serves the toolchains the quest input pins, and quest.toml
+  # requires it (`quest check`).
   nixConfig = {
-    extra-substituters = [ "https://nix.moq.dev" ];
+    extra-substituters = [
+      "https://nix.moq.dev"
+      "https://nix.kixel.quest"
+    ];
     extra-trusted-public-keys = [
       "nix.moq.dev-1:BZ0DtCypDFv1ESX3hxuB42yc0vitSA1YHojSmVwB5bk="
+      "nix.kixel.quest-2:VxG5pPqlpBKsAoH+pudaBvTehL5DRBbkMtblKZnK8qY="
     ];
     fallback = true;
   };
@@ -118,6 +124,19 @@
 
               # Skills invoke quest directly, so keep it ahead of host installs.
               export PATH="${quest-cli}/bin:$PATH"
+
+              # Names the checkout this shell was entered for, so `quest test` runs quest.toml's
+              # tasks here instead of entering the shell again, which nests TMPDIR deep enough to
+              # overflow kodecs-pipewire's socket paths; quest checks the shells match first.
+              QUEST_DEV_SHELL=$PWD
+              while [ ! -f "$QUEST_DEV_SHELL/flake.nix" ] && [ "$QUEST_DEV_SHELL" != / ]; do
+                QUEST_DEV_SHELL=$(dirname "$QUEST_DEV_SHELL")
+              done
+              if [ -f "$QUEST_DEV_SHELL/flake.nix" ]; then
+                export QUEST_DEV_SHELL
+              else
+                unset QUEST_DEV_SHELL
+              fi
             '';
           };
 

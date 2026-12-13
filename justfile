@@ -90,11 +90,18 @@ fetch-bench base="": fetch-decoders
 	fi
 
 # Lint, format-check, and compile every crate. kodecs-h264-reference compiles on Linux alone, in the
-# flake's .#reference-build shell, which skips OpenH264; `just reference` runs it.
-check: fetch-builds
+# flake's .#reference-build shell, which skips OpenH264; `just reference` runs it. Each part is a
+# quest.toml task, which `just ci` skips when its inputs match a pass this host recorded.
+check: quest-check lint clippy clippy-reference
+
+[private]
+quest-check:
+	quest check
+
+[private]
+lint:
 	#!/usr/bin/env bash
 	set -euo pipefail
-	quest check
 	# Doc examples compile, and run unless they need hardware (`no_run`); an ignored one drifts unseen.
 	# grep exits 1 on no match; 0 is a match and 2 an error, and both fail.
 	found=0
@@ -103,23 +110,31 @@ check: fetch-builds
 		echo 'use no_run, not ignore, for a doc example that cannot run here' >&2
 		exit 1
 	fi
+	cargo fmt --all --check
+	cargo shear
+	cargo sort --workspace --check
+
+[private]
+clippy: fetch-builds
 	# No --workspace: the default members leave out kodecs-h264-reference.
 	cargo clippy --all-targets --all-features --locked -- -D warnings
 	# kodecs-h264's syntax alone, as kodecs-h265 takes it, which the workspace's feature
 	# unification would otherwise hide.
 	cargo clippy -p kodecs-h264 -p kodecs-h265 --no-default-features --locked -- -D warnings
-	# Its tests and benches, so a kodecs-h264 API change that breaks them fails here, not in the
-	# Nightly. Windows has no Nix for the C libraries it binds, and the Linux merge queue covers it.
+	RUSTDOCFLAGS="-D warnings" cargo doc --no-deps --all-features --locked
+
+# Its tests and benches, so a kodecs-h264 API change that breaks them fails here, not in the
+# Nightly. Windows has no Nix for the C libraries it binds, and the Linux merge queue covers it.
+[private]
+clippy-reference: fetch-builds
+	#!/usr/bin/env bash
+	set -euo pipefail
 	if [ "$(uname -s)" = Linux ]; then
 		nix develop .#reference-build --command \
 			cargo clippy -p kodecs-h264-reference --all-targets --all-features --locked -- -D warnings
 	else
 		echo "just check: skipped kodecs-h264-reference, as it needs Nix's FFmpeg, x264, and libvmaf on Linux" >&2
 	fi
-	RUSTDOCFLAGS="-D warnings" cargo doc --no-deps --all-features --locked
-	cargo fmt --all --check
-	cargo shear
-	cargo sort --workspace --check
 
 # Run every crate's tests, doctests included, but kodecs-h264-reference's (`just reference`).
 test: fetch-tests
@@ -281,8 +296,18 @@ verify:
 	nix develop .#verus --command cargo verus verify --locked --manifest-path kodecs-h264/verify/Cargo.toml \
 		--target-dir "${CARGO_TARGET_DIR:-target}/verus"
 
-# The gate the merge queue runs (queue-build.yml); run it before pushing.
-ci: check test verify
+# The gate the merge queue runs (queue-build.yml); run it before pushing. Elsewhere than Windows it
+# runs quest.toml's gate tasks at once, each skipped when its inputs match a pass this host
+# recorded (`quest test --help`); `--no-cache` runs them all. Windows ignores the arguments.
+[positional-arguments]
+ci *args:
+	#!/usr/bin/env bash
+	set -euo pipefail
+	# Git Bash on Windows has no Nix for the tasks' shells, so it runs the recipes in turn.
+	if command -v cygpath > /dev/null; then
+		exec just check test verify
+	fi
+	exec quest test --tier gate --all "$@"
 
 # Fix what the checks can fix themselves.
 fix: fetch-builds
