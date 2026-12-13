@@ -56,7 +56,8 @@ as its bytes become final. The last chunk includes the reconstruction when avail
   key request. Both modes disable B frames and lookahead. `encode::Rate` selects a fixed QP
   or a target bitrate with a one-frame rate buffer where available.
 - `kodecs::Encoder` puts kodecs-h264's encoder behind the trait, I and P pictures at a fixed QP on
-  one thread, with its reconstruction.
+  one thread, with its reconstruction. It refuses a bitrate, since kodecs-h264's rate buffer is
+  a second long, not one frame.
 - `metrics::quality` measures PSNR (Y, Cb, Cr weighted 6:1:1) and luma SSIM against the source,
   and `metrics::bd_rate` the Bjøntegaard delta rate between two curves, interpolating each with a
   monotone piecewise cubic over its efficient points.

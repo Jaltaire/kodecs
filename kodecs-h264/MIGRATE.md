@@ -7,6 +7,12 @@ The first frame always starts with the SPS, PPS and an IDR picture. Pass
 `false` for P pictures after it and `true` to start another sequence. To keep
 every picture intra, pass `true` on every call. Each such picture is now an IDR.
 
+`encode::Config`'s `qp` is now `rate`, an `encode::Rate`. Replace `config.qp = qp` with
+`config.rate = Rate::Quantizer(qp)`; `Config::new` still starts at QP 26. To hold a bitrate
+instead, set `Rate::Variable { bitrate }` or `Rate::Constant { bitrate }`, in bits per second.
+The rate is fixed for the encoder's life: make a new `Encoder` to change it. A bitrate can raise
+the stream's level, and `Encoder::new` fails with `Level` on one past every level's `MaxBR`.
+
 ## kodecs-h264 0.3 -> 0.4
 
 `Decoder` takes each NAL unit through a `Decoding` handle that `Decoder::unit(tag)` returns,

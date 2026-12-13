@@ -26,8 +26,8 @@ pub enum Codec {
 	},
 	/// OpenH264's real-time camera mode.
 	OpenH264,
-	/// kodecs-h264, which holds no bitrate, so only at fixed QPs: [`Mode::LiveQp`] and
-	/// [`Mode::Intra`].
+	/// kodecs-h264, whose rate buffer is a second long rather than [`Mode::Live`]'s one frame,
+	/// so only at fixed QPs: [`Mode::LiveQp`] and [`Mode::Intra`].
 	Kodecs,
 }
 

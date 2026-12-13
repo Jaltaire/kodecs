@@ -35,13 +35,16 @@ is progressive 8-bit 4:2:0 within its level.
   bytes after it are checked: damage there is reported after the picture, by the
   unit's later `push` or `finish`.
 - `Encoder::encode(frame, key, out)` appends an 8-bit 4:2:0 frame as Annex B at
-  the fixed QP in `encode::Config`. The first frame and each frame with `key`
+  the `encode::Rate` in `encode::Config`: a fixed QP, or a target bitrate held on
+  average (`Variable`) or also within a one-second buffer (`Constant`), WebCodecs'
+  `bitrateMode`s. Each frame's QP follows its predicted bits, so no frame is
+  dropped. The first frame and each frame with `key`
   set start with the SPS, PPS and an IDR picture. Every other picture is a P
   picture predicted from the previous reconstruction. The encoder tries skip,
   16x16 motion compensation to quarter-pixel precision, and 16x16 and 4x4 intra
   prediction. It writes CAVLC, using `I_PCM` for macroblocks that overflow.
   `reconstruction()` returns the deblocked picture. Tests compare it bit for
-  bit with this decoder, FFmpeg, and OpenH264. Rate control comes next.
+  bit with this decoder, FFmpeg, and OpenH264.
 
 `Decoder` and `Encoder` sit behind the default `decode` and `encode` features;
 `default-features = false` leaves the syntax alone, as `kodecs-h265` takes it.

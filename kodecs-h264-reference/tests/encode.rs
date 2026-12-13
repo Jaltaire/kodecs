@@ -261,3 +261,82 @@ fn check_keys(frames: &[source::Frame], encoder: &mut dyn Encoder, qp: u8) -> En
 	}
 	encoded
 }
+
+/// kodecs-h264's bitrate modes on the camera and screen sources at the live bitrate
+/// [`settings`] picks, with a key frame requested halfway: each stream, its slices' QPs varying,
+/// decodes in all three decoders to the reconstruction. Prints each mode's achieved bitrate
+/// against its target, and its PSNR, with `--nocapture`, for a reader to judge, since no
+/// threshold fits every source.
+#[test]
+fn kodecs_rate() {
+	use std::num::NonZeroU32;
+
+	use kodecs_h264::PlaneRef;
+	use kodecs_h264::encode::{Config, Rate as KodecsRate};
+
+	for source in sources() {
+		if !(source.name.starts_with("camera") || source.name.starts_with("screen")) {
+			continue;
+		}
+		let Rate::Bitrate(target) = settings(source, 1).rate else {
+			unreachable!("live settings hold a bitrate");
+		};
+		let bitrate = NonZeroU32::new(target).unwrap();
+		let (width, height) = (source.frames[0].width, source.frames[0].height);
+		for (mode, rate) in [
+			("variable", KodecsRate::Variable { bitrate }),
+			("constant", KodecsRate::Constant { bitrate }),
+		] {
+			let mut config = Config::new(width as u32, height as u32, source.fps);
+			config.rate = rate;
+			let mut encoder = kodecs_h264::Encoder::new(config).unwrap();
+			let mut encoded = Encoded {
+				reconstruction: Some(Vec::with_capacity(source.frames.len())),
+				..Default::default()
+			};
+			for (n, frame) in source.frames.iter().enumerate() {
+				let picture = frame.picture(n as u64);
+				let planes = std::array::from_fn(|index| {
+					let (width, height) = picture.size(index);
+					PlaneRef {
+						data: picture.planes[index].data,
+						stride: picture.planes[index].stride,
+						width,
+						height,
+					}
+				});
+				let start = encoded.stream.len();
+				encoder
+					.encode(planes, n == source.frames.len() / 2, &mut encoded.stream)
+					.unwrap();
+				encoded.units.push(start..encoded.stream.len());
+				let recon = encoder.reconstruction();
+				let mut data = Vec::with_capacity(frame.data.len());
+				for index in 0..3 {
+					let plane = recon.plane(index);
+					for row in 0..plane.height {
+						data.extend_from_slice(&plane.data[row * plane.stride..][..plane.width]);
+					}
+				}
+				encoded
+					.reconstruction
+					.as_mut()
+					.unwrap()
+					.push(source::Frame { width, height, data });
+			}
+			check_encoded(source, &encoded).unwrap();
+			let (fps_num, fps_den) = source.fps;
+			let seconds = source.frames.len() as f64 * f64::from(fps_den) / f64::from(fps_num);
+			let achieved = 8.0 * encoded.stream.len() as f64 / seconds;
+			let quality = metrics::quality(&source.frames, encoded.reconstruction.as_ref().unwrap());
+			eprintln!(
+				"{} {mode}: {:.0} kbit/s of {:.0} ({:.2}x), PSNR {:.2} dB",
+				source.name,
+				achieved / 1000.0,
+				f64::from(target) / 1000.0,
+				achieved / f64::from(target),
+				quality.psnr,
+			);
+		}
+	}
+}

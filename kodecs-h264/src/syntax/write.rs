@@ -891,6 +891,12 @@ impl<'a> SliceHeaderBuilder<'a> {
 		self
 	}
 
+	/// `SliceQPY`, the PPS's `pic_init_qp` by default.
+	pub fn slice_qp(mut self, qp: i32) -> Self {
+		self.header.slice_qp = qp;
+		self
+	}
+
 	/// `idr_pic_id`, which IDR pictures require and others refuse.
 	pub fn idr_pic_id(mut self, id: u32) -> Self {
 		self.header.idr_pic_id = Some(id);

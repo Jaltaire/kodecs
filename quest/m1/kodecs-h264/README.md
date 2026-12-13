@@ -23,8 +23,8 @@ slices, and streams over their level's DPB and side limits, so remuxers such as
 `moq-mux` derive timestamps for them. Slice groups (FMO), data partitions B and C,
 SVC, and MVC fail with an error. The decoder's scope is progressive 8-bit 4:2:0
 up to High profile within its level; it fails every other stream with an error,
-never a guess. Its Constrained Baseline software encoder is
-[its own epic](/quest/m1/kodecs-h264/encoder/README.md). Out of scope:
+never a guess. Its Constrained Baseline software encoder, the native encoder
+behind rust2's web types, has the P frames and rate control they need. Out of scope:
 hardware encoders and decoders, Kani proofs, and a
 proof that the output matches the H.264 spec (conformance streams test it far
 more cheaply).
@@ -199,13 +199,16 @@ benchmark decisions above and the earlier 2026-12-10 `#231` benchmark line:
 
 Decided 2026-12-12 (maintainer), superseding the 2026-12-10 Scope line's
 encoder drop: ✅ keep the Constrained Baseline encoder as the native encoder
-behind rust2's web types, and add P frames and rate control
-([encoder epic](/quest/m1/kodecs-h264/encoder/README.md)) (rejected: deleting
-it). The real-time roadmap's sub-frame output, intra refresh, screen-content
-tools, and offline compression stay dropped.
+behind rust2's web types, and add P frames and rate control (rejected:
+deleting it). Keep with it its `kodecs-h264-harness` encode modules and
+`kodecs-h264-reference`'s x264, OpenH264-encoder, and libvmaf lineup, which
+`just compression` reports on demand, reversing the Benchmarks line's x264 and
+compression drop for the encoder alone; Nightly still tracks decoder speed and
+latency only, leaving the encoder's speed and quality ungated
+([#150](https://github.com/moq-dev/kodecs/issues/150), not planned). The
+real-time roadmap's sub-frame output, intra refresh, screen-content tools,
+multithreading, High profile encoding, and offline compression stay dropped.
 
 The spike proved the approach. The harness (`kodecs-h264-harness`, with
 OpenH264 and FFmpeg in `kodecs-h264-reference`) built the tests, and the clean parsers and writer are kodecs-h264's API.
-What remains is [the decoder](/quest/m1/kodecs-h264/decoder/README.md) (m1) and
-[the encoder's](/quest/m1/kodecs-h264/encoder/README.md) rate
-control (m1). Verus stays frozen on the existing verified surface.
+What remains is [the decoder](/quest/m1/kodecs-h264/decoder/README.md) (m1). Verus stays frozen on the existing verified surface.

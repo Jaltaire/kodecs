@@ -187,7 +187,7 @@ impl Encoder {
 	pub fn new(settings: &Settings) -> Result<Self> {
 		let Rate::Qp(qp) = settings.rate else {
 			return Err(Error::Unsupported(
-				"a bitrate for kodecs-h264, which has no rate control".into(),
+				"a bitrate with a one-frame buffer, where kodecs-h264's is a second long".into(),
 			));
 		};
 		if settings.threads != 1 {
@@ -195,7 +195,7 @@ impl Encoder {
 		}
 		let size = |value: usize| u32::try_from(value).map_err(|_| Error::Unsupported(format!("{value} pixels")));
 		let mut config = kodecs_h264::encode::Config::new(size(settings.width)?, size(settings.height)?, settings.fps);
-		config.qp = qp;
+		config.rate = kodecs_h264::encode::Rate::Quantizer(qp);
 		Ok(Self {
 			intra: settings.intra,
 			encoder: kodecs_h264::Encoder::new(config).map_err(|err| Error::Encoder(Box::new(err)))?,

@@ -53,6 +53,84 @@ fn satd(src: &Source, plane: &Plane, index: usize, x: usize, y: usize, w: usize,
 	sum
 }
 
+/// A frame's luma complexity, the SATD rate control predicts its bits from. Each macroblock
+/// takes the least of its [`SAMPLED`] blocks' SATD against their means, a cheap stand-in for
+/// intra prediction, and, with `reference`, its SATD against the reference at the best of a
+/// whole-sample search: zero motion and the left and upper macroblocks' vectors, refined a sample
+/// at a time while that helps.
+pub fn complexity(src: &Source, reference: Option<&Picture>, width_mbs: usize, height_mbs: usize) -> u64 {
+	let mut vectors = vec![[0i32; 2]; width_mbs];
+	let mut sum = 0;
+	for addr in 0..width_mbs * height_mbs {
+		let (mx, my) = (addr % width_mbs, addr / width_mbs);
+		let (x0, y0) = (16 * mx, 16 * my);
+		let mut intra = 0;
+		for d in SAMPLED {
+			let (x, y) = (x0 + d, y0 + d);
+			let mean = (0..4)
+				.map(|j| src.row(0, x, y + j)[..4].iter().map(|&s| u32::from(s)).sum::<u32>())
+				.sum::<u32>();
+			let flat = [((mean + 8) / 16) as u8; 16];
+			intra += satd4x4(src.row(0, x, y), src.strides[0], &flat, 4);
+		}
+		let Some(reference) = reference else {
+			sum += u64::from(intra);
+			continue;
+		};
+		let plane = &reference.planes[0];
+		// Within the padding motion compensation reads.
+		let (pad, (w, h)) = (PAD as i32, (plane.width as i32, plane.height as i32));
+		let range = [
+			-pad - x0 as i32..=w + pad - 16 - x0 as i32,
+			-pad - y0 as i32..=h + pad - 16 - y0 as i32,
+		];
+		let cost = |mv: [i32; 2]| {
+			let start = (y0 as i32 + mv[1] + pad) as usize * plane.stride + (x0 as i32 + mv[0] + pad) as usize;
+			SAMPLED
+				.into_iter()
+				.map(|d| {
+					satd4x4(
+						src.row(0, x0 + d, y0 + d),
+						src.strides[0],
+						&plane.data[start + d * plane.stride + d..],
+						plane.stride,
+					)
+				})
+				.sum::<u32>()
+		};
+		let within = |mv: &[i32; 2]| range[0].contains(&mv[0]) && range[1].contains(&mv[1]);
+		let left = if mx > 0 { vectors[mx - 1] } else { [0, 0] };
+		let mut best = [[0, 0], left, vectors[mx]]
+			.into_iter()
+			.filter(within)
+			.map(|mv| (cost(mv), mv))
+			.min()
+			.unwrap_or((u32::MAX, [0, 0]));
+		for _ in 0..SEARCH_STEPS {
+			let [x, y] = best.1;
+			let step = [[x - 1, y], [x + 1, y], [x, y - 1], [x, y + 1]]
+				.into_iter()
+				.filter(within)
+				.map(|mv| (cost(mv), mv))
+				.min()
+				.filter(|step| step.0 < best.0);
+			let Some(step) = step else { break };
+			best = step;
+		}
+		vectors[mx] = best.1;
+		sum += u64::from(intra.min(best.0));
+	}
+	sum
+}
+
+/// The most single-sample steps [`complexity`]'s search takes from its best candidate.
+const SEARCH_STEPS: usize = 4;
+
+/// The offsets of the 4x4 blocks on a macroblock's diagonal, a quarter of its blocks, which
+/// [`complexity`] samples: rate control learns how its estimate scales to bits, so it needn't
+/// count every block.
+const SAMPLED: [usize; 4] = [0, 4, 8, 12];
+
 /// The forward transform of the 4x4 residual at (`x`, `y`) of plane `index`: the source less
 /// the prediction in the picture.
 fn residual(src: &Source, plane: &Plane, index: usize, x: usize, y: usize) -> [i32; 16] {
