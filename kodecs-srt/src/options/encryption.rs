@@ -8,13 +8,16 @@ use super::*;
 /// This endpoint's media role on a connection using shared HaiCrypt keys.
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq, Hash)]
 pub enum MediaDirection {
+	/// Encrypt outgoing media only.
 	Send,
+	/// Decrypt incoming media only.
 	#[default]
 	Receive,
 }
 
 // https://datatracker.ietf.org/doc/html/draft-sharabayko-srt-00#section-6
 // https://github.com/Haivision/srt/blob/master/docs/features/encryption.md
+/// Optional passphrase encryption for one media direction.
 #[derive(Clone, Default, Debug, Eq, PartialEq)]
 pub struct Encryption {
 	/// Local media direction when a passphrase is set.
@@ -25,63 +28,18 @@ pub struct Encryption {
 	/// Shared passphrase (10–79 bytes), or `None` to disable encryption.
 	pub passphrase: Option<Passphrase>,
 
+	/// Packet intervals for changing and announcing stream keys.
 	pub km_refresh: KeyMaterialRefresh,
 }
 
+/// Stream key rotation schedule, measured in packets.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct KeyMaterialRefresh {
-	/// SRTO_KMREFRESHRATE
-	/// KM Refresh Period specifies the number of packets to be sent
-	/// before switching to the new SEK
-	///
-	/// The recommended KM Refresh Period is after 2^25 packets encrypted
-	/// with the same SEK are sent.
-	///
-	/// The number of packets to be transmitted after which the Stream Encryption Key (SEK), used to
-	/// encrypt packets, will be switched to the new one. Note that the old and new keys live in
-	/// parallel for a certain period of time (see SRTO_KMPREANNOUNCE) before and after the
-	/// switchover.
-	///
-	/// Having a preannounce period before switchover ensures the new SEK is installed at the
-	/// receiver before the first packet encrypted with the new SEK is received. The old key remains
-	/// active after switchover in order to decrypt packets that might still be in flight, or
-	/// packets that have to be retransmitted.
-	///
-	/// Default value: 0 - corresponds to 16777216 packets (2^24 or 0x1000000).
+	/// Packets per stream key, below 2³¹. Defaults to 16,777,216 packets.
 	pub period: PacketCount,
 
-	/// SRTO_KMPREANNOUNCE
-	/// KM Pre-Announcement Period specifies when a new key is announced
-	/// in a number of packets before key switchover.  The same value is
-	/// used to determine when to decommission the old key after
-	/// switchover.
-	///
-	/// The recommended KM Pre-Announcement Period is 4000 packets (i.e.
-	/// a new key is generated, wrapped, and sent at 2^25 minus 4000
-	/// packets; the old key is decommissioned at 2^25 plus 4000
-	/// packets).
-	///
-	/// The interval (defined in packets) between when a new Stream Encrypting Key (SEK) is sent and
-	/// when switchover occurs. This value also applies to the subsequent interval between when
-	/// switchover occurs and when the old SEK is decommissioned.
-	///
-	/// At SRTO_KMPREANNOUNCE packets before switchover the new key is sent (repeatedly, if
-	/// necessary, until it is confirmed by the receiver).
-	///
-	/// At the switchover point (see SRTO_KMREFRESHRATE), the sender starts encrypting and sending
-	/// packets using the new key. The old key persists in case it is needed to decrypt packets that
-	/// were in the flight window, or retransmitted packets.
-	///
-	/// The old key is decommissioned at SRTO_KMPREANNOUNCE packets after switchover.
-	///
-	/// The allowed range for this value is between 1 and half of the current value of
-	/// SRTO_KMREFRESHRATE. The minimum value should never be less than the flight window SRTO_FC
-	/// (i.e. the number of packets that have already left the sender but have not yet arrived at
-	/// the receiver).
-	///
-	/// The value of SRTO_KMPREANNOUNCE must not exceed (SRTO_KMREFRESHRATE - 1) / 2`.
-	///
-	/// Default value: 2^12
+	/// How many packets before rotation to announce the next key. Must be positive and
+	/// at most half the refresh period. Defaults to 4,096 packets.
 	pub pre_announcement_period: PacketCount,
 }
 
@@ -117,6 +75,7 @@ impl Validation for Encryption {
 }
 
 // https://github.com/Haivision/srt/blob/master/docs/API/API-socket-options.md#srto_passphrase
+/// Shared UTF-8 secret. Conversion rejects lengths outside 10–79 bytes.
 #[derive(Clone, Eq, PartialEq)]
 pub struct Passphrase(String);
 
@@ -132,6 +91,7 @@ impl TryFrom<String> for Passphrase {
 }
 
 impl Passphrase {
+	/// Borrow the unredacted UTF-8 bytes of the secret.
 	pub fn as_bytes(&self) -> &[u8] {
 		self.0.as_bytes()
 	}
@@ -156,16 +116,22 @@ impl Debug for Passphrase {
 }
 
 // https://github.com/Haivision/srt/blob/master/docs/API/API-socket-options.md#srto_pbkeylen
+/// AES key length. Conversion accepts 0, 16, 24 or 32 bytes.
 #[derive(Copy, Clone, Debug, Eq, PartialEq, Default)]
 pub enum KeySize {
+	/// Use the default caller key size or follow the caller as a listener.
 	#[default]
 	Unspecified,
+	/// Use a 16-byte key.
 	AES128,
+	/// Use a 24-byte key.
 	AES192,
+	/// Use a 32-byte key.
 	AES256,
 }
 
 impl KeySize {
+	/// Return the configured byte count, or zero for [`Self::Unspecified`].
 	pub fn as_raw(self) -> u8 {
 		use KeySize::*;
 		match self {
@@ -176,6 +142,7 @@ impl KeySize {
 		}
 	}
 
+	/// Return the byte count for key generation, defaulting to 16.
 	pub fn as_usize(self) -> usize {
 		use KeySize::*;
 		match self {

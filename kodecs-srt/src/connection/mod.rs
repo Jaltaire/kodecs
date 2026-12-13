@@ -27,17 +27,20 @@ use crate::{
 	statistics::SocketStatistics,
 };
 
+/// A completed handshake. Pass it to [`DuplexConnection::new`] to start exchanging media.
 #[derive(Debug, Eq, PartialEq)]
 pub struct Connection {
+	/// Parameters agreed during the handshake and local buffering policy.
 	pub settings: ConnectionSettings,
 	/// The keys, if the connection is encrypted, which only its media direction gets.
 	pub(crate) cipher: Option<CipherSettings>,
 	pub(crate) handshake: Handshake,
 }
 
+/// Negotiated transport parameters and local limits for one peer.
 #[derive(Debug, Eq, PartialEq, Clone)]
 pub struct ConnectionSettings {
-	/// The remote socket to send & receive to
+	/// Peer address for outgoing datagrams and incoming source checks.
 	pub remote: SocketAddr,
 
 	/// The socket id of the UDT entity on the other side
@@ -50,13 +53,13 @@ pub struct ConnectionSettings {
 	/// This is precisely the time that the Initiator sends the first packet (or an approximation if not the initiator, assuming symmetrical latency)
 	pub(crate) socket_start_time: Instant,
 
-	/// the initial RTT, to be used with TSBPD
+	/// Initial round-trip time. The caller measures it during the handshake. The listener uses 100 ms.
 	pub rtt: Duration,
 
 	/// The first sequence number that will be sent/received
 	pub(crate) init_seq_num: SeqNumber,
 
-	/// The largest payload a data packet carries, which splits larger messages
+	/// Maximum outgoing payload in bytes per packet. Larger messages are split.
 	pub max_payload_size: PacketSize,
 
 	/// The largest payload the peer may send: the negotiated MSS less the headers. A larger
@@ -66,30 +69,42 @@ pub struct ConnectionSettings {
 	/// The maximum flow size
 	pub(crate) max_flow_size: PacketCount,
 
-	/// The TSBPD of the connection--the max of each side's respective latencies
+	/// Negotiated delay from local source time to peer delivery.
 	pub send_tsbpd_latency: Duration,
+	/// Delay from the peer's source timestamp to local delivery, negotiated for incoming media.
 	pub recv_tsbpd_latency: Duration,
 
-	/// The Too-Late Packet Drop (TLPKTDROP) mechanism allows the sender to
-	/// drop packets that have no chance to be delivered in time, and allows
-	/// the receiver to skip missing packets that have not been delivered in time
+	/// Whether the local receiver may skip late data.
 	pub too_late_packet_drop: bool,
 	/// Whether the peer can skip late data we send.
 	pub peer_too_late_packet_drop: bool,
 	/// Last peer activity during connection establishment.
 	pub(crate) peer_last_seen: Instant,
 
+	/// How long the peer may stay silent before network I/O stops and buffered media drains.
 	pub peer_idle_timeout: Duration,
 
 	/// Size of the receive buffer, in packets
 	pub recv_buffer_size: PacketCount,
 	/// Size of the send buffer, in packets
 	pub send_buffer_size: PacketCount,
+	/// Stream identifier supplied by the caller, if any.
 	pub stream_id: Option<String>,
 	pub(crate) bandwidth: LiveBandwidthMode,
 	pub(crate) statistics_interval: Duration,
 }
 
+/// Nonblocking transport for one established session.
+///
+/// Feed [`Self::handle_input`] one event at a time. After each send, delivery or statistics
+/// report, immediately feed back its completion and process the next action. Only
+/// [`Action::WaitForData`] asks you to wait. Recompute the deadline after each event,
+/// even while shutting down. Keep driving until [`Action::Close`].
+///
+/// Alternatively, feed packets and data directly and run [`Self::check_timers`].
+/// Drain [`Self::next_packet`] and stop if [`Self::is_open`] is false. Otherwise, call
+/// [`Self::update_statistics`] if [`Self::should_update_statistics`] returns true and
+/// drain [`Self::next_data`] before scheduling [`Self::next_timer`].
 #[derive(Debug)]
 pub struct DuplexConnection {
 	settings: ConnectionSettings,
@@ -106,21 +121,34 @@ pub struct DuplexConnection {
 	status: ConnectionStatus,
 }
 
+/// One driver operation returned by [`DuplexConnection::handle_input`].
 #[derive(Clone, Eq, PartialEq)]
 pub enum Action<'a> {
+	/// Deliver the message with its source time on the local clock, then report [`Input::DataReleased`].
 	ReleaseData((Instant, Bytes)),
+	/// Send the datagram to the given address, then report [`Input::PacketSent`].
 	SendPacket((Packet, SocketAddr)),
+	/// Read or copy this snapshot, then report [`Input::StatisticsUpdated`].
 	UpdateStatistics(&'a SocketStatistics),
+	/// Wait at most this duration for input. On expiry supply [`Input::Timer`], immediately if zero.
 	WaitForData(Duration),
+	/// All queued packets have been handed off. Discard this connection.
 	Close,
 }
 
+/// An external event or completion that gives the connection another turn.
 pub enum Input {
+	/// Local source time and message to send, or `None` to finish sending and begin shutdown.
 	Data(Option<(Instant, Bytes)>),
+	/// Incoming datagram or receive error. Parse errors are counted and I/O errors start receive draining.
 	Packet(ReceivePacketResult),
+	/// The driver finished handling the released message.
 	DataReleased,
+	/// The driver finished handling the outgoing packet. This does not acknowledge peer receipt.
 	PacketSent,
+	/// The driver finished reading the statistics snapshot.
 	StatisticsUpdated,
+	/// The delay in [`Action::WaitForData`] elapsed.
 	Timer,
 }
 
@@ -159,6 +187,7 @@ impl Debug for Action<'_> {
 }
 
 impl DuplexConnection {
+	/// Start a session from the completed caller or listener handshake.
 	pub fn new(connection: Connection) -> DuplexConnection {
 		let settings = connection.settings;
 		let encrypted = connection.cipher.as_ref().map(|cipher| cipher.direction);
@@ -186,6 +215,10 @@ impl DuplexConnection {
 		}
 	}
 
+	/// Consume one event, run due timers and return one action without waiting.
+	///
+	/// Completions advance the loop and carry no result. Report socket receive errors via
+	/// [`Input::Packet`]. Even after shutdown begins, send any remaining packets before closing.
 	pub fn handle_input(&mut self, now: Instant, input: Input) -> Action<'_> {
 		self.debug(now, "input", &input);
 
@@ -212,10 +245,12 @@ impl DuplexConnection {
 		action
 	}
 
+	/// Whether the protocol is still active, including while draining. Queued packets may outlive it.
 	pub fn is_open(&self) -> bool {
 		self.status.is_open()
 	}
 
+	/// Return the parameters used to initialize this connection.
 	pub fn settings(&self) -> &ConnectionSettings {
 		&self.settings
 	}
@@ -239,6 +274,7 @@ impl DuplexConnection {
 		self.receiver.arq.buffer_available()
 	}
 
+	/// Refresh elapsed time and buffer measurements in [`Self::statistics`] at `now`.
 	pub fn update_statistics(&mut self, now: Instant) {
 		self.stats.elapsed_time = now - self.settings.socket_start_time;
 		self.stats.tx_buffered_time = self.sender.tx_buffered_time();
@@ -248,6 +284,7 @@ impl DuplexConnection {
 		self.stats.rx_acknowledged_time = self.receiver.rx_acknowledged_time();
 	}
 
+	/// Dequeue and count one outgoing datagram and destination, or return `None` if the queue is empty.
 	pub fn next_packet(&mut self, now: Instant) -> Option<(Packet, SocketAddr)> {
 		let p = self.output.pop_packet()?;
 		self.stats.tx_all_packets += 1;
@@ -279,6 +316,7 @@ impl DuplexConnection {
 		Some((p, self.settings.remote))
 	}
 
+	/// Take a complete message due at `now` and its source time, skipping lost data. Returns `None` if none is ready.
 	pub fn next_data(&mut self, now: Instant) -> Option<(Instant, Bytes)> {
 		if !self.is_open() {
 			return None;
@@ -341,6 +379,7 @@ impl DuplexConnection {
 			.map_or(now, |deadline| deadline.max(now))
 	}
 
+	/// Run due timers and check for closure. Drain [`Self::next_packet`] even if this returns true.
 	pub fn should_close(&mut self, now: Instant) -> bool {
 		if !self.is_open() {
 			true
@@ -364,6 +403,7 @@ impl DuplexConnection {
 		}
 	}
 
+	/// Borrow the counters and the last measurements from [`Self::update_statistics`].
 	pub fn statistics(&self) -> &SocketStatistics {
 		&self.stats
 	}
@@ -426,6 +466,9 @@ impl DuplexConnection {
 		self.next_timer(now, true)
 	}
 
+	/// Queue timestamped media or signal end of input with `None`. Sending on an encrypted
+	/// receive-only connection aborts it. Closed connections and local drains ignore new input.
+	/// A full send buffer evicts data and counts the loss in [`SocketStatistics::tx_dropped_data`].
 	pub fn handle_data_input(&mut self, now: Instant, data: Option<(Instant, Bytes)>) {
 		if !self.is_open() || self.status.local_drain_deadline().is_some() {
 			return;
@@ -442,6 +485,8 @@ impl DuplexConnection {
 		}
 	}
 
+	/// Process a datagram without waiting. Malformed packets count as parse errors and a socket
+	/// error starts draining the receiver. A packet arriving after the idle deadline cannot revive the peer.
 	pub fn handle_packet_input(&mut self, now: Instant, packet: ReceivePacketResult) {
 		if !self.is_open() || self.status.local_drain_deadline().is_some() {
 			return;
@@ -477,6 +522,7 @@ impl DuplexConnection {
 		self.status.close();
 	}
 
+	/// Stop network traffic and let the receiver drain buffered messages after peer silence.
 	pub fn on_peer_idle_timeout(&mut self, now: Instant) {
 		self.output.shutdown(now);
 		self.status.peer_idle(now);

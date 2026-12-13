@@ -1,10 +1,16 @@
 use super::*;
 
+/// Local configuration. Convert to [`crate::settings::ConnInitSettings`] to validate
+/// individual options and check that the receive buffer fits the flow window.
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct SocketOptions {
+	/// Packet size, idle timeout and statistics interval.
 	pub session: Session,
+	/// Media key and rotation policy.
 	pub encryption: Encryption,
+	/// Outgoing media configuration.
 	pub sender: Sender,
+	/// Incoming media configuration.
 	pub receiver: Receiver,
 }
 

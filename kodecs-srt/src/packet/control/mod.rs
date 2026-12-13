@@ -291,66 +291,106 @@ pub(crate) enum ShakeType {
 	Rejection(RejectReason),
 }
 
+/// Transport-level handshake refusal codes in the 1000–1999 range.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum CoreRejectReason {
+	/// A system operation failed.
 	System = 1001,
+	/// The peer refused the connection.
 	Peer = 1002,
+	/// Resource allocation failed.
 	Resource = 1003,
+	/// The handshake contained invalid data.
 	Rogue = 1004,
+	/// The listener's pending connection queue is full.
 	Backlog = 1005,
+	/// An internal protocol implementation error occurred.
 	Ipe = 1006,
+	/// The socket is closing.
 	Close = 1007,
+	/// The peer does not meet the minimum protocol version.
 	Version = 1008,
+	/// Rendezvous cookies collided.
 	RdvCookie = 1009,
+	/// The passphrase did not unlock the media keys.
 	BadSecret = 1010,
+	/// Encryption was required or unexpected.
 	Unsecure = 1011,
+	/// The endpoints disagree on message versus stream delivery.
 	MessageApi = 1012,
+	/// The congestion control modes are incompatible.
 	Congestion = 1013,
+	/// The packet filters are incompatible.
 	Filter = 1014,
+	/// The connection group settings are incompatible.
 	Group = 1015,
+	/// The handshake timed out.
 	Timeout = 1016,
 }
 
+/// Application refusal codes in the 2000–2999 range.
 #[non_exhaustive]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ServerRejectReason {
+	/// The service gave no specific reason.
 	Fallback = 2000,
+	/// The service does not recognize a stream ID key.
 	KeyNotSup = 2001,
+	/// The requested file path is invalid or missing.
 	Filepath = 2002,
+	/// The requested virtual host is unknown.
 	HostNotFound = 2003,
+	/// The request has invalid syntax.
 	BadRequest = 2400,
+	/// Authentication failed.
 	Unauthorized = 2401,
+	/// The service is overloaded or the caller exhausted its quota.
 	Overload = 2402,
+	/// The caller lacks access to the resource.
 	Forbidden = 2403,
+	/// The requested resource was not found.
 	Notfound = 2404,
+	/// The requested access mode is unavailable for this resource.
 	BadMode = 2405,
+	/// The service cannot satisfy the requested parameters or format.
 	Unacceptable = 2406,
+	/// The resource cannot currently be modified.
 	Conflict = 2409,
+	/// The service does not support the requested media type.
 	NotSupMedia = 2415,
+	/// The resource is locked against all access.
 	Locked = 2423,
+	/// A required session disconnected.
 	FailedDepend = 2424,
+	/// An unexpected server error occurred.
 	InternalServerError = 2500,
+	/// The server recognizes the operation but does not implement it.
 	Unimplemented = 2501,
+	/// The gateway's upstream endpoint rejected the connection.
 	Gateway = 2502,
+	/// The service is temporarily unavailable.
 	Down = 2503,
+	/// The service does not support the requested SRT version.
 	Version = 2505,
+	/// The service lacks storage for the requested archive.
 	NoRoom = 2507,
 }
 
-/// Reject code
-/// *must* be >= 1000
+/// Handshake refusal code. Conversion rejects values below 1,000.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum RejectReason {
-	/// Core reject codes, [1000, 2000)
+	/// Recognized transport refusal.
 	Core(CoreRejectReason),
+	/// Unknown transport refusal, preserving the numeric code.
 	CoreUnrecognized(i32),
 
-	/// Server reject codes, [2000, 3000)
+	/// Recognized application refusal.
 	Server(ServerRejectReason),
+	/// Unknown application refusal, preserving the numeric code.
 	ServerUnrecognized(i32),
 
-	/// User reject code, >3000
+	/// User-defined code of 3,000 or higher.
 	User(i32),
 }
 

@@ -31,10 +31,12 @@ use bytes::{Buf, BufMut};
 
 use super::options::PacketSize;
 
-/// Represents A UDT/SRT packet
+/// One SRT packet carried in a UDP datagram.
 #[derive(Clone, PartialEq, Eq)]
 pub enum Packet {
+	/// A media message or one fragment of it.
 	Data(DataPacket),
+	/// Handshake, feedback or other transport control traffic.
 	Control(ControlPacket),
 }
 
@@ -46,6 +48,7 @@ impl Packet {
 	pub(crate) const HEADER_SIZE: PacketSize =
 		PacketSize(Self::IPV4_HEADER_SIZE + Self::UDP_HEADER_SIZE + Self::SRT_HEADER_SIZE);
 
+	/// Read the destination socket ID from the SRT header.
 	pub fn dest_sockid(&self) -> SocketId {
 		match *self {
 			Packet::Data(DataPacket { dest_sockid, .. }) | Packet::Control(ControlPacket { dest_sockid, .. }) => {
@@ -66,6 +69,10 @@ impl Packet {
 		}
 	}
 
+	/// Parse one UDP payload, using `is_ipv6` to interpret the handshake address.
+	///
+	/// Returns [`PacketParseError`] for truncated, malformed or unsupported fields.
+	/// The buffer may advance even on error. Discard the rest of that datagram.
 	pub fn parse<T: Buf>(buf: &mut T, is_ipv6: bool) -> Result<Packet, PacketParseError> {
 		// Buffer must be at least 16 bytes,
 		// the length of a header packet
@@ -86,6 +93,10 @@ impl Packet {
 		})
 	}
 
+	/// Append the UDP payload, including its SRT header.
+	///
+	/// # Panics
+	/// A fixed-size destination can panic if it lacks space for the packet.
 	pub fn serialize<T: BufMut>(&self, into: &mut T) {
 		match *self {
 			Packet::Control(ref control) => {
@@ -119,9 +130,12 @@ impl Debug for Packet {
 	}
 }
 
+/// Why a driver could not supply a received packet.
 #[derive(Debug)]
 pub enum ReceivePacketError {
+	/// The datagram arrived but failed SRT decoding.
 	Parse(PacketParseError),
+	/// The socket failed to receive a datagram.
 	Io(io::Error),
 }
 
@@ -172,4 +186,5 @@ impl PartialEq for ReceivePacketError {
 	}
 }
 
+/// One decoded UDP payload and source address, or the receive or parsing error.
 pub type ReceivePacketResult = Result<(Packet, SocketAddr), ReceivePacketError>;

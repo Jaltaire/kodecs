@@ -1,15 +1,18 @@
 use std::{cmp::Ordering, fmt};
 
-/// Serialied, it looks like:
-/// major * 0x10000 + minor * 0x100 + patch
+/// SRT version packed as `0x00MMmmpp` (major, minor, patch).
 #[derive(PartialEq, Eq, Clone, Copy)]
 pub struct SrtVersion {
+	/// Major version byte.
 	pub major: u8,
+	/// Minor version byte.
 	pub minor: u8,
+	/// Patch version byte.
 	pub patch: u8,
 }
 
 impl SrtVersion {
+	/// SRT version advertised by this implementation.
 	pub const CURRENT: SrtVersion = SrtVersion {
 		major: 1,
 		minor: 3,

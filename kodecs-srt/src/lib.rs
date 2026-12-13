@@ -9,6 +9,11 @@
 //! datagrams they return. Use [`Instant::from_elapsed`] with the time elapsed since a
 //! fixed monotonic origin shared by the listener, its connections, and their timers.
 //!
+//! All state machine calls return without waiting. Start with
+//! [`listener::MultiplexListener::handle_input`] for a shared listener socket or
+//! [`caller::Connect::start`] for an outgoing call. Once the handshake succeeds, drive
+//! [`connection::DuplexConnection::handle_input`] for each connection.
+//!
 //! # Fork
 //!
 //! Modified from [`srt-protocol`](https://crates.io/crates/srt-protocol) 0.4.4
@@ -38,7 +43,8 @@
 //!   packets instead of 32, and logs through `tracing`, with a peer's malformed or
 //!   unsolicited packets at debug and counted in [`statistics::SocketStatistics`].
 
-// Time and randomness come only from the driver; see clippy.toml.
+#![warn(missing_docs)]
+// Time and randomness come only from the driver. See clippy.toml.
 #![deny(clippy::disallowed_methods, clippy::disallowed_types)]
 // The public API is what a driver names; everything else stays crate-private.
 #![warn(unreachable_pub, unnameable_types)]

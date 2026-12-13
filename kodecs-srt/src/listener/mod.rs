@@ -106,6 +106,12 @@ impl MultiplexListener {
 		}
 	}
 
+	/// Consume one event without waiting. For each action except [`Action::WaitForInput`] and
+	/// [`Action::Close`], save [`NextInputContext::for_action`] and feed the result back via
+	/// [`NextInputContext::input_from`]. Process the returned action in turn.
+	///
+	/// On [`Action::WaitForInput`], wait for a datagram, an access decision or [`Self::next_timer`],
+	/// whichever comes first. Drive each installed connection and its timers independently.
 	pub fn handle_input(&mut self, now: Instant, input: Input) -> Action<'_> {
 		match input {
 			Input::Packet(Ok(packet)) => self.handle_packet(now, packet),

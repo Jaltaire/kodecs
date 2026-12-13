@@ -18,8 +18,11 @@ pub(crate) use crate::{
 /// is valid. A different address or caller identity falls outside that guard. Reuse reveals the XOR of overlapping plaintexts.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct KeySettings {
+	/// Local direction of encrypted media.
 	pub direction: MediaDirection,
+	/// AES key length for the caller. A listener follows the caller's choice.
 	pub key_size: KeySize,
+	/// Shared secret used to protect the media keys.
 	pub passphrase: Passphrase,
 }
 

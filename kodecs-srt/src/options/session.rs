@@ -2,28 +2,18 @@ use std::time::Duration;
 
 use super::*;
 
+/// Transport limits and reporting interval shared by both media directions.
 #[derive(Debug, Clone, Eq, PartialEq)]
 pub struct Session {
-	/// SRTO_PEERIDLETIMEO
-	/// The maximum time to wait until another packet is received from a peer since the last
-	/// such packet reception. If this time is passed, the connection is considered broken on
-	/// timeout: it stops sending and reading packets, releases media it already received for
-	/// up to twice the receive latency, and then closes.
-	///
-	///  The default value is 5000ms
+	/// Maximum peer silence, a positive duration defaulting to five seconds. On expiry
+	/// the connection stops network I/O and drains media for up to twice the receive latency.
 	pub peer_idle_timeout: Duration,
 
-	/// SRTO_MSS
-	/// Maximum Segment Size. Used for buffer allocation and rate calculation using packet counter
-	/// assuming fully filled packets. Each party can set its own MSS value independently. During a
-	/// handshake the parties exchange MSS values, and the lowest is used.
-	///
-	/// Generally on the internet MSS is 1500 by default. This is the maximum size of a UDP packet
-	/// and can be only decreased, unless you have some unusual dedicated network settings. MSS is
-	/// not to be confused with the size of the UDP payload or SRT payload - this size is the size
-	/// of the IP packet, including the UDP and SRT headers
+	/// Maximum IP packet size in bytes including headers, from 76 to 1,500.
+	/// The handshake selects the smaller of the two endpoints' limits.
 	pub max_segment_size: PacketSize,
 
+	/// Time between connection statistics reports, at least 200 milliseconds.
 	pub statistics_interval: Duration,
 }
 

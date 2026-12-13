@@ -10,22 +10,32 @@ use crate::{
 	settings::KeySettings,
 };
 
+/// Why a packet could not advance the handshake. A step returning the handshake state
+/// lets the caller keep waiting for a valid response.
 #[non_exhaustive]
 #[derive(Debug)]
 pub enum ConnectError {
+	/// The peer cannot support the configured encrypted media direction.
 	IncompatibleMediaDirection,
+	/// Data arrived while waiting for handshake control traffic.
 	ControlExpected(DataPacket),
 	/// A control packet other than a handshake arrived.
 	HandshakeExpected,
 	/// A handshake other than the induction response arrived.
 	InductionExpected,
+	/// Expected peer address followed by the actual source.
 	UnexpectedHost(SocketAddr, SocketAddr),
 	/// A handshake other than a conclusion arrived.
 	ConclusionExpected,
+	/// Unsupported handshake version received from the peer.
 	UnsupportedProtocolVersion(u32),
+	/// Expected SYN cookie followed by the received cookie.
 	InvalidHandshakeCookie(i32, i32),
+	/// The caller received a handshake request extension instead of a response.
 	ExpectedHsResp,
+	/// The required handshake extension was missing.
 	ExpectedExtFlags,
+	/// The incoming handshake packet could not be decoded.
 	ParseFailed(PacketParseError),
 }
 
@@ -53,23 +63,32 @@ impl fmt::Display for ConclusionError {
 
 impl Error for ConclusionError {}
 
+/// Caller information for the driver's access check.
 #[derive(Debug, Eq, PartialEq)]
 pub struct AccessControlRequest {
+	/// Socket ID allocated by the listener.
 	pub local_socket_id: SocketId,
+	/// Caller's source address and port.
 	pub remote: SocketAddr,
+	/// Socket ID chosen by the caller.
 	pub remote_socket_id: SocketId,
+	/// Optional caller-supplied stream identifier, before application access checks.
 	pub stream_id: Option<StreamId>,
 }
 
+/// Driver decision for a pending listener handshake.
 #[derive(Debug, Eq, PartialEq)]
 pub enum AccessControlResponse {
 	/// Accept, encrypting with this connection's own passphrase if given, or else the
 	/// listener's.
 	Accepted(Option<KeySettings>),
+	/// Refuse the caller with the specified reason.
 	Rejected(RejectReason),
+	/// The access check was abandoned. Send a generic peer refusal.
 	Dropped,
 }
 
+/// Handshake refusal distinguished by which endpoint issued it.
 #[derive(Debug, Eq, PartialEq)]
 pub enum ConnectionReject {
 	/// local rejected remote

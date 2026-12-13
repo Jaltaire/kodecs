@@ -8,47 +8,67 @@ use std::{
 pub use crate::packet::control::{CoreRejectReason, RejectReason, ServerRejectReason};
 
 // See https://datatracker.ietf.org/doc/html/draft-sharabayko-srt-00#appendix-B
+/// Ordered stream ID entries. Parsing requires a `#!::` prefix and comma-separated `key=value` pairs.
 #[derive(Debug, PartialEq, Eq)]
 pub struct AccessControlList(pub Vec<AccessControlEntry>);
 
+/// One stream ID entry, split at the first equals sign.
 #[derive(Debug, PartialEq, Eq)]
 pub struct AccessControlEntry {
+	/// Field name, including any application-defined key.
 	pub key: String,
+	/// Text after the first equals sign, possibly empty.
 	pub value: String,
 }
 
+/// Purpose advertised by the stream ID's `t` field.
 #[non_exhaustive]
 #[derive(Debug, Copy, Clone, Eq, PartialEq)]
 pub enum ConnectionType {
+	/// Live media stream.
 	Stream,
+	/// File transfer request. Parsing the ID does not enable file mode.
 	File,
+	/// Authentication request.
 	Auth,
 }
 
+/// Direction requested by the caller in the `m` field.
 #[non_exhaustive]
 #[derive(Debug, Copy, Clone, Eq, PartialEq)]
 pub enum ConnectionMode {
+	/// Receive a resource from the listener.
 	Request,
+	/// Send a resource to the listener.
 	Publish,
+	/// Send and receive on the same connection.
 	Bidirectional,
 }
 
+/// A recognized stream ID entry. Conversion fails for unknown keys or type and mode values.
 #[derive(Debug, Clone)]
 pub enum StandardAccessControlEntry {
+	/// Caller identity (`u`).
 	UserName(String),
+	/// Requested resource (`r`).
 	ResourceName(String),
+	/// Virtual host (`h`).
 	HostName(String),
+	/// Application session identifier (`s`).
 	SessionId(String),
+	/// Connection purpose (`t`).
 	Type(ConnectionType),
+	/// Requested direction (`m`).
 	Mode(ConnectionMode),
 }
 
+/// Syntax error parsing a stream ID list or one of its entries.
 #[derive(Debug, Eq, PartialEq)]
 #[non_exhaustive]
 pub enum ParseAccessControlEntryError {
-	/// key was found with no value
+	/// An entry lacks an equals sign.
 	NoValue,
-	/// doesn't start with #!::
+	/// The stream ID lacks the `#!::` prefix.
 	WrongStart,
 }
 

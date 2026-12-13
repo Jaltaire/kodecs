@@ -9,10 +9,9 @@ use std::{
 };
 
 // SRTO_STREAMID
-/// A string that can be set on the socket prior to connecting. The listener side will be able to
-/// retrieve this stream ID from the socket that is returned from srt_accept (for a connected socket
-/// with that stream ID). This string can be used completely free-form. However, it's highly
-/// recommended to follow the SRT Access Control (Stream ID) Guidlines.
+/// Caller-supplied UTF-8 stream name, limited to 512 bytes. The listener receives it
+/// in [`crate::listener::AccessControlRequest`] and may parse it as a
+/// [`crate::access::AccessControlList`].
 #[derive(Debug, Clone, Eq, PartialEq)]
 pub struct StreamId(String);
 
@@ -24,9 +23,12 @@ impl Deref for StreamId {
 	}
 }
 
+/// Why a caller's stream identifier could not be constructed.
 #[derive(Debug, Clone, Eq, PartialEq)]
 pub enum StreamIdError {
+	/// The supplied bytes are invalid UTF-8.
 	FromUtf8(FromUtf8Error),
+	/// The supplied byte count exceeds 512.
 	Length(usize),
 }
 

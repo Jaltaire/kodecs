@@ -5,6 +5,7 @@ use std::{
 
 use derive_more::{Add, Deref, Display, Into, Mul, Sub};
 
+/// Amount of data in bytes.
 #[derive(Debug, Deref, Display, Into, Mul, Copy, Clone, Eq, PartialEq, Ord, PartialOrd)]
 #[display("{_0} bytes")]
 pub struct ByteCount(pub u64);
@@ -24,6 +25,7 @@ impl Div<PacketSize> for ByteCount {
 	}
 }
 
+/// Size of one packet in bytes.
 #[derive(Debug, Deref, Display, Into, Add, Sub, Copy, Clone, Eq, PartialEq, Ord, PartialOrd)]
 #[display("{_0} bytes")]
 pub struct PacketSize(pub u64);
@@ -34,6 +36,7 @@ impl From<PacketSize> for usize {
 	}
 }
 
+/// Number of packets.
 #[derive(Debug, Deref, Display, Into, Copy, Clone, Eq, PartialEq, Ord, PartialOrd, Hash)]
 #[display("{_0} packets")]
 pub struct PacketCount(pub u64);
@@ -69,6 +72,7 @@ impl PacketCount {
 	}
 }
 
+/// Throughput in bytes per second.
 #[derive(Debug, Deref, Display, Into, Copy, Clone, Eq, PartialEq, Ord, PartialOrd)]
 #[display("{_0} bytes/s")]
 pub struct DataRate(pub u64);
@@ -97,11 +101,13 @@ impl Mul<DataRate> for Duration {
 }
 
 impl DataRate {
+	/// Return decimal megabytes per second (one million bytes per unit).
 	pub fn as_mbps_f64(&self) -> f64 {
 		self.0 as f64 / 1_000_000.
 	}
 }
 
+/// Throughput in packets per second.
 #[derive(Debug, Deref, Display, Into, Copy, Clone, Eq, PartialEq, Ord, PartialOrd)]
 #[display("{_0} packets/s")]
 pub struct PacketRate(pub u64);
@@ -138,6 +144,7 @@ impl Div<PacketRate> for DataRate {
 	}
 }
 
+/// Time between successive packets.
 #[derive(Debug, Deref, Display, Into, Copy, Clone, Eq, PartialEq, Ord, PartialOrd)]
 #[display("{} s/p", "_0.as_secs_f64()")]
 pub struct PacketPeriod(pub Duration);
@@ -159,6 +166,7 @@ impl Mul<PacketPeriod> for PacketCount {
 }
 
 impl PacketPeriod {
+	/// Compute the interval in whole microseconds, or `None` for zero throughput or an interval below one microsecond.
 	pub fn try_from(data_rate: DataRate, packet_size: PacketSize) -> Option<Duration> {
 		// multiply size to adjust data rate to microseconds (i.e. x 1,000,000)
 		let period = packet_size.0.saturating_mul(1_000_000).checked_div(data_rate.0)?;
@@ -166,6 +174,7 @@ impl PacketPeriod {
 	}
 }
 
+/// Whole percentage points, with 100 representing the full amount.
 #[derive(Debug, Deref, Display, Into, Add, Copy, Clone, Eq, PartialEq, Ord, PartialOrd)]
 #[display("{_0}%")]
 pub struct Percent(pub u64);

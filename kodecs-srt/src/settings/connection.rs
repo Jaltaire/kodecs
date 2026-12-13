@@ -5,6 +5,8 @@ use crate::{options, packet::Packet};
 
 use super::*;
 
+/// Validated handshake settings. Converting [`crate::options::SocketOptions`] returns
+/// [`crate::options::OptionsError`] on an invalid value or combination.
 #[derive(Debug, Clone)]
 pub struct ConnInitSettings {
 	pub(crate) send_latency: Duration,
