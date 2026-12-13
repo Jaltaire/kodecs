@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- `ServerSession` raises type-18 data messages on the publishing stream as `DataReceived` with
+  the payload as received, no longer validated as AMF0, so script data with markers the decoder
+  cannot parse (such as Date or LongString) no longer ends the session. `DataReceived` keeps its
+  signature but no longer carries type-15 data: every type-15 payload raises
+  `UnhandleableAmf0Data`, because an AMF0 decode cannot tell it from AMF3.
+- `ClientSession` raises `UnhandleableAmf0Data` for a type-15 or type-18 data message that does
+  not decode as AMF0, instead of ending the session. Undecodable commands (types 17 and 20)
+  still end either session ([#193](https://github.com/moq-dev/kodecs/issues/193)).
+
 ## [0.3.0](https://github.com/moq-dev/kodecs/compare/kodecs-rtmp-v0.2.3...kodecs-rtmp-v0.3.0) - 2026-12-07
 
 ### Other

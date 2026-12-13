@@ -471,7 +471,20 @@ impl ClientSessionAny {
 	}
 
 	fn handle_message(mut self, payload: MessagePayload, outbound_timestamp: RtmpTimestamp) -> ClientStepResult {
-		if let Some(amf0) = payload.amf0().map_err(CodecError::from)? {
+		let amf0 = match payload.amf0() {
+			Ok(amf0) => amf0,
+			// Undecodable script data is reported, not fatal; a command must still decode.
+			Err(_) if matches!(payload.type_id, 15 | 18) => {
+				return Ok((
+					self,
+					vec![ClientSessionResult::RaisedEvent(
+						ClientSessionEvent::UnhandleableAmf0Data {},
+					)],
+				));
+			}
+			Err(error) => return Err(CodecError::from(error).into()),
+		};
+		if let Some(amf0) = amf0 {
 			return self.handle_amf0_message(amf0, payload.message_stream_id, outbound_timestamp);
 		}
 		let message = payload.to_rtmp_message().map_err(CodecError::from)?;

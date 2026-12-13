@@ -319,6 +319,64 @@ fn active_play_session_raises_media_events() {
 	assert_receives_media(stream_id, session.into(), &mut serializer, &mut deserializer);
 }
 
+#[test]
+fn script_data_the_decoder_cannot_parse_is_reported_and_keeps_the_session() {
+	let undecodable: [(u8, &[u8]); 4] = [
+		(18, &[0x0b, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]),
+		(18, &[0x0c, 0x00, 0x00, 0x00, 0x02, b'h', b'i']),
+		(18, &[0x02, 0x00, 0x09, b'x']),
+		(15, &[0x00, 0x06, 0x05, b'h', b'i']),
+	];
+	for (type_id, data) in undecodable {
+		let mut deserializer = ChunkDeserializer::new();
+		let mut serializer = ChunkSerializer::new();
+		let session = ClientSession::new(ClientSessionConfig::new());
+		let session = perform_successful_connect(session, &mut serializer, &mut deserializer);
+		let session = perform_successful_play_request(session, &mut serializer, &mut deserializer);
+		let stream_id = session.stream_id();
+		let payload = MessagePayload {
+			timestamp: RtmpTimestamp::new(0),
+			type_id,
+			message_stream_id: stream_id,
+			data: Bytes::copy_from_slice(data),
+		};
+		let packet = serializer.serialize(&payload, false, false).unwrap();
+		let session: ClientSessionAny = session.into();
+		let (session, results) = session.handle_input(&packet.bytes[..], Duration::ZERO).unwrap();
+		let (_, events) = split_results(&mut deserializer, results);
+		assert_eq!(
+			events,
+			[ClientSessionEvent::UnhandleableAmf0Data {}],
+			"type {type_id}: {data:?}"
+		);
+		assert_receives_media(stream_id, session, &mut serializer, &mut deserializer);
+	}
+}
+
+#[test]
+fn a_command_the_decoder_cannot_parse_still_ends_the_client_session() {
+	for type_id in [17, 20] {
+		let mut deserializer = ChunkDeserializer::new();
+		let mut serializer = ChunkSerializer::new();
+		let session = ClientSession::new(ClientSessionConfig::new());
+		let session = perform_successful_connect(session, &mut serializer, &mut deserializer);
+		let session = perform_successful_play_request(session, &mut serializer, &mut deserializer);
+		let payload = MessagePayload {
+			timestamp: RtmpTimestamp::new(0),
+			type_id,
+			message_stream_id: session.stream_id(),
+			data: Bytes::from_static(&[0x0b, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]),
+		};
+		let packet = serializer.serialize(&payload, false, false).unwrap();
+		let session: ClientSessionAny = session.into();
+		let result = session.handle_input(&packet.bytes[..], Duration::ZERO);
+		assert!(
+			result.is_err(),
+			"type {type_id}: expected a decode error, got {result:?}"
+		);
+	}
+}
+
 /// Servers may send media before the play's onStatus.
 #[test]
 fn can_receive_media_before_play_request_is_accepted() {

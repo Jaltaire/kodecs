@@ -646,6 +646,142 @@ fn raises_publish_data_with_its_payload() {
 	);
 }
 
+/// Script data the AMF0 decoder cannot parse: Date, LongString, and a truncated string.
+const UNDECODABLE_DATA: [&[u8]; 3] = [
+	&[
+		0x02, 0x00, 0x07, b'o', b'n', b'A', b'd', b'C', b'u', b'e', 0x0b, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+	],
+	&[0x0c, 0x00, 0x00, 0x00, 0x02, b'h', b'i'],
+	&[0x02, 0x00, 0x09, b'x'],
+];
+
+#[test]
+fn publish_data_the_decoder_cannot_parse_is_raised_raw_and_keeps_the_session() {
+	let (mut deserializer, mut serializer, session) = common_basic_setup();
+	let session = perform_connection(TEST_APP_NAME, session, &mut serializer, &mut deserializer);
+	let (session, stream_id) = create_active_stream(session, &mut serializer, &mut deserializer);
+	let mut session: ServerSessionAny = start_publishing(stream_id, session, &mut serializer, &mut deserializer).into();
+	for (at, data) in UNDECODABLE_DATA.into_iter().enumerate() {
+		let timestamp = RtmpTimestamp::new(100 * (at as u32 + 1));
+		let data = Bytes::copy_from_slice(data);
+		let (next, events) = send_payload(
+			18,
+			data.clone(),
+			timestamp,
+			stream_id,
+			session,
+			&mut serializer,
+			&mut deserializer,
+		);
+		assert_eq!(
+			events,
+			[ServerSessionEvent::DataReceived {
+				app_name: TEST_APP_NAME.into(),
+				stream_key: TEST_STREAM_KEY.into(),
+				data,
+				timestamp,
+			}]
+		);
+		session = assert_receives_audio(next, stream_id, timestamp.value + 1, &mut serializer, &mut deserializer);
+	}
+}
+
+#[test]
+fn type_15_data_is_never_raised_as_data_and_keeps_the_session() {
+	let (mut deserializer, mut serializer, session) = common_basic_setup();
+	let session = perform_connection(TEST_APP_NAME, session, &mut serializer, &mut deserializer);
+	let (session, stream_id) = create_active_stream(session, &mut serializer, &mut deserializer);
+	let mut session: ServerSessionAny = start_publishing(stream_id, session, &mut serializer, &mut deserializer).into();
+	// `01 01` is two AMF3 nulls that also decode as an AMF0 Boolean.
+	let amf0 = amf0::serialize(&vec![Amf0Value::Utf8String("onCuePoint".into())]).unwrap();
+	let payloads: [&[u8]; 3] = [&[0x01, 0x01], &[0x00, 0x06, 0x05, b'h', b'i'], &amf0];
+	for (at, data) in payloads.into_iter().enumerate() {
+		let timestamp = RtmpTimestamp::new(100 * (at as u32 + 1));
+		let data = Bytes::copy_from_slice(data);
+		let (next, events) = send_payload(
+			15,
+			data,
+			timestamp,
+			stream_id,
+			session,
+			&mut serializer,
+			&mut deserializer,
+		);
+		assert_eq!(events, [ServerSessionEvent::UnhandleableAmf0Data {}]);
+		session = assert_receives_audio(next, stream_id, timestamp.value + 1, &mut serializer, &mut deserializer);
+	}
+}
+
+#[test]
+fn a_command_the_decoder_cannot_parse_still_ends_the_session() {
+	for type_id in [17, 20] {
+		let (mut deserializer, mut serializer, session) = common_basic_setup();
+		let session = perform_connection(TEST_APP_NAME, session, &mut serializer, &mut deserializer);
+		let (session, stream_id) = create_active_stream(session, &mut serializer, &mut deserializer);
+		let session: ServerSessionAny = start_publishing(stream_id, session, &mut serializer, &mut deserializer).into();
+		let payload = MessagePayload {
+			timestamp: RtmpTimestamp::new(0),
+			type_id,
+			message_stream_id: stream_id,
+			data: Bytes::from_static(UNDECODABLE_DATA[0]),
+		};
+		let packet = serializer.serialize(&payload, false, false).unwrap();
+		let result = session.handle_input(&packet.bytes[..], Duration::ZERO);
+		assert!(
+			matches!(
+				result,
+				Err(ServerSessionError::Codec(CodecError::MessageDecode(
+					MessageDeserializationError::Amf0DeserializationError(_)
+				)))
+			),
+			"type {type_id}: expected a decode error, got {result:?}"
+		);
+	}
+}
+
+fn send_payload(
+	type_id: u8,
+	data: Bytes,
+	timestamp: RtmpTimestamp,
+	stream_id: u32,
+	session: ServerSessionAny,
+	serializer: &mut ChunkSerializer,
+	deserializer: &mut ChunkDeserializer,
+) -> (ServerSessionAny, Vec<ServerSessionEvent>) {
+	let payload = MessagePayload {
+		timestamp,
+		type_id,
+		message_stream_id: stream_id,
+		data,
+	};
+	let packet = serializer.serialize(&payload, false, false).unwrap();
+	let (session, results) = session.handle_input(&packet.bytes[..], Duration::ZERO).unwrap();
+	let (_, events) = split_results(deserializer, results);
+	(session, events)
+}
+
+fn assert_receives_audio(
+	session: ServerSessionAny,
+	stream_id: u32,
+	timestamp: u32,
+	serializer: &mut ChunkSerializer,
+	deserializer: &mut ChunkDeserializer,
+) -> ServerSessionAny {
+	let data = Bytes::from_static(&[1, 2, 3]);
+	let message = RtmpMessage::AudioData { data: data.clone() };
+	let (session, _, events) = send(message, timestamp, stream_id, session, serializer, deserializer);
+	assert_eq!(
+		events,
+		[ServerSessionEvent::AudioDataReceived {
+			app_name: TEST_APP_NAME.into(),
+			stream_key: TEST_STREAM_KEY.into(),
+			data,
+			timestamp: RtmpTimestamp::new(timestamp),
+		}]
+	);
+	session
+}
+
 #[test]
 fn can_receive_media_on_published_stream() {
 	let (mut deserializer, mut serializer, session) = common_basic_setup();
@@ -1225,6 +1361,19 @@ fn amf0_nesting_limit() {
 						let case = format!("marker {marker}, depth {depth}, type {type_id}");
 						if depth <= 64 {
 							assert!(result.is_ok(), "{case}: {result:?}");
+						} else if matches!(type_id, 15 | 18) {
+							// Data is raised undecoded, so the limit is the decoder's alone.
+							assert!(result.is_ok(), "{case}: {result:?}");
+							let payload = ChunkDeserializer::new().get_next_message(&packet).unwrap().unwrap();
+							assert!(
+								matches!(
+									payload.amf0(),
+									Err(MessageDeserializationError::Amf0DeserializationError(
+										amf0::Amf0DeserializationError::MaxDepthExceeded
+									))
+								),
+								"{case}: expected the decoder's nesting error"
+							);
 						} else {
 							assert!(
 								matches!(

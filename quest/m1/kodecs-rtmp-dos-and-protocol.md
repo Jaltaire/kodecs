@@ -40,9 +40,8 @@ Implementation:
   - Decode any non-zero AMF0 boolean byte as `true` per AMF0 §2.3
     (`kodecs-rtmp/src/amf0/deserialization.rs`).
   - Keep leading-zero stripping in `MessagePayload::amf0()` reserved for
-    type 17 (leaving type-15 AMF3 data routing to
-    [kodecs-rtmp-raw-data.md](/quest/m1/kodecs-rtmp-raw-data.md) so AMF3 bytes
-    are not silently relayed as AMF0).
+    type 17 (sessions already report type-15 AMF3 data as unhandleable, so
+    AMF3 bytes are not silently relayed as AMF0).
   - Send `StreamBegin` on `message_stream_id = 0` per RTMP §6.2 and before
     `NetStream.Play.Reset` (`kodecs-rtmp/src/sessions/server/mod.rs`).
   - Read `closeStream`'s stream ID from the chunk header's `message_stream_id`
@@ -64,7 +63,3 @@ Implementation:
     TCP splits; borrowed `amf0::Values` vs owned `Amf0Value` differential
     equality + zero-allocation check.
   - Enable `#![warn(unreachable_pub, unnameable_types)]` matching `kodecs-srt`.
-
-## Related
-
-- [RTMP raw data](/quest/m1/kodecs-rtmp-raw-data.md) - separate server-session data message handling

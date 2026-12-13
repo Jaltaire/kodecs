@@ -594,26 +594,35 @@ impl ServerSessionAny {
 	}
 
 	fn handle_message(mut self, payload: MessagePayload, outbound_timestamp: RtmpTimestamp) -> ServerStepResult {
-		if let Some(amf0) = payload.amf0().map_err(CodecError::from)? {
-			return match amf0 {
-				Amf0Message::Command {
-					name,
-					transaction_id,
-					object,
-					arguments,
-				} => self.handle_amf0_command(
-					payload.message_stream_id,
-					name,
-					transaction_id,
-					object,
-					arguments,
-					outbound_timestamp,
-				),
-				Amf0Message::Data(_) => {
-					let results = self.handle_amf0_data(&payload);
-					Ok((self, results))
-				}
-			};
+		// Script data is raised undecoded, so a marker this crate cannot parse ends nothing.
+		// A type-15 payload is never raised as data: an AMF0 decode cannot tell it from AMF3.
+		match payload.type_id {
+			18 => {
+				let results = self.handle_amf0_data(&payload);
+				return Ok((self, results));
+			}
+			15 => {
+				let event = ServerSessionEvent::UnhandleableAmf0Data {};
+				return Ok((self, vec![ServerSessionResult::RaisedEvent(event)]));
+			}
+			_ => {}
+		}
+		// Data types 15 and 18 returned above, so only commands remain.
+		if let Some(Amf0Message::Command {
+			name,
+			transaction_id,
+			object,
+			arguments,
+		}) = payload.amf0().map_err(CodecError::from)?
+		{
+			return self.handle_amf0_command(
+				payload.message_stream_id,
+				name,
+				transaction_id,
+				object,
+				arguments,
+				outbound_timestamp,
+			);
 		}
 		let message = payload.to_rtmp_message().map_err(CodecError::from)?;
 		match self.connection_mut().handle_common(message, outbound_timestamp)? {

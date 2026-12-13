@@ -48,8 +48,8 @@ pub enum ServerSessionEvent {
 
 	/// The client sent a data message on the stream it publishes, such as
 	/// `@setDataFrame("onMetaData", ...)`, `onCuePoint`, or `onCaptionInfo`. `data` is
-	/// the message payload as received, already validated as AMF0, from a type-18 message
-	/// or a type-15 one carrying AMF0.
+	/// the type-18 message payload exactly as received, not validated as AMF0. Type-15 data
+	/// is never raised here; it is reported as `UnhandleableAmf0Data`.
 	DataReceived {
 		app_name: String,
 		stream_key: String,
@@ -76,7 +76,8 @@ pub enum ServerSessionEvent {
 	/// The client sent an Amf0 command that was not able to be handled
 	UnhandleableAmf0Command { command_name: String, transaction_id: f64 },
 
-	/// The client sent an Amf0 data message outside a stream it publishes
+	/// The client sent a data message outside a stream it publishes, or a type-15 data
+	/// message on any stream
 	UnhandleableAmf0Data {},
 
 	/// The client is requesting playback of the specified stream

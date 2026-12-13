@@ -45,7 +45,8 @@ pub enum ClientSessionEvent {
 	/// The server sent an Amf0 command that was not able to be handled
 	UnhandleableAmf0Command { command_name: String, transaction_id: f64 },
 
-	/// The server sent an Amf0 data message that isn't stream metadata, such as `onCuePoint`
+	/// The server sent a data message that isn't stream metadata, such as `onCuePoint`, or
+	/// one that does not decode as AMF0
 	UnhandleableAmf0Data {},
 
 	/// The server sent us a result to a transaction that we don't know about
