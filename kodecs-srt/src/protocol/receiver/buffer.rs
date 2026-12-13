@@ -11,7 +11,7 @@ use super::{
 	time::{ClockAdjustment, SynchronizedRemoteClock},
 };
 
-#[derive(Debug)]
+#[derive(Clone, Debug, Eq, PartialEq, Hash)]
 pub(super) struct LostPacket {
 	data_sequence_number: SeqNumber,
 	feedback_time: Instant,
@@ -28,7 +28,7 @@ impl LostPacket {
 	}
 }
 
-#[derive(Debug)]
+#[derive(Clone, Debug, Eq, PartialEq, Hash)]
 pub(super) enum BufferPacket {
 	Lost(LostPacket),
 	Received(DataPacket),
@@ -106,7 +106,7 @@ pub(crate) struct MessageError {
 	pub delay: TimeSpan,
 }
 
-#[derive(Debug)]
+#[derive(Clone, Debug, Eq, PartialEq, Hash)]
 pub(super) struct ReceiveBuffer {
 	tsbpd_latency: Duration,
 	/// Adds an extra delay to the TSBPD threshold for dropping too late packets

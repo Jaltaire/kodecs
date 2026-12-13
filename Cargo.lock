@@ -629,12 +629,13 @@ dependencies = [
 ]
 
 [[package]]
-name = "keyed_priority_queue"
-version = "0.4.2"
+name = "kla"
+version = "0.4.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "4ee7893dab2e44ae5f9d0173f26ff4aa327c10b01b06a72b52dd9405b628640d"
+checksum = "6f74160966b8a3ae7556afebf8ea25f6281e90222127204a7141ab6740f2d7d3"
 dependencies = [
- "indexmap",
+ "hashbrown",
+ "siphasher",
 ]
 
 [[package]]
@@ -761,12 +762,13 @@ dependencies = [
  "assert_matches",
  "bitflags",
  "bytes",
+ "chacha20",
  "cipher",
  "ctr",
  "derive_more",
  "hex",
  "hmac",
- "keyed_priority_queue",
+ "kla",
  "pbkdf2",
  "pretty_assertions",
  "proptest",
@@ -1282,6 +1284,12 @@ name = "simd-adler32"
 version = "0.3.10"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "3a219298ac11a56ea9a6d2120044824d6f01aeb034955e7af7bc16858527deea"
+
+[[package]]
+name = "siphasher"
+version = "1.0.5"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "54b968a05db2b6e4775083dace666558c5ebb5fce602385006c48dfe8d68454e"
 
 [[package]]
 name = "smallvec"

@@ -1,6 +1,8 @@
 mod buffer;
 mod congestion_control;
 mod encapsulate;
+#[cfg(test)]
+mod model;
 
 use std::{convert::TryFrom, time::Duration};
 

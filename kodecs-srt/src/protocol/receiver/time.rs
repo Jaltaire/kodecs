@@ -1,4 +1,7 @@
-use std::time::Duration;
+use std::{
+	hash::{Hash, Hasher},
+	time::Duration,
+};
 
 use crate::Instant;
 
@@ -9,12 +12,43 @@ use crate::{
 	protocol::time::TimeBase,
 };
 
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 pub(super) struct SynchronizedRemoteClock {
 	drift_deviation_tolerance: TimeSpan,
 	time_base: TimeBase,
 	last_monotonic_instant: Option<Instant>,
 	stats: Option<OnlineStats>,
+}
+
+impl SynchronizedRemoteClock {
+	/// What equality and hashing compare: the drift statistics as the sample count, mean, and
+	/// variance that determine them, to the bit.
+	fn key(&self) -> impl Eq + Hash {
+		let stats = self
+			.stats
+			.as_ref()
+			.map(|stats| (stats.len(), stats.mean().to_bits(), stats.variance().to_bits()));
+		(
+			self.drift_deviation_tolerance,
+			self.time_base,
+			self.last_monotonic_instant,
+			stats,
+		)
+	}
+}
+
+impl PartialEq for SynchronizedRemoteClock {
+	fn eq(&self, other: &Self) -> bool {
+		self.key() == other.key()
+	}
+}
+
+impl Eq for SynchronizedRemoteClock {}
+
+impl Hash for SynchronizedRemoteClock {
+	fn hash<H: Hasher>(&self, state: &mut H) {
+		self.key().hash(state);
+	}
 }
 
 #[derive(Debug, Eq, PartialEq)]

@@ -6,7 +6,7 @@ use std::{
 use super::*;
 
 /// This endpoint's media role on a connection using shared HaiCrypt keys.
-#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq, Hash)]
 pub enum MediaDirection {
 	Send,
 	#[default]

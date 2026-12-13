@@ -34,7 +34,7 @@ impl From<PacketSize> for usize {
 	}
 }
 
-#[derive(Debug, Deref, Display, Into, Copy, Clone, Eq, PartialEq, Ord, PartialOrd)]
+#[derive(Debug, Deref, Display, Into, Copy, Clone, Eq, PartialEq, Ord, PartialOrd, Hash)]
 #[display("{_0} packets")]
 pub struct PacketCount(pub u64);
 

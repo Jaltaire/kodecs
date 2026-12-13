@@ -23,7 +23,7 @@ pub(crate) enum DecryptionError {
 	DecryptionFailure,
 }
 
-#[derive(Debug)]
+#[derive(Clone, Debug, Eq, PartialEq, Hash)]
 pub(crate) struct Decryption {
 	cipher: Option<CipherSettings>,
 }
@@ -81,10 +81,10 @@ fn apply_in_place(payload: &mut Bytes, apply: impl FnOnce(&mut [u8]) -> Option<u
 	applied
 }
 
-#[derive(Debug)]
+#[derive(Clone, Debug, Eq, PartialEq, Hash)]
 pub(crate) struct Encryption(Option<EncryptionState>);
 
-#[derive(Debug)]
+#[derive(Clone, Debug, Eq, PartialEq, Hash)]
 struct EncryptionState {
 	cipher: CipherSettings,
 	active_sek: DataEncryption,
@@ -94,7 +94,7 @@ struct EncryptionState {
 	until_retry: usize,
 }
 
-#[derive(Debug)]
+#[derive(Clone, Debug, Eq, PartialEq, Hash)]
 enum Rotation {
 	Idle,
 	Announced(KeyingMaterialMessage),
@@ -190,5 +190,7 @@ impl Encryption {
 	}
 }
 
+#[cfg(test)]
+mod model;
 #[cfg(test)]
 mod test;

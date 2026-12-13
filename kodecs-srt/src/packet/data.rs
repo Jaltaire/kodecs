@@ -21,7 +21,7 @@ use super::{MsgNumber, PacketParseError, SeqNumber, SocketId, TimeStamp};
 ///  +-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+
 /// ```
 /// (from <https://tools.ietf.org/html/draft-gg-udt-03>)
-#[derive(Clone, PartialEq, Eq)]
+#[derive(Clone, PartialEq, Eq, Hash)]
 pub struct DataPacket {
 	/// The sequence number is packet based, so if packet n has
 	/// sequence number `i`, the next would have `i + 1`
@@ -68,7 +68,7 @@ bitflags! {
 	/// FIRST | LAST means it's the only one
 	/// FIRST means it's the beginning of a longer message
 	/// 0 means it's the middle of a longer message
-	#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+	#[derive(Clone, Copy, PartialEq, Eq, Debug, Hash)]
 	pub struct PacketLocation: u8 {
 		const MIDDLE   = 0b0000_0000;
 		const FIRST    = 0b1000_0000;
@@ -77,7 +77,7 @@ bitflags! {
 	}
 }
 
-#[derive(Copy, Debug, Clone, PartialEq, Eq)]
+#[derive(Copy, Debug, Clone, PartialEq, Eq, Hash)]
 pub(crate) enum DataEncryption {
 	None = 0b0000_0000,
 	Even = 0b0000_1000,

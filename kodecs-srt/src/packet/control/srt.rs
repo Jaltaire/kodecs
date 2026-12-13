@@ -96,7 +96,7 @@ bitflags! {
 
 /// A keying material message (KMmsg): the stream encryption keys, wrapped under a key derived
 /// from the passphrase and the salt.
-#[derive(Clone, Eq, PartialEq)]
+#[derive(Clone, Eq, PartialEq, Hash)]
 pub(crate) struct KeyingMaterialMessage {
 	pub pt: PacketType,
 	/// The keys `wrapped_keys` holds, never empty.
@@ -122,7 +122,7 @@ impl fmt::Debug for KeyingMaterialMessage {
 	}
 }
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Hash)]
 pub(crate) enum Auth {
 	None = 0,
 }
@@ -154,7 +154,7 @@ impl TryFrom<u8> for StreamEncapsulation {
 	}
 }
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Hash)]
 pub(crate) enum PacketType {
 	/// Media Stream Message (MSmsg)
 	MediaStream = 1,
@@ -174,14 +174,14 @@ impl TryFrom<u8> for PacketType {
 }
 
 bitflags! {
-	#[derive(Clone, Copy, Eq, PartialEq, Debug)]
+	#[derive(Clone, Copy, Eq, PartialEq, Debug, Hash)]
 	pub struct KeyFlags : u8 {
 		const EVEN = 0b01;
 		const ODD = 0b10;
 	}
 }
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Hash)]
 pub(crate) enum CipherType {
 	None = 0,
 	Ecb = 1,

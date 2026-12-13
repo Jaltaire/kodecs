@@ -652,7 +652,7 @@ fn late_packets_drop_behind_a_full_window() {
 	);
 	buffer.apply_credit(SeqNumber(0), 1);
 	assert!(buffer.flow_window_exceeded());
-	let rto = buffer.rto_queue.peek().map(|(_, Reverse((rto, _)))| *rto);
+	let rto = buffer.rto_queue.first().map(|(rto, _)| *rto);
 	assert_eq!(rto, Some(at(settings.peer_idle_timeout)), "capped");
 
 	// 125% of the 2 s latency, a microsecond past which packet 0 is too late.

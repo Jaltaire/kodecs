@@ -54,7 +54,7 @@ pub(crate) enum DataPacketAction {
 	ReceivedWithLightAck { light_ack: SeqNumber, recovered: bool },
 }
 
-#[derive(Debug)]
+#[derive(Clone, Debug, Eq, PartialEq, Hash)]
 pub(crate) struct Receiver {
 	pub arq: AutomaticRepeatRequestAlgorithm,
 	pub decryption: Decryption,

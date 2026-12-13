@@ -3,7 +3,7 @@ use std::time::Duration;
 use crate::packet::TimeSpan;
 
 /// A round-trip time estimate. Both parts are never negative, whatever a peer reports.
-#[derive(Debug, Eq, PartialEq, Clone, Copy)]
+#[derive(Debug, Eq, PartialEq, Clone, Copy, Hash)]
 pub(crate) struct Rtt {
 	mean: TimeSpan,
 	variance: TimeSpan,

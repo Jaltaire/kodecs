@@ -4,7 +4,7 @@ use crate::Instant;
 
 use crate::packet::{TimeSpan, TimeStamp};
 
-#[derive(Copy, Clone, Debug)]
+#[derive(Copy, Clone, Debug, Eq, PartialEq, Hash)]
 pub(crate) struct TimeBase {
 	// Corresponding points on the local and peer clocks.
 	reference_time: Instant,

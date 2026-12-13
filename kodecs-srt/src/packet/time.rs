@@ -10,11 +10,11 @@ use crate::Instant;
 
 /// Timestamp in us after creation
 /// These wrap every 2^32 microseconds
-#[derive(Copy, Clone, PartialEq, Eq)]
+#[derive(Copy, Clone, PartialEq, Eq, Hash)]
 pub(crate) struct TimeStamp(Wrapping<u32>);
 
 /// Signed duration in us, e.g. RTT
-#[derive(Copy, Clone, PartialEq, Eq, Ord, PartialOrd)]
+#[derive(Copy, Clone, PartialEq, Eq, Ord, PartialOrd, Hash)]
 pub(crate) struct TimeSpan(i32);
 
 impl TimeSpan {

@@ -38,6 +38,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 - `MultiplexListener::next_timer`, when the listener next needs `Input::Timer`.
+- `DataPacket`, `PacketLocation`, `MediaDirection`, and `PacketCount` implement `Hash`.
 
 ### Fixed
 

@@ -1,7 +1,10 @@
 //! HaiCrypt's keys: the salt, the stream encryption keys, and the passphrase key that wraps
 //! them.
 
-use std::fmt::{self, Debug, Formatter};
+use std::{
+	fmt::{self, Debug, Formatter},
+	hash::{Hash, Hasher},
+};
 
 use aes::{Aes128, Aes192, Aes256};
 use aes_kw::AesKw;
@@ -19,7 +22,7 @@ fn write_hex(f: &mut Formatter<'_>, bytes: &[u8]) -> fmt::Result {
 	bytes.iter().try_for_each(|b| write!(f, "{b:02X}"))
 }
 
-#[derive(Clone, Eq, PartialEq)]
+#[derive(Clone, Eq, PartialEq, Hash)]
 pub(crate) struct Salt([u8; 16]);
 
 impl Salt {
@@ -88,7 +91,7 @@ impl Debug for StreamInitializationVector {
 }
 
 /// An AES key, whose `Debug` hides it and which is zeroed on drop.
-#[derive(Clone, Eq, PartialEq)]
+#[derive(Clone, Eq, PartialEq, Hash)]
 pub(crate) enum EncryptionKey {
 	Bytes16([u8; 16]),
 	Bytes24([u8; 24]),
@@ -152,7 +155,7 @@ impl Drop for EncryptionKey {
 
 /// The SHA-1 digest of an [`EncryptionKey`], which stands in for a key that must be recognized
 /// after it is zeroized.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Hash)]
 pub(crate) struct KeyDigest([u8; 20]);
 
 #[cfg(test)]
@@ -164,13 +167,16 @@ impl AsRef<[u8]> for KeyDigest {
 
 /// The block cipher a stream key expands to, kept so a packet costs no key expansion. The
 /// `aes` crate zeroes it on drop.
+#[derive(Clone)]
 enum BlockCipher {
 	Aes128(Aes128),
 	Aes192(Aes192),
 	Aes256(Aes256),
 }
 
-/// A stream encryption key with its expanded cipher.
+/// A stream encryption key with its expanded cipher, which equality and hashing skip: it is
+/// a pure function of the key.
+#[derive(Clone)]
 pub(crate) struct StreamKey {
 	key: EncryptionKey,
 	cipher: BlockCipher,
@@ -215,6 +221,12 @@ impl PartialEq for StreamKey {
 
 impl Eq for StreamKey {}
 
+impl Hash for StreamKey {
+	fn hash<H: Hasher>(&self, state: &mut H) {
+		self.key.hash(state);
+	}
+}
+
 impl Debug for StreamKey {
 	fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
 		self.key.fmt(f)
@@ -234,7 +246,7 @@ impl Debug for EncryptionKey {
 }
 
 /// The key that wraps the stream keys, derived from the passphrase and salt.
-#[derive(Clone, Eq, PartialEq)]
+#[derive(Clone, Eq, PartialEq, Hash)]
 pub(crate) struct KeyEncryptionKey(EncryptionKey);
 
 impl KeyEncryptionKey {

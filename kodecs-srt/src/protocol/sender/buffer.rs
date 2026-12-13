@@ -1,12 +1,10 @@
 use std::{
-	cmp::{Reverse, max},
+	cmp::max,
 	collections::{BTreeSet, VecDeque},
 	convert::TryFrom,
 	ops::Range,
 	time::Duration,
 };
-
-use keyed_priority_queue::KeyedPriorityQueue;
 
 use crate::{
 	Instant,
@@ -20,7 +18,7 @@ use crate::{
 	settings::CipherSettings,
 };
 
-#[derive(Debug)]
+#[derive(Clone, Debug, Eq, PartialEq, Hash)]
 pub(super) struct SendBuffer {
 	pub(super) encryption: Encryption,
 	/// Maps the driver's clock to packet timestamps.
@@ -49,17 +47,20 @@ pub(super) struct SendBuffer {
 	rtt: Rtt,
 	/// The longest retransmission timeout, whatever RTT the peer reports.
 	max_rto: Duration,
-	/// Each sent packet's retransmission deadline on the driver's clock, by ordinal.
-	rto_queue: KeyedPriorityQueue<u64, Reverse<(Instant, u64)>>,
+	/// Each sent packet's retransmission deadline on the driver's clock, and its ordinal: the
+	/// [`SendBufferEntry::rto`]s, earliest first.
+	rto_queue: BTreeSet<(Instant, u64)>,
 }
 
-#[derive(Debug)]
+#[derive(Clone, Debug, Eq, PartialEq, Hash)]
 struct SendBufferEntry {
 	ordinal: u64,
 	packet: DataPacket,
 	// this is transmit count, including the one that may be lost
 	// ie, the first time a packet is sent, this is one
 	transmit_count: i32,
+	/// Its retransmission deadline, once sent.
+	rto: Option<Instant>,
 }
 
 type DroppedPackets = (PacketCount, ByteCount);
@@ -107,6 +108,7 @@ impl SendBuffer {
 			ordinal,
 			packet,
 			transmit_count: 0,
+			rto: None,
 		});
 
 		result
@@ -130,7 +132,7 @@ impl SendBuffer {
 
 	/// The earliest retransmission timeout or late packet drop, whatever the flow window.
 	pub(super) fn next_deadline(&self, now: Instant) -> Option<Instant> {
-		let rto = self.rto_queue.peek().map(|(_, Reverse((rto, _)))| *rto);
+		let rto = self.rto_queue.first().map(|(rto, _)| *rto);
 		[rto, self.next_drop(now)].into_iter().flatten().min()
 	}
 
@@ -309,7 +311,7 @@ impl SendBuffer {
 	}
 
 	fn send_next_rto_packet(&mut self, now: Instant) -> Option<DataPacket> {
-		let (&ordinal, _) = self.rto_queue.peek().filter(|(_, Reverse((rto, _)))| *rto <= now)?;
+		let &(_, ordinal) = self.rto_queue.first().filter(|(rto, _)| *rto <= now)?;
 		let index = self
 			.index_of(ordinal)
 			.expect("retransmission timers are for buffered packets");
@@ -339,10 +341,11 @@ impl SendBuffer {
 		};
 		// The peer reports the RTT, so however long it claims, a lost packet is resent before
 		// the peer could have gone idle.
-		let rto = rto.min(self.max_rto);
-		let _ = self
-			.rto_queue
-			.push(entry.ordinal, Reverse((now.saturating_add(rto), entry.ordinal)));
+		let rto = now.saturating_add(rto.min(self.max_rto));
+		if let Some(previous) = entry.rto.replace(rto) {
+			self.rto_queue.remove(&(previous, entry.ordinal));
+		}
+		self.rto_queue.insert((rto, entry.ordinal));
 
 		// clone packet first, then update retransmitted flag
 		// this way, only the first will have it as false
@@ -392,8 +395,7 @@ impl SendBuffer {
 	/// or dropped.
 	fn tail_retry(&self, deadline: Instant) -> Option<usize> {
 		let tail = self.buffer.back().filter(|entry| entry.transmit_count == 1)?;
-		let Reverse((rto, _)) = self.rto_queue.get_priority(&tail.ordinal)?;
-		(*rto > deadline).then_some(self.buffer.len() - 1)
+		(tail.rto? > deadline).then_some(self.buffer.len() - 1)
 	}
 
 	fn retry_tail(&mut self, now: Instant, deadline: Instant) -> Option<DataPacket> {
@@ -419,7 +421,9 @@ impl SendBuffer {
 	fn pop_front(&mut self) -> Option<SendBufferEntry> {
 		let entry = self.buffer.pop_front()?;
 		let seq = entry.packet.seq_number;
-		self.rto_queue.remove(&entry.ordinal);
+		if let Some(rto) = entry.rto {
+			self.rto_queue.remove(&(rto, entry.ordinal));
+		}
 		self.lost_list.remove(&entry.ordinal);
 		self.buffer_len_bytes -= entry.packet.wire_size();
 		if self.next_send == seq {
@@ -462,11 +466,20 @@ impl SendBuffer {
 				"the send buffer skips an ordinal"
 			);
 		}
+		let timed: BTreeSet<_> = self
+			.buffer
+			.iter()
+			.filter_map(|entry| Some((entry.rto?, entry.ordinal)))
+			.collect();
+		assert_eq!(
+			timed, self.rto_queue,
+			"the retransmission timers disagree with the packets' deadlines"
+		);
 		for ordinal in self
 			.lost_list
 			.iter()
 			.copied()
-			.chain(self.rto_queue.iter().map(|(ordinal, _)| *ordinal))
+			.chain(self.rto_queue.iter().map(|(_, ordinal)| *ordinal))
 		{
 			assert!(
 				self.index_of(ordinal)

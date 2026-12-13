@@ -54,11 +54,14 @@ unexpected_cfgs = { level = "warn", check-cfg = ["cfg(fuzzing)", "cfg(verus_keep
 # kodecs-h264-harness inflates over a gigabyte of conformance streams in every `just test`, and
 # kodecs-h264-reference checks every picture OpenH264 and FFmpeg decode from them.
 # kodecs-opus-harness decodes minutes of RFC 8251 test vectors through kodecs-opus,
-# which runs tens of times slower unoptimized.
+# which runs tens of times slower unoptimized. kodecs-srt's `kla` model checks step its state
+# machines through every reachable state, five times faster optimized.
 [profile.dev.package]
 crc32fast.opt-level = 3
+kla.opt-level = 3
 kodecs-h264-harness.opt-level = 3
 kodecs-h264-reference.opt-level = 3
 kodecs-h264.opt-level = 3
 kodecs-opus.opt-level = 1
+kodecs-srt.opt-level = 3
 zlib-rs.opt-level = 3

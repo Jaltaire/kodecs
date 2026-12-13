@@ -6,9 +6,10 @@ Exhaustively check bounded event sequences on real production
 `MultiplexListener`, `Connect`, and `DuplexConnection` instances in `kodecs-srt`
 using `kla::history` inside `just test` / `just ci`, catching handshake,
 SYN-cookie, retirement, and end-to-end connection edge cases without forcing
-`HashMap`, `RandomState`, `ArrivalSpeed`, or `SocketStatistics` into
-`Clone + Eq + Hash`. Non-goals: proving multi-cycle liveness here (covered by
-[kla-srt-graph](/quest/m2/verification/kla-srt-graph.md)).
+`HashMap`, `RandomState`, or `SocketStatistics` into `Clone + Eq + Hash`.
+Non-goals: proving liveness here (the graph models in
+`kodecs-srt/src/connection/status/model.rs`, `protocol/encryption/model.rs`, and
+`protocol/sender/model.rs` cover key rotation, shutdown, and ARQ).
 
 ## Plan
 
@@ -48,7 +49,3 @@ Implementation:
 ## Waiting
 
 - kixel-ai/kla: release `kla` with the bounded `History` API (`https://github.com/kixel-ai/kla/blob/main/quest/m1/history/serial.md`); verify with `cargo info kla` and `https://docs.rs/kla`
-
-## Required
-
-- [Model-check kodecs-srt key rotation, shutdown, and ARQ with kla](/quest/m2/verification/kla-srt-graph.md) - wires `kla` dev-dependency and `kla.opt-level = 3` for `kodecs-srt`

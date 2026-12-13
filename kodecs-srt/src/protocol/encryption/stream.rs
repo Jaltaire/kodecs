@@ -31,9 +31,9 @@ pub(crate) enum KeyMaterialError {
 
 /// The stream keys, and the passphrase key that wraps them, derived once per connection.
 ///
-/// Owned by the one direction that uses them: neither the keys nor their expanded ciphers are
-/// ever copied.
-#[derive(Debug, Eq, PartialEq)]
+/// Owned by the one direction that uses them. Only model checks copy them, and each copy
+/// zeroes its keys on drop.
+#[derive(Clone, Debug, Eq, PartialEq, Hash)]
 pub(crate) struct StreamEncryptionKeys {
 	salt: Salt,
 	kek: KeyEncryptionKey,

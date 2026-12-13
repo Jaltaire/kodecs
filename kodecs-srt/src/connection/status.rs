@@ -6,14 +6,14 @@ use tracing::info;
 
 use crate::settings::SocketId;
 
-#[derive(Debug, Clone, Copy, Eq, PartialEq)]
+#[derive(Debug, Clone, Copy, Eq, PartialEq, Hash)]
 enum LinkStatus {
 	Open,
 	Drain(Instant),
 	Closed,
 }
 
-#[derive(Debug, Clone, Copy, Eq, PartialEq)]
+#[derive(Debug, Clone, Copy, Eq, PartialEq, Hash)]
 enum SenderStatus {
 	Open(Duration),
 	Shutdown(Instant),
@@ -21,14 +21,14 @@ enum SenderStatus {
 	Closed,
 }
 
-#[derive(Debug, Clone, Copy, Eq, PartialEq)]
+#[derive(Debug, Clone, Copy, Eq, PartialEq, Hash)]
 enum ReceiverStatus {
 	Open(Duration),
 	Drain(Instant),
 	Closed,
 }
 
-#[derive(Debug)]
+#[derive(Debug, Clone, Eq, PartialEq, Hash)]
 pub(crate) struct ConnectionStatus {
 	connection: LinkStatus,
 	sender: SenderStatus,
@@ -196,6 +196,9 @@ impl ConnectionStatus {
 		}
 	}
 }
+
+#[cfg(test)]
+mod model;
 
 #[cfg(test)]
 mod tests {

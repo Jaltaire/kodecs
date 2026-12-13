@@ -201,7 +201,7 @@ pub(crate) struct HandshakeControlInfo {
 	pub info: HandshakeVsInfo,
 }
 
-#[derive(Clone, PartialEq, Eq, Debug)]
+#[derive(Clone, PartialEq, Eq, Debug, Hash)]
 pub(crate) struct AckStatistics {
 	/// Round trip time+variance
 	pub rtt: Rtt,
@@ -215,7 +215,7 @@ pub(crate) struct AckStatistics {
 	pub data_receive_rate: Option<u32>,
 }
 
-#[derive(Clone, PartialEq, Eq, Debug, Copy, Ord, PartialOrd)]
+#[derive(Clone, PartialEq, Eq, Debug, Copy, Ord, PartialOrd, Hash)]
 pub(crate) struct FullAckSeqNumber(u32);
 
 /// Data included in a ACK packet. [spec](https://datatracker.ietf.org/doc/html/draft-sharabayko-mops-srt-00#section-3.2.3)
@@ -231,14 +231,14 @@ pub(crate) struct FullAckSeqNumber(u32);
 ///
 /// SeqNumber is the packet sequence number that all packets have been received until (excluding)
 ///
-#[derive(Clone, PartialEq, Eq, Debug)]
+#[derive(Clone, PartialEq, Eq, Debug, Hash)]
 pub(crate) enum Acknowledgement {
 	Lite(SeqNumber),
 	Small(SeqNumber, AckStatistics),
 	Full(SeqNumber, AckStatistics, FullAckSeqNumber),
 }
 
-#[derive(Clone, Eq, PartialEq)]
+#[derive(Clone, Eq, PartialEq, Hash)]
 pub(crate) struct CompressedLossList(Vec<u32>);
 
 /// The socket type for a handshake.
