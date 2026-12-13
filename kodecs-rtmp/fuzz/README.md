@@ -34,8 +34,8 @@ client that publishes), the second seeds how the rest splits into reads (0 keeps
 whole, so a server stops at connect: the commands after it arrive before the target can
 accept it), and the rest is the peer's bytes from the start of the handshake. The seeds
 are the real connections in `src/fuzz/captures/`, under `src/` so the published crate
-carries them. The handshake fills its own packets with OS randomness, so libFuzzer may
-report a little unstable coverage there.
+carries them. The handshake fills its own packets from a fixed seed
+(`Handshake::with_seed`), so every input replays the same run.
 
 ## What the targets assert
 

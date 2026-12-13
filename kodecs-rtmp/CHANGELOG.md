@@ -7,6 +7,48 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `Handshake::with_seed` derives the handshake's random packet bytes from a seed, so tests,
+  fuzz targets, and simulations replay the same packets.
+- `peer_bandwidth()` on both sessions reports the peer's Set Peer Bandwidth limit in effect,
+  which a transport can honor against the acknowledgement events.
+
+### Changed
+
+- **Breaking:** after `get_next_message` returns an error, `ChunkDeserializer` refuses all later input with
+  `ChunkDeserializationError::Poisoned` instead of silently restarting mid-stream.
+  `ChunkDeserializationError` and `ChunkSerializationError` are `#[non_exhaustive]`, and
+  `ChunkSerializationError::MessageTooLong::size` is a `usize`. See [MIGRATE.md](MIGRATE.md).
+- `ChunkDeserializer` grows a message's buffer as its chunks arrive instead of reserving
+  the peer-declared length up front, and hands out a single-chunk message without copying it.
+  `ChunkSerializer` preallocates its output.
+- `ChunkSerializer` sends a message's continuation chunks as type 3 even when its first
+  chunk is forced uncompressed.
+- A server sends `StreamBegin` on message stream 0, and before `NetStream.Play.Reset` when
+  accepting playback. Its `_error` status objects carry `level: "error"`. It refuses a
+  connect with an empty `app`, and closes a stream on `closeStream` by the message stream
+  it arrives on rather than its arguments.
+- A client returns to `Connected`, deleting the stream, with `PublishRequestRejected` or
+  `PlaybackRequestRejected` when the server refuses a request with a transaction-0 `_error`
+  or an error-level `onStatus` on the requested stream, and ignores a repeated
+  `NetStream.Play.Start`. Transaction and stream IDs that are not exact integers
+  match no request.
+- Both sessions answer Set Peer Bandwidth with a Window Acknowledgement Size when the limit
+  changes the window, per RTMP 5.4.5, and a client keeps such a window when the connect
+  result arrives instead of announcing its configured one. A zero acknowledgement window no
+  longer acknowledges every read.
+- Enhanced RTMP FourCC advertisements longer than 64 entries are ignored, capability masks
+  must be exact integers (so infinity no longer sets every bit), and the keys of an object
+  `fourCcList` are no longer read as FourCCs.
+- AMF0 decodes any nonzero boolean byte as `true` (AMF0 2.3).
+- `ChunkDeserializer` accepts extended timestamp deltas below the 24-bit marker.
+
+### Removed
+
+- **Breaking:** `ChunkDeserializationError::InvalidExtendedTimestamp`; such deltas now
+  decode.
+
 ## [0.3.1](https://github.com/moq-dev/kodecs/compare/kodecs-rtmp-v0.3.0...kodecs-rtmp-v0.3.1) - 2026-12-13
 
 ### Fixed

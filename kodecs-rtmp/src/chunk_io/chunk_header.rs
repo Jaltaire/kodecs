@@ -2,7 +2,7 @@ use crate::time::RtmpTimestamp;
 
 #[derive(Clone, Copy, PartialEq, Debug)]
 #[repr(u8)]
-pub enum ChunkHeaderFormat {
+pub(super) enum ChunkHeaderFormat {
 	Full = 0,
 	TimeDeltaWithoutMessageStreamId = 1,
 	TimeDeltaOnly = 2,
@@ -10,7 +10,7 @@ pub enum ChunkHeaderFormat {
 }
 
 #[derive(Debug)]
-pub struct ChunkHeader {
+pub(super) struct ChunkHeader {
 	pub chunk_stream_id: u32,
 	pub timestamp: RtmpTimestamp,
 	pub timestamp_field: u32,
@@ -21,7 +21,7 @@ pub struct ChunkHeader {
 }
 
 impl ChunkHeader {
-	pub fn new() -> ChunkHeader {
+	pub(super) fn new() -> ChunkHeader {
 		ChunkHeader {
 			chunk_stream_id: 0,
 			timestamp: RtmpTimestamp::new(0),

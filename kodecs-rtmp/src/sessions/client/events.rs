@@ -27,10 +27,13 @@ pub enum ClientSessionEvent {
 	/// The server has accepted our request to publish video
 	PublishRequestAccepted,
 
-	/// The server has rejected our request to play video back from a stream key
+	/// The server rejected our request to play a stream key, with `_error` or an error-level
+	/// `onStatus` on the requested stream. The session deletes that stream and returns to
+	/// `Connected`.
 	PlaybackRequestRejected { code: String, description: String },
 
-	/// The server has rejected our request to publish video
+	/// The server rejected our request to publish, with `_error` or an error-level `onStatus`
+	/// on the requested stream. The session deletes that stream and returns to `Connected`.
 	PublishRequestRejected { code: String, description: String },
 
 	/// The server has sent over new metadata for the stream
@@ -53,8 +56,8 @@ pub enum ClientSessionEvent {
 	UnknownTransactionResultReceived { transaction_id: f64 },
 
 	/// The server sent an `onStatus` message with a `code` property that we don't know
-	/// how to handle, or any `onStatus` whose `level` was `error`, a start code included.
-	/// `error` is whether its `level` was `error`.
+	/// how to handle, or one whose `level` was `error`, a start code included, other than
+	/// the rejection of a pending play or publish. `error` is whether its `level` was `error`.
 	UnhandleableOnStatusCode { code: String, error: bool },
 
 	/// The server has sent an acknowledgement that they have received the specified number of bytes

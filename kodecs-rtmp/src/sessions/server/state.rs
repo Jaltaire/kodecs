@@ -2,6 +2,10 @@ use crate::amf0::Amf0Value;
 use std::collections::HashMap;
 
 mod sealed {
+	#[expect(
+		unnameable_types,
+		reason = "sealed typestate trait prevents downstream implementations"
+	)]
 	pub trait Sealed {}
 }
 

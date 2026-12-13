@@ -125,10 +125,12 @@ fn run(data: &[u8]) -> Option<bool> {
 			}
 		}
 	};
-	let mut handshake = HandshakePhase::Initial(Handshake::new(match side {
+	// A fixed seed keeps each input's run reproducible.
+	let peer_type = match side {
 		Side::Server(_) => PeerType::Server,
 		Side::Client { .. } => PeerType::Client,
-	}));
+	};
+	let mut handshake = HandshakePhase::Initial(Handshake::with_seed(peer_type, 0));
 
 	for read in reads(*split, input) {
 		elapsed += Duration::from_millis(10);

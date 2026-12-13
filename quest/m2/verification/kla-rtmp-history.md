@@ -7,8 +7,7 @@ Exhaustively check bounded protocol sequences on real `ClientSessionAny` and
 `just test` / `just ci`, catching wire-level client/server desynchronization and
 adversarial peer command-ordering bugs without refactoring `HashMap` or `f64`
 transaction IDs to satisfy `Eq + Hash`. Non-goals: modeling AMF0 or chunk codec
-parsing (covered by `proptest` and fuzzing in
-[kodecs-rtmp-dos-and-protocol](/quest/m1/kodecs-rtmp-dos-and-protocol.md) and
+parsing (covered by `kodecs-rtmp`'s `proptest` suites and by
 [fuzz-expansion](/quest/m2/verification/fuzz-expansion.md)).
 
 ## Plan
@@ -45,7 +44,3 @@ Implementation:
 ## Waiting
 
 - kixel-ai/kla: release `kla` with the bounded `History` API (`https://github.com/kixel-ai/kla/blob/main/quest/m1/history/serial.md`); verify with `cargo info kla` and `https://docs.rs/kla`
-
-## Required
-
-- [Fix kodecs-rtmp DoS and protocol bugs](/quest/m1/kodecs-rtmp-dos-and-protocol.md) - fixes known `ClientSession` `_error` recovery, `WindowAcknowledgement`, and stream-lifecycle bugs first

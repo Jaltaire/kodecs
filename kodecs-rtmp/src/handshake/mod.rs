@@ -28,9 +28,14 @@ mod errors;
 
 pub use self::errors::HandshakeError;
 
+use rand::rngs::StdRng;
+use rand::{Rng, SeedableRng};
 use rind::hmac;
+use std::fmt;
 
 const RTMP_PACKET_SIZE: usize = 1536;
+/// The only RTMP version we speak: plaintext, with no encryption.
+const RTMP_VERSION: u8 = 3;
 const SHA256_DIGEST_LENGTH: usize = 32;
 const P2_SIG_START_INDEX: usize = RTMP_PACKET_SIZE - SHA256_DIGEST_LENGTH;
 const RANDOM_CRUD: [u8; 32] = [
@@ -77,6 +82,10 @@ pub enum PeerType {
 }
 
 mod sealed {
+	#[expect(
+		unnameable_types,
+		reason = "sealed typestate trait prevents downstream implementations"
+	)]
 	pub trait Sealed {}
 }
 
@@ -181,10 +190,32 @@ impl HandshakeInProgress {
 /// }
 /// ```
 ///
-#[derive(Debug)]
 pub struct Handshake<S: HandshakeState = Initial> {
 	peer_type: PeerType,
+	/// Fills the random bytes of our packets 1 and 2. Boxed so the generator's state does not
+	/// inflate every stage the handshake moves through.
+	rng: Box<StdRng>,
 	state: S,
+}
+
+impl<S: HandshakeState + fmt::Debug> fmt::Debug for Handshake<S> {
+	fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+		// The generator's state would let a reader predict our packets.
+		f.debug_struct("Handshake")
+			.field("peer_type", &self.peer_type)
+			.field("state", &self.state)
+			.finish_non_exhaustive()
+	}
+}
+
+impl<S: HandshakeState> Handshake<S> {
+	fn transition<N: HandshakeState>(self, state: N) -> Handshake<N> {
+		Handshake {
+			peer_type: self.peer_type,
+			rng: self.rng,
+			state,
+		}
+	}
 }
 
 impl Handshake<Initial> {
@@ -194,8 +225,19 @@ impl Handshake<Initial> {
 	/// are the client or the server, and thus this must be specified when creating a new
 	/// `Handshake` instance.
 	pub fn new(peer_type: PeerType) -> Self {
+		Self::from_rng(peer_type, Box::new(rand::make_rng()))
+	}
+
+	/// Creates a handshake whose random packet bytes derive from `seed`, so a test, fuzz
+	/// target, or simulation replays the same packets. [`Handshake::new`] seeds from the OS.
+	pub fn with_seed(peer_type: PeerType, seed: u64) -> Self {
+		Self::from_rng(peer_type, Box::new(StdRng::seed_from_u64(seed)))
+	}
+
+	fn from_rng(peer_type: PeerType, rng: Box<StdRng>) -> Self {
 		Self {
 			peer_type,
+			rng,
 			state: Initial,
 		}
 	}
@@ -207,13 +249,13 @@ impl Handshake<Initial> {
 	/// response before parsing the peer's bytes.
 	///
 	/// For now this only sends a command byte of 3 (no encryption).
-	pub fn generate_outbound_p0_and_p1(self) -> (Handshake<WaitingForP0>, Vec<u8>) {
+	pub fn generate_outbound_p0_and_p1(mut self) -> (Handshake<WaitingForP0>, Vec<u8>) {
 		const ADOBE_VERSION: [u8; 4] = [128_u8, 0_u8, 7_u8, 2_u8]; // Copied from jw player handshake
 
 		// Leave time field as zero, version field as ADOBE_VERSION, and fill the rest with
 		// random data, part of which selects the digest offset.
 		let mut p1 = [0_u8; RTMP_PACKET_SIZE];
-		rand::fill(&mut p1[8..1532]);
+		self.rng.fill_bytes(&mut p1[8..]);
 		p1[4..8].copy_from_slice(&ADOBE_VERSION);
 
 		let (digest_offset, constant_key) = match self.peer_type {
@@ -230,20 +272,18 @@ impl Handshake<Initial> {
 		p1[digest_offset..digest_offset + SHA256_DIGEST_LENGTH].copy_from_slice(&digest);
 
 		let mut output = Vec::with_capacity(1 + RTMP_PACKET_SIZE);
-		output.push(3_u8);
+		output.push(RTMP_VERSION);
 		output.extend_from_slice(&p1);
 
-		(
-			Handshake {
-				peer_type: self.peer_type,
-				state: WaitingForP0,
-			},
-			output,
-		)
+		(self.transition(WaitingForP0), output)
 	}
 
 	/// Emits outbound packets 0 and 1 and then processes `data`.
 	pub fn process_bytes(self, data: &[u8]) -> Result<HandshakeStep, HandshakeError> {
+		// Refuse a foreign version before spending randomness and HMACs on a reply.
+		if data.first().is_some_and(|&version| version != RTMP_VERSION) {
+			return Err(HandshakeError::BadVersionId);
+		}
 		let (next, mut response_bytes) = self.generate_outbound_p0_and_p1();
 		match next.process_bytes(data)? {
 			HandshakeStep::InProgress {
@@ -280,16 +320,13 @@ impl Handshake<WaitingForP0> {
 			});
 		};
 
-		if version != 3_u8 {
+		if version != RTMP_VERSION {
 			return Err(HandshakeError::BadVersionId);
 		}
 
-		let next = Handshake {
-			peer_type: self.peer_type,
-			state: WaitingForP1 {
-				input_buffer: Vec::with_capacity(RTMP_PACKET_SIZE),
-			},
-		};
+		let next = self.transition(WaitingForP1 {
+			input_buffer: Vec::with_capacity(RTMP_PACKET_SIZE),
+		});
 		next.process_bytes(rest)
 	}
 }
@@ -322,7 +359,7 @@ impl Handshake<WaitingForP1> {
 			}
 			Some(received_digest) => {
 				let mut output_packet = [0_u8; RTMP_PACKET_SIZE];
-				rand::fill(&mut output_packet);
+				self.rng.fill_bytes(&mut output_packet);
 
 				let p2_const = match self.peer_type {
 					PeerType::Server => GENUINE_FMS_CONST.as_bytes(),
@@ -342,12 +379,8 @@ impl Handshake<WaitingForP1> {
 			}
 		};
 
-		let next = Handshake {
-			peer_type: self.peer_type,
-			state: WaitingForP2 {
-				input_buffer: self.state.input_buffer,
-			},
-		};
+		let input_buffer = std::mem::take(&mut self.state.input_buffer);
+		let next = self.transition(WaitingForP2 { input_buffer });
 		match next.process_bytes(&[])? {
 			HandshakeStep::InProgress {
 				handshake,
@@ -716,3 +749,6 @@ mod tests {
 		assert_eq!(response.len(), 1537, "Unexpected length of response");
 	}
 }
+
+#[cfg(test)]
+mod test;

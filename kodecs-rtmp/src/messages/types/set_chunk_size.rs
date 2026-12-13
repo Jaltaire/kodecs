@@ -7,7 +7,7 @@ use crate::messages::{MessageDeserializationError, MessageSerializationError};
 
 use crate::chunk_io::MAX_CHUNK_SIZE;
 
-pub fn serialize(size: u32) -> Result<Bytes, MessageSerializationError> {
+pub(crate) fn serialize(size: u32) -> Result<Bytes, MessageSerializationError> {
 	if !(1..=MAX_CHUNK_SIZE).contains(&size) {
 		return Err(MessageSerializationError::InvalidChunkSize);
 	}
@@ -15,7 +15,7 @@ pub fn serialize(size: u32) -> Result<Bytes, MessageSerializationError> {
 	Ok(Bytes::copy_from_slice(&size.to_be_bytes()))
 }
 
-pub fn deserialize(data: Bytes) -> Result<RtmpMessage, MessageDeserializationError> {
+pub(crate) fn deserialize(data: Bytes) -> Result<RtmpMessage, MessageDeserializationError> {
 	let mut cursor = Cursor::new(data);
 	let size = cursor.read_u32::<BigEndian>()?;
 

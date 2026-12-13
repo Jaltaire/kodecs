@@ -5,7 +5,7 @@ use std::io::Cursor;
 use crate::messages::MessageDeserializationError;
 use crate::messages::{PeerBandwidthLimitType, RtmpMessage};
 
-pub fn serialize(limit_type: PeerBandwidthLimitType, size: u32) -> Bytes {
+pub(crate) fn serialize(limit_type: PeerBandwidthLimitType, size: u32) -> Bytes {
 	let type_id = match limit_type {
 		PeerBandwidthLimitType::Hard => 0,
 		PeerBandwidthLimitType::Soft => 1,
@@ -17,7 +17,7 @@ pub fn serialize(limit_type: PeerBandwidthLimitType, size: u32) -> Bytes {
 	bytes.into()
 }
 
-pub fn deserialize(data: Bytes) -> Result<RtmpMessage, MessageDeserializationError> {
+pub(crate) fn deserialize(data: Bytes) -> Result<RtmpMessage, MessageDeserializationError> {
 	let mut cursor = Cursor::new(data);
 	let size = cursor.read_u32::<BigEndian>()?;
 	let limit_type = match cursor.read_u8()? {

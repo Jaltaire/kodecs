@@ -1,9 +1,12 @@
 use thiserror::Error;
 
-/// Data for when an error occurs while attempting to deserialize a RTMP chunk
-/// An enumeration defining all the possible errors that could occur while deserializing
-/// RTMP chunks.
+/// An error deserializing RTMP chunks. Each one [`ChunkDeserializer::get_next_message`]
+/// returns ends the connection: the deserializer refuses later input with
+/// [`ChunkDeserializationError::Poisoned`].
+///
+/// [`ChunkDeserializer::get_next_message`]: super::ChunkDeserializer::get_next_message
 #[derive(Debug, Error)]
+#[non_exhaustive]
 pub enum ChunkDeserializationError {
 	/// The RTMP chunk format requires that RTMP chunks that are not type 0 utilize information
 	/// from the previously received chunk on that same chunk stream id.  This error occurs when a
@@ -31,7 +34,7 @@ pub enum ChunkDeserializationError {
 	#[error("RTMP chunk changed an incomplete message on csid {csid}")]
 	InconsistentMessage { csid: u32 },
 
-	/// An extended timestamp delta was smaller than its 24-bit marker.
-	#[error("RTMP extended timestamp {timestamp} is below 16777215")]
-	InvalidExtendedTimestamp { timestamp: u32 },
+	/// An earlier error ended the connection, so the chunk stream can no longer be decoded.
+	#[error("RTMP chunk stream failed earlier and cannot resume")]
+	Poisoned,
 }

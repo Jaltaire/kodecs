@@ -5,7 +5,7 @@ use std::io::Cursor;
 use crate::messages::{MessageDeserializationError, RtmpMessage, UserControlEvent};
 use crate::time::RtmpTimestamp;
 
-pub fn serialize(event: UserControlEvent) -> Bytes {
+pub(crate) fn serialize(event: UserControlEvent) -> Bytes {
 	let mut data = BytesMut::with_capacity(10);
 	match event {
 		UserControlEvent::StreamBegin(stream_id) => write_event(&mut data, 0, stream_id),
@@ -32,7 +32,7 @@ fn write_event(data: &mut BytesMut, event_id: u16, value: u32) {
 	data.put_u32(value);
 }
 
-pub fn deserialize(data: Bytes) -> Result<RtmpMessage, MessageDeserializationError> {
+pub(crate) fn deserialize(data: Bytes) -> Result<RtmpMessage, MessageDeserializationError> {
 	let mut cursor = Cursor::new(data);
 	let event = match cursor.read_u16::<BigEndian>()? {
 		0 => UserControlEvent::StreamBegin(cursor.read_u32::<BigEndian>()?),

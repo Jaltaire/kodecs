@@ -367,3 +367,6 @@ mod tests {
 		assert_eq!(result, message);
 	}
 }
+
+#[cfg(test)]
+mod test;

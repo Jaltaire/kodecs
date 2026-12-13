@@ -15,7 +15,7 @@ use crate::chunk_io::ChunkDeserializer;
 use crate::chunk_io::Packet;
 use crate::messages::{Amf0Message, MessagePayload, PeerBandwidthLimitType, RtmpMessage, UserControlEvent};
 use crate::sessions::capabilities::{
-	FOURCC_CAN_DECODE, merge_fourcc_support, parse_caps_ex, parse_fourcc_info_map, parse_fourcc_list,
+	FOURCC_CAN_DECODE, exact_u32, merge_fourcc_support, parse_caps_ex, parse_fourcc_info_map, parse_fourcc_list,
 };
 use crate::sessions::{CodecError, StreamMetadata};
 use crate::time::RtmpTimestamp;
@@ -143,6 +143,13 @@ impl<S: ServerState> ServerSession<S> {
 		&self.connection.deserializer
 	}
 
+	/// The peer's Set Peer Bandwidth limit in effect (RTMP 5.4.5): how many bytes we may have
+	/// sent it unacknowledged. The session does not hold sends back; a transport that honors
+	/// the limit compares it with the acknowledgement events.
+	pub fn peer_bandwidth(&self) -> Option<u32> {
+		self.connection.peer_bandwidth()
+	}
+
 	/// Sends a ping request to the client.
 	///
 	/// `elapsed` is monotonic time since session creation (`Duration::ZERO` at creation)
@@ -185,10 +192,9 @@ impl ServerSession<Started> {
 			.map_err(CodecError::from)?;
 		results.push(ServerSessionResult::OutboundResponse(chunk_size_packet));
 
-		let window_ack_message = RtmpMessage::WindowAcknowledgement {
-			size: config.window_ack_size,
-		};
-		let window_ack_packet = session.send(window_ack_message, timestamp, 0, true, false)?;
+		let window_ack_packet = session
+			.connection
+			.window_acknowledgement(config.window_ack_size, timestamp, true)?;
 		results.push(ServerSessionResult::OutboundResponse(window_ack_packet));
 
 		let begin_message = RtmpMessage::UserControl(UserControlEvent::StreamBegin(0));
@@ -334,8 +340,9 @@ impl ServerSession<PublishRequested> {
 			self.state.stream_key
 		);
 
+		// User control messages travel on message stream 0 (RTMP 6.2).
 		let stream_begin_message = RtmpMessage::UserControl(UserControlEvent::StreamBegin(stream_id));
-		let stream_begin_packet = self.send(stream_begin_message, outbound_timestamp, stream_id, false, false)?;
+		let stream_begin_packet = self.send(stream_begin_message, outbound_timestamp, 0, false, false)?;
 
 		let status_object = create_status_object("status", "NetStream.Publish.Start", description.as_ref());
 		let publish_start_message = RtmpMessage::Amf0Command {
@@ -432,9 +439,11 @@ impl ServerSession<PlayRequested> {
 			],
 		};
 
-		// Chunk headers can refer to earlier packets, so serialize in send order.
+		// Chunk headers can refer to earlier packets, so serialize in send order. The stream
+		// begins before its first status, and user control messages travel on message
+		// stream 0 (RTMP 6.2 and 7.2.2.1).
+		let stream_begin_packet = self.send(stream_begin_message, outbound_timestamp, 0, false, false)?;
 		let reset_packet = self.send(reset_message, outbound_timestamp, stream_id, false, false)?;
-		let stream_begin_packet = self.send(stream_begin_message, outbound_timestamp, stream_id, false, false)?;
 		let start_packet = self.send(start_message, outbound_timestamp, stream_id, false, false)?;
 		let data1_packet = self.send(data1_message, outbound_timestamp, stream_id, false, false)?;
 		let data2_packet = self.send(data2_message, outbound_timestamp, stream_id, false, false)?;
@@ -444,8 +453,8 @@ impl ServerSession<PlayRequested> {
 		Ok((
 			self.transition(Playing { app_name, stream_key }),
 			vec![
-				ServerSessionResult::OutboundResponse(reset_packet),
 				ServerSessionResult::OutboundResponse(stream_begin_packet),
+				ServerSessionResult::OutboundResponse(reset_packet),
 				ServerSessionResult::OutboundResponse(start_packet),
 				ServerSessionResult::OutboundResponse(data1_packet),
 				ServerSessionResult::OutboundResponse(data2_packet),
@@ -575,6 +584,23 @@ impl ServerSessionAny {
 		}
 	}
 
+	/// The peer's Set Peer Bandwidth limit in effect (RTMP 5.4.5): how many bytes we may have
+	/// sent it unacknowledged. The session does not hold sends back; a transport that honors
+	/// the limit compares it with the acknowledgement events.
+	pub fn peer_bandwidth(&self) -> Option<u32> {
+		match self {
+			Self::Started(s) => s.peer_bandwidth(),
+			Self::ConnectRequested(s) => s.peer_bandwidth(),
+			Self::Connected(s) => s.peer_bandwidth(),
+			Self::StreamCreated(s) => s.peer_bandwidth(),
+			Self::PublishRequested(s) => s.peer_bandwidth(),
+			Self::PlayRequested(s) => s.peer_bandwidth(),
+			Self::Publishing(s) => s.peer_bandwidth(),
+			Self::Playing(s) => s.peer_bandwidth(),
+			Self::Completed(s) => s.peer_bandwidth(),
+		}
+	}
+
 	/// Sends a ping request to the client in any session state.
 	pub fn send_ping_request(&mut self, elapsed: Duration) -> Result<(Packet, RtmpTimestamp), ServerSessionError> {
 		Ok(self.connection_mut().ping(elapsed)?)
@@ -640,7 +666,6 @@ impl ServerSessionAny {
 					ServerSessionEvent::PingResponseReceived { timestamp },
 				)],
 			)),
-			CommonControl::Unhandled(RtmpMessage::SetPeerBandwidth { .. }) => Ok((self, Vec::new())),
 			CommonControl::Unhandled(RtmpMessage::AudioData { data }) => {
 				let results = self.media_event(payload.message_stream_id, |app_name, stream_key| {
 					ServerSessionEvent::AudioDataReceived {
@@ -678,7 +703,15 @@ impl ServerSessionAny {
 	) -> ServerStepResult {
 		match name {
 			"connect" => self.handle_command_connect(transaction_id, command_object),
-			"closeStream" | "deleteStream" => self.handle_command_close_stream(additional_args, outbound_timestamp),
+			// closeStream is sent on the stream it closes; deleteStream names it as an argument.
+			"closeStream" => self.handle_command_close_stream(stream_id, outbound_timestamp),
+			"deleteStream" => match additional_args.into_iter().next() {
+				Some(Value::Number(number)) => match exact_u32(number) {
+					Some(stream_id) => self.handle_command_close_stream(stream_id, outbound_timestamp),
+					None => Ok((self, Vec::new())),
+				},
+				_ => Ok((self, Vec::new())),
+			},
 			"createStream" => self.handle_command_create_stream(transaction_id, outbound_timestamp),
 			"play" | "publish" => {
 				self.handle_stream_request(name, stream_id, transaction_id, additional_args, outbound_timestamp)
@@ -704,7 +737,10 @@ impl ServerSessionAny {
 			return Err(ServerSessionError::NoAppNameForConnectionRequest);
 		};
 
-		let Some(Value::Utf8String(app)) = properties.get("app") else {
+		let Some(Value::Utf8String(app)) = properties
+			.get("app")
+			.filter(|app| !matches!(app, Value::Utf8String("")))
+		else {
 			return Err(ServerSessionError::NoAppNameForConnectionRequest);
 		};
 		let app_name = app.to_string();
@@ -758,15 +794,7 @@ impl ServerSessionAny {
 		))
 	}
 
-	fn handle_command_close_stream(
-		mut self,
-		mut arguments: Values<'_>,
-		outbound_timestamp: RtmpTimestamp,
-	) -> ServerStepResult {
-		let Some(Value::Number(stream_id)) = arguments.next() else {
-			return Ok((self, Vec::new()));
-		};
-		let stream_id = stream_id as u32;
+	fn handle_command_close_stream(mut self, stream_id: u32, outbound_timestamp: RtmpTimestamp) -> ServerStepResult {
 		if stream_id != 1 {
 			return Ok((self, Vec::new()));
 		}
@@ -1048,7 +1076,7 @@ fn create_error_packet(
 	stream_id: u32,
 	outbound_timestamp: RtmpTimestamp,
 ) -> Result<Packet, ServerSessionError> {
-	let status_object = create_status_object("_error", code, description);
+	let status_object = create_status_object("error", code, description);
 	create_error_response(
 		connection,
 		transaction_id,
@@ -1114,7 +1142,7 @@ mod ack_tests {
 	#[test]
 	fn maximal_window_acks_the_cumulative_count() {
 		let mut session = ServerSession::new(ServerSessionConfig::new()).unwrap().0;
-		session.connection.peer_window_ack_size = Some(u32::MAX);
+		session.connection.peer_window_ack_size = Some(std::num::NonZeroU32::MAX);
 		session.connection.bytes_received = (1 << 32) + 5;
 		session.connection.bytes_received_at_last_ack = 8;
 		// Two bytes of an incomplete chunk header: no message, only the ack.

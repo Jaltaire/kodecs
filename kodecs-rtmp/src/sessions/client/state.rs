@@ -13,6 +13,10 @@ pub(super) enum TransactionPurpose {
 }
 
 mod sealed {
+	#[expect(
+		unnameable_types,
+		reason = "sealed typestate trait prevents downstream implementations"
+	)]
 	pub trait Sealed {}
 }
 

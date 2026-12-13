@@ -1,5 +1,14 @@
 # Migrating kodecs-rtmp
 
+## kodecs-rtmp 0.3 -> 0.4
+
+- `ChunkDeserializationError` and `ChunkSerializationError` are `#[non_exhaustive]`: add a
+  wildcard arm to exhaustive matches.
+- `ChunkDeserializationError::InvalidExtendedTimestamp` is gone, since such timestamps
+  now decode. Once `get_next_message` returns an error, it returns the new `Poisoned`
+  variant for all later input; drop the connection on the first error, as the sessions do.
+- `ChunkSerializationError::MessageTooLong::size` is a `usize` holding the full length.
+
 ## kodecs-rtmp 0.2 -> 0.3
 
 The handshake and both sessions are typestates: each type parameter names a

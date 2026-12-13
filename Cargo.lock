@@ -743,6 +743,7 @@ version = "0.3.1"
 dependencies = [
  "byteorder",
  "bytes",
+ "proptest",
  "rand",
  "rind",
  "swole",

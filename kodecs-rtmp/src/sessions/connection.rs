@@ -1,10 +1,12 @@
 use crate::amf0::Amf0Value;
 use crate::chunk_io::{ChunkDeserializationError, ChunkDeserializer, ChunkSerializationError, ChunkSerializer, Packet};
 use crate::messages::{
-	MessageDeserializationError, MessagePayload, MessageSerializationError, RtmpMessage, UserControlEvent,
+	MessageDeserializationError, MessagePayload, MessageSerializationError, PeerBandwidthLimitType, RtmpMessage,
+	UserControlEvent,
 };
 use crate::sessions::StreamMetadata;
 use crate::time::RtmpTimestamp;
+use std::num::NonZeroU32;
 use std::time::Duration;
 use thiserror::Error;
 
@@ -32,9 +34,15 @@ pub enum CodecError {
 pub(super) struct Connection {
 	pub(super) serializer: ChunkSerializer,
 	pub(super) deserializer: ChunkDeserializer,
-	pub(super) peer_window_ack_size: Option<u32>,
+	/// How many bytes the peer may send between our acknowledgements. A zero window would
+	/// acknowledge every read, so it disables acknowledgements like no window at all.
+	pub(super) peer_window_ack_size: Option<NonZeroU32>,
 	pub(super) bytes_received: u64,
 	pub(super) bytes_received_at_last_ack: u64,
+	/// The peer's bandwidth limit in effect, which a Soft or Dynamic limit refines.
+	peer_bandwidth: Option<(u32, PeerBandwidthLimitType)>,
+	/// The window we last announced, so a bandwidth limit announces only a change.
+	window_ack_size_sent: Option<u32>,
 }
 
 /// Result of handling protocol control messages shared by client and server sessions.
@@ -64,7 +72,7 @@ impl Connection {
 		let received = self.bytes_received;
 		if self
 			.peer_window_ack_size
-			.is_some_and(|window| received - self.bytes_received_at_last_ack >= u64::from(window))
+			.is_some_and(|window| received - self.bytes_received_at_last_ack >= u64::from(window.get()))
 		{
 			// RTMP carries the cumulative count modulo 2^32.
 			let message = RtmpMessage::Acknowledgement {
@@ -76,6 +84,58 @@ impl Connection {
 		} else {
 			Ok(None)
 		}
+	}
+
+	/// Announces how many bytes we may send before the peer must acknowledge them.
+	pub(super) fn window_acknowledgement(
+		&mut self,
+		size: u32,
+		timestamp: RtmpTimestamp,
+		force_uncompressed: bool,
+	) -> Result<Packet, CodecError> {
+		let packet = self.send(
+			RtmpMessage::WindowAcknowledgement { size },
+			timestamp,
+			0,
+			force_uncompressed,
+			false,
+		)?;
+		self.window_ack_size_sent = Some(size);
+		Ok(packet)
+	}
+
+	/// Applies the peer's bandwidth limit (RTMP 5.4.5), answering with the window it implies
+	/// when that differs from the one last announced.
+	fn set_peer_bandwidth(
+		&mut self,
+		size: u32,
+		limit_type: PeerBandwidthLimitType,
+		timestamp: RtmpTimestamp,
+	) -> Result<Option<Packet>, CodecError> {
+		use PeerBandwidthLimitType::{Dynamic, Hard, Soft};
+		let limit = match (limit_type, &self.peer_bandwidth) {
+			(Hard, _) | (Dynamic, Some((_, Hard))) => (size, Hard),
+			(Soft, Some((current, _))) => (size.min(*current), Soft),
+			(Soft, None) => (size, Soft),
+			// A dynamic limit applies only over a hard one.
+			(Dynamic, _) => return Ok(None),
+		};
+		let window = limit.0;
+		self.peer_bandwidth = Some(limit);
+		if self.window_ack_size_sent == Some(window) {
+			return Ok(None);
+		}
+		self.window_acknowledgement(window, timestamp, false).map(Some)
+	}
+
+	/// The window we last announced to the peer, if any.
+	pub(super) fn announced_window(&self) -> Option<u32> {
+		self.window_ack_size_sent
+	}
+
+	/// The peer's bandwidth limit in effect: how many bytes we may send it unacknowledged.
+	pub(super) fn peer_bandwidth(&self) -> Option<u32> {
+		self.peer_bandwidth.as_ref().map(|(size, _)| *size)
 	}
 
 	pub(super) fn ping(&mut self, elapsed: Duration) -> Result<(Packet, RtmpTimestamp), CodecError> {
@@ -110,8 +170,11 @@ impl Connection {
 				CommonControl::Handled(None)
 			}
 			RtmpMessage::WindowAcknowledgement { size } => {
-				self.peer_window_ack_size = Some(size);
+				self.peer_window_ack_size = NonZeroU32::new(size);
 				CommonControl::Handled(None)
+			}
+			RtmpMessage::SetPeerBandwidth { size, limit_type } => {
+				CommonControl::Handled(self.set_peer_bandwidth(size, limit_type, outbound_timestamp)?)
 			}
 			RtmpMessage::Acknowledgement { sequence_number } => CommonControl::Acknowledgement {
 				bytes_received: sequence_number,

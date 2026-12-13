@@ -58,31 +58,4 @@ pub use self::serialization_errors::ChunkSerializationError;
 pub use self::serializer::{ChunkSerializer, Packet};
 
 #[cfg(test)]
-mod tests {
-	use super::*;
-	use crate::messages::MessagePayload;
-	use crate::time::RtmpTimestamp;
-	use bytes::Bytes;
-
-	/// Compressed headers carry wrapping deltas, so decreasing timestamps survive too.
-	#[test]
-	fn can_deserialize_messages_serialized_by_chunk_serializer_struct() {
-		for timestamps in [[55, 65, 75], [65, 55, 45]] {
-			let mut serializer = ChunkSerializer::new();
-			let mut deserializer = ChunkDeserializer::new();
-			for (timestamp, data) in timestamps
-				.into_iter()
-				.zip([&[1, 2, 3, 4, 5, 6][..], &[8, 9, 10], &[1, 2, 3]])
-			{
-				let input = MessagePayload {
-					timestamp: RtmpTimestamp::new(timestamp),
-					message_stream_id: 1,
-					type_id: 15,
-					data: Bytes::copy_from_slice(data),
-				};
-				let packet = serializer.serialize(&input, false, false).unwrap();
-				assert_eq!(deserializer.get_next_message(&packet.bytes).unwrap(), Some(input));
-			}
-		}
-	}
-}
+mod test;

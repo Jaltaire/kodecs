@@ -38,7 +38,3 @@ Implementation:
     `buffer_available == 0` recovery.
   - Add missing `ChunkSerializer` / `Handshake` / session media-frame
     throughput benches to `kodecs-rtmp/benches/`.
-
-## Required
-
-- [RTMP DoS and protocol](/quest/m1/kodecs-rtmp-dos-and-protocol.md) - fixes wire bugs before live FFmpeg interop

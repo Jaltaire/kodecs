@@ -137,7 +137,8 @@ fn read_value<'a>(bytes: &mut &'a [u8], depth: usize) -> Result<Value<'a>, Error
 	}
 	Ok(match marker {
 		markers::NUMBER_MARKER => Value::Number(f64::from_be_bytes(take(bytes, 8)?.try_into().unwrap())),
-		markers::BOOLEAN_MARKER => Value::Boolean(take(bytes, 1)?[0] == 1),
+		// AMF0 2.3: zero is false and any other byte is true.
+		markers::BOOLEAN_MARKER => Value::Boolean(take(bytes, 1)?[0] != 0),
 		markers::STRING_MARKER => Value::Utf8String(read_string(bytes)?),
 		markers::NULL_MARKER => Value::Null,
 		markers::UNDEFINED_MARKER => Value::Undefined,

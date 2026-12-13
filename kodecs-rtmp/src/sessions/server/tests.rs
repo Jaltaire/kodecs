@@ -294,7 +294,9 @@ fn send_command(
 ) {
 	let additional_arguments = match name {
 		"createStream" => Vec::new(),
-		"closeStream" | "deleteStream" => vec![Amf0Value::Number(stream_id.into())],
+		// closeStream names its stream only through the message stream it is sent on.
+		"closeStream" => Vec::new(),
+		"deleteStream" => vec![Amf0Value::Number(stream_id.into())],
 		"publish" => vec![
 			Amf0Value::Utf8String(TEST_STREAM_KEY.to_owned()),
 			Amf0Value::Utf8String("live".to_owned()),
@@ -343,6 +345,7 @@ fn verify_is_error(
 	let [Amf0Value::Object(properties)] = &additional_arguments[..] else {
 		panic!("expected a status object, got {additional_arguments:?}");
 	};
+	assert_eq!(properties.get("level"), Some(&Amf0Value::Utf8String("error".into())));
 	assert_eq!(properties.get("code"), Some(&Amf0Value::Utf8String(code.to_owned())));
 	assert_eq!(
 		properties.get("description"),
@@ -597,9 +600,10 @@ fn can_accept_live_publishing_to_requested_stream_key() {
 
 	let (_publishing, results) = session.accept_publish(Duration::ZERO).unwrap();
 	let (responses, _) = split_results(&mut deserializer, results);
-	let [(_, begin), (_, status)] = &responses[..] else {
+	let [(begin_payload, begin), (_, status)] = &responses[..] else {
 		panic!("expected two responses, got {responses:?}");
 	};
+	assert_eq!(begin_payload.message_stream_id, 0, "user control travels on stream 0");
 	assert_eq!(
 		*begin,
 		RtmpMessage::UserControl(UserControlEvent::StreamBegin(stream_id))
@@ -852,6 +856,55 @@ fn closing_or_deleting_a_stream_finishes_it() {
 	}
 }
 
+/// closeStream closes the message stream it arrives on, whatever its arguments say, and
+/// deleteStream needs an exact stream ID.
+#[test]
+fn close_and_delete_identify_their_stream_exactly() {
+	let cases: [(&str, u32, Vec<Amf0Value>); 4] = [
+		("closeStream", 0, vec![Amf0Value::Number(1.0)]),
+		("deleteStream", 0, vec![Amf0Value::Number(1.5)]),
+		("deleteStream", 0, vec![Amf0Value::Number(f64::NAN)]),
+		("deleteStream", 0, vec![Amf0Value::Number(4294967297.0)]),
+	];
+	for (name, message_stream_id, additional_arguments) in cases {
+		let (mut deserializer, mut serializer, session) = common_basic_setup();
+		let session = perform_connection(TEST_APP_NAME, session, &mut serializer, &mut deserializer);
+		let (session, stream_id) = create_active_stream(session, &mut serializer, &mut deserializer);
+		let session = start_publishing(stream_id, session, &mut serializer, &mut deserializer);
+		let message = RtmpMessage::Amf0Command {
+			command_name: name.into(),
+			transaction_id: 0.0,
+			command_object: Amf0Value::Null,
+			additional_arguments: additional_arguments.clone(),
+		};
+		let (session, responses, events) = send(
+			message,
+			0,
+			message_stream_id,
+			session.into(),
+			&mut serializer,
+			&mut deserializer,
+		);
+		assert!(
+			matches!(session, ServerSessionAny::Publishing(_)),
+			"{name} {additional_arguments:?} closed the stream"
+		);
+		assert!(responses.is_empty() && events.is_empty(), "{responses:?} {events:?}");
+	}
+}
+
+#[test]
+fn an_empty_app_name_is_refused() {
+	let (_, mut serializer, session) = common_basic_setup();
+	let packet = serializer
+		.serialize(&create_connect_message("", 0.0), true, false)
+		.unwrap();
+	assert!(matches!(
+		session.handle_input(&packet.bytes, Duration::ZERO),
+		Err(ServerSessionError::NoAppNameForConnectionRequest)
+	));
+}
+
 #[test]
 fn a_closed_stream_cannot_publish_a_second_epoch() {
 	let (mut deserializer, mut serializer, session) = common_basic_setup();
@@ -905,8 +958,8 @@ fn can_accept_play_command_to_requested_stream_key() {
 	let (_playing, results) = session.accept_play(Duration::from_millis(200)).unwrap();
 	let (responses, _) = split_results(&mut deserializer, results);
 	let [
+		(begin_payload, begin),
 		(reset_payload, reset),
-		(_, begin),
 		(start_payload, start),
 		(_, sample_access),
 		(_, data_start),
@@ -920,6 +973,7 @@ fn can_accept_play_command_to_requested_stream_key() {
 			(stream_id, RtmpTimestamp::new(200))
 		);
 	}
+	assert_eq!(begin_payload.message_stream_id, 0, "user control travels on stream 0");
 	verify_is_onstatus(reset, "status", "NetStream.Play.Reset");
 	assert_eq!(
 		*begin,

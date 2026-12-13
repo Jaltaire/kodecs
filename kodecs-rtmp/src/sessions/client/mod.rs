@@ -16,13 +16,13 @@ pub use self::state::{ClientState, Connected, Disconnected, PlayRequested, Playi
 use self::state::TransactionPurpose;
 use super::PublishMode;
 use super::connection::{CommonControl, Connection, metadata_message, receive};
-use crate::amf0::{Amf0Value, Value, Values};
+use crate::amf0::{Amf0Value, Properties, Value, Values};
 #[cfg(any(test, feature = "fuzz"))]
 use crate::chunk_io::ChunkDeserializer;
 use crate::chunk_io::Packet;
 use crate::messages::{Amf0Message, MessagePayload, RtmpMessage, UserControlEvent};
 use crate::sessions::capabilities::{
-	FOURCC_CAN_DECODE, FOURCC_CAN_FORWARD, parse_caps_ex, parse_fourcc_info_map, parse_fourcc_list,
+	FOURCC_CAN_DECODE, FOURCC_CAN_FORWARD, exact_u32, parse_caps_ex, parse_fourcc_info_map, parse_fourcc_list,
 };
 use crate::sessions::{CodecError, StreamMetadata};
 use crate::time::RtmpTimestamp;
@@ -136,6 +136,13 @@ impl<S: ClientState> ClientSession<S> {
 	#[cfg(any(test, feature = "fuzz"))]
 	pub(crate) fn deserializer(&self) -> &ChunkDeserializer {
 		&self.connection.deserializer
+	}
+
+	/// The peer's Set Peer Bandwidth limit in effect (RTMP 5.4.5): how many bytes we may have
+	/// sent it unacknowledged. The session does not hold sends back; a transport that honors
+	/// the limit compares it with the acknowledgement events.
+	pub fn peer_bandwidth(&self) -> Option<u32> {
+		self.connection.peer_bandwidth()
 	}
 
 	/// Sends a ping request to the server.  An event will be raised when we get a response back.
@@ -287,7 +294,7 @@ impl ClientSession<Connected> {
 fn delete_stream<S: ClientState>(
 	mut session: ClientSession<S>,
 	stream_id: u32,
-	elapsed: Duration,
+	timestamp: RtmpTimestamp,
 ) -> Result<(ClientSession<Connected>, Packet), ClientSessionError> {
 	let message = RtmpMessage::Amf0Command {
 		command_name: "deleteStream".to_string(),
@@ -296,7 +303,7 @@ fn delete_stream<S: ClientState>(
 		additional_arguments: vec![Amf0Value::Number(stream_id as f64)],
 	};
 
-	let packet = session.send(message, RtmpTimestamp::from_elapsed(elapsed), stream_id, false, false)?;
+	let packet = session.send(message, timestamp, stream_id, false, false)?;
 	Ok((session.transition(Connected::new()), packet))
 }
 
@@ -309,7 +316,7 @@ impl ClientSession<PlayRequested> {
 	/// Tells the server we no longer want to play video from the stream and returns to [`Connected`].
 	pub fn stop_playback(self, elapsed: Duration) -> Result<(ClientSession<Connected>, Packet), ClientSessionError> {
 		let stream_id = self.state.stream_id;
-		delete_stream(self, stream_id, elapsed)
+		delete_stream(self, stream_id, RtmpTimestamp::from_elapsed(elapsed))
 	}
 }
 
@@ -322,7 +329,7 @@ impl ClientSession<Playing> {
 	/// Tells the server we no longer want to play video from the stream and returns to [`Connected`].
 	pub fn stop_playback(self, elapsed: Duration) -> Result<(ClientSession<Connected>, Packet), ClientSessionError> {
 		let stream_id = self.state.stream_id;
-		delete_stream(self, stream_id, elapsed)
+		delete_stream(self, stream_id, RtmpTimestamp::from_elapsed(elapsed))
 	}
 }
 
@@ -335,7 +342,7 @@ impl ClientSession<PublishRequested> {
 	/// Tells the server we no longer want to publish to the stream and returns to [`Connected`].
 	pub fn stop_publishing(self, elapsed: Duration) -> Result<(ClientSession<Connected>, Packet), ClientSessionError> {
 		let stream_id = self.state.stream_id;
-		delete_stream(self, stream_id, elapsed)
+		delete_stream(self, stream_id, RtmpTimestamp::from_elapsed(elapsed))
 	}
 }
 
@@ -348,7 +355,7 @@ impl ClientSession<Publishing> {
 	/// Tells the server we no longer want to publish to the stream and returns to [`Connected`].
 	pub fn stop_publishing(self, elapsed: Duration) -> Result<(ClientSession<Connected>, Packet), ClientSessionError> {
 		let stream_id = self.state.stream_id;
-		delete_stream(self, stream_id, elapsed)
+		delete_stream(self, stream_id, RtmpTimestamp::from_elapsed(elapsed))
 	}
 
 	/// Sends encoder metadata to the server to forward to all players.
@@ -449,6 +456,20 @@ impl ClientSessionAny {
 			Self::Playing(s) => s.deserializer(),
 			Self::PublishRequested(s) => s.deserializer(),
 			Self::Publishing(s) => s.deserializer(),
+		}
+	}
+
+	/// The peer's Set Peer Bandwidth limit in effect (RTMP 5.4.5): how many bytes we may have
+	/// sent it unacknowledged. The session does not hold sends back; a transport that honors
+	/// the limit compares it with the acknowledgement events.
+	pub fn peer_bandwidth(&self) -> Option<u32> {
+		match self {
+			Self::Disconnected(s) => s.peer_bandwidth(),
+			Self::Connected(s) => s.peer_bandwidth(),
+			Self::PlayRequested(s) => s.peer_bandwidth(),
+			Self::Playing(s) => s.peer_bandwidth(),
+			Self::PublishRequested(s) => s.peer_bandwidth(),
+			Self::Publishing(s) => s.peer_bandwidth(),
 		}
 	}
 
@@ -598,8 +619,13 @@ impl ClientSessionAny {
 				"_result" => {
 					self.handle_amf0_command_success_result(transaction_id, object, arguments, outbound_timestamp)
 				}
-				"_error" => self.handle_amf0_command_failed_result(transaction_id, arguments),
-				"onStatus" => self.handle_on_status_command(arguments),
+				"_error" => self.handle_amf0_command_failed_result(
+					transaction_id,
+					arguments,
+					message_stream_id,
+					outbound_timestamp,
+				),
+				"onStatus" => self.handle_on_status_command(arguments, message_stream_id, outbound_timestamp),
 				_ => Ok((
 					self,
 					vec![ClientSessionResult::RaisedEvent(
@@ -614,29 +640,43 @@ impl ClientSessionAny {
 	}
 
 	fn handle_amf0_command_failed_result(
-		mut self,
+		self,
 		transaction_id: f64,
 		additional_args: Values<'_>,
+		message_stream_id: u32,
+		outbound_timestamp: RtmpTimestamp,
 	) -> ClientStepResult {
 		let (code, description) = status_code_and_description(additional_args);
-		let tx = transaction_id as u32;
-		let event = match &mut self {
-			Self::Disconnected(s) if s.state.pending_connect_transactions.contains(&tx) => {
-				s.state.pending_connect_transactions.remove(&tx);
-				ClientSessionEvent::ConnectionRequestRejected { code, description }
+		let tx = exact_u32(transaction_id);
+		let (session, event) = match self {
+			Self::Disconnected(mut s) if tx.is_some_and(|tx| s.state.pending_connect_transactions.contains(&tx)) => {
+				if let Some(tx) = tx {
+					s.state.pending_connect_transactions.remove(&tx);
+				}
+				(
+					Self::Disconnected(s),
+					ClientSessionEvent::ConnectionRequestRejected { code, description },
+				)
 			}
-			Self::Connected(s) if s.state.pending_stream_transactions.contains_key(&tx) => {
-				s.state.pending_stream_transactions.remove(&tx);
+			Self::Connected(s) if tx.is_some_and(|tx| s.state.pending_stream_transactions.contains_key(&tx)) => {
 				return Err(ClientSessionError::CreateStreamFailed);
 			}
 			// `publish` and `play` carry transaction 0 and have no outstanding transaction,
-			// so their `_error` is matched by the request we're waiting on.
-			Self::PublishRequested(_) => ClientSessionEvent::PublishRequestRejected { code, description },
-			Self::PlayRequested(_) => ClientSessionEvent::PlaybackRequestRejected { code, description },
-			_ => ClientSessionEvent::UnknownTransactionResultReceived { transaction_id },
+			// so their `_error` is matched by the stream we're waiting on.
+			Self::PublishRequested(s) if tx == Some(0) && message_stream_id == s.state.stream_id => {
+				let event = ClientSessionEvent::PublishRequestRejected { code, description };
+				return rejected(s.state.stream_id, s, event, outbound_timestamp);
+			}
+			Self::PlayRequested(s) if tx == Some(0) && message_stream_id == s.state.stream_id => {
+				let event = ClientSessionEvent::PlaybackRequestRejected { code, description };
+				return rejected(s.state.stream_id, s, event, outbound_timestamp);
+			}
+			other => (
+				other,
+				ClientSessionEvent::UnknownTransactionResultReceived { transaction_id },
+			),
 		};
-
-		Ok((self, vec![ClientSessionResult::RaisedEvent(event)]))
+		Ok((session, vec![ClientSessionResult::RaisedEvent(event)]))
 	}
 
 	fn handle_amf0_command_success_result(
@@ -646,10 +686,12 @@ impl ClientSessionAny {
 		mut additional_args: Values<'_>,
 		outbound_timestamp: RtmpTimestamp,
 	) -> ClientStepResult {
-		let tx = transaction_id as u32;
+		let tx = exact_u32(transaction_id);
 		match self {
-			Self::Disconnected(mut s) if s.state.pending_connect_transactions.contains(&tx) => {
-				s.state.pending_connect_transactions.remove(&tx);
+			Self::Disconnected(mut s) if tx.is_some_and(|tx| s.state.pending_connect_transactions.contains(&tx)) => {
+				if let Some(tx) = tx {
+					s.state.pending_connect_transactions.remove(&tx);
+				}
 				let (caps_ex, video_fourccs, audio_fourccs) =
 					object.get_object_properties().map_or((0, None, None), |properties| {
 						let advertised = |name| {
@@ -666,10 +708,15 @@ impl ClientSessionAny {
 						(parse_caps_ex(properties), video, audio)
 					});
 
-				let message = RtmpMessage::WindowAcknowledgement {
-					size: s.config.window_ack_size,
+				// A window already announced for the server's bandwidth limit stands.
+				let window_packet = match s.connection.announced_window() {
+					Some(_) => None,
+					None => Some(s.connection.window_acknowledgement(
+						s.config.window_ack_size,
+						outbound_timestamp,
+						false,
+					)?),
 				};
-				let packet = s.send(message, outbound_timestamp, 0, false, false)?;
 				let event = ClientSessionEvent::ConnectionRequestAccepted {
 					caps_ex,
 					video_fourccs,
@@ -682,25 +729,25 @@ impl ClientSessionAny {
 					.set_max_chunk_size(s.config.chunk_size, RtmpTimestamp::new(0))
 					.map_err(CodecError::from)?;
 
-				Ok((
-					Self::Connected(s.transition(Connected::new())),
-					vec![
-						ClientSessionResult::OutboundResponse(packet),
+				let results = window_packet
+					.map(ClientSessionResult::OutboundResponse)
+					.into_iter()
+					.chain([
 						ClientSessionResult::RaisedEvent(event),
 						ClientSessionResult::OutboundResponse(chunk_size_packet),
-					],
-				))
+					])
+					.collect();
+				Ok((Self::Connected(s.transition(Connected::new())), results))
 			}
 
 			Self::Connected(mut s) => {
-				let Some(purpose) = s.state.pending_stream_transactions.remove(&tx) else {
+				let Some(purpose) = tx.and_then(|tx| s.state.pending_stream_transactions.remove(&tx)) else {
 					let event = ClientSessionEvent::UnknownTransactionResultReceived { transaction_id };
 					return Ok((Self::Connected(s), vec![ClientSessionResult::RaisedEvent(event)]));
 				};
-				let Some(Value::Number(number)) = additional_args.next() else {
+				let Some(stream_id) = additional_args.next().and_then(Value::get_number).and_then(exact_u32) else {
 					return Err(ClientSessionError::CreateStreamResponseHadNoStreamNumber);
 				};
-				let stream_id = number as u32;
 
 				match purpose {
 					TransactionPurpose::PlayRequest { stream_key } => {
@@ -765,7 +812,12 @@ impl ClientSessionAny {
 		}
 	}
 
-	fn handle_on_status_command(self, mut arguments: Values<'_>) -> ClientStepResult {
+	fn handle_on_status_command(
+		self,
+		mut arguments: Values<'_>,
+		message_stream_id: u32,
+		outbound_timestamp: RtmpTimestamp,
+	) -> ClientStepResult {
 		let Some(Value::Object(properties)) = arguments.next() else {
 			return Err(ClientSessionError::InvalidOnStatusArguments);
 		};
@@ -778,6 +830,21 @@ impl ClientSessionAny {
 
 		// An error level wins over any code, a start code included.
 		match (code, error, self) {
+			// Servers may refuse a publish or play with an error status instead of `_error`.
+			(code, true, Self::PublishRequested(s)) if message_stream_id == s.state.stream_id => {
+				let event = ClientSessionEvent::PublishRequestRejected {
+					code: code.to_owned(),
+					description: status_field(properties, "description"),
+				};
+				rejected(s.state.stream_id, s, event, outbound_timestamp)
+			}
+			(code, true, Self::PlayRequested(s)) if message_stream_id == s.state.stream_id => {
+				let event = ClientSessionEvent::PlaybackRequestRejected {
+					code: code.to_owned(),
+					description: status_field(properties, "description"),
+				};
+				rejected(s.state.stream_id, s, event, outbound_timestamp)
+			}
 			("NetStream.Play.Start", false, Self::PlayRequested(s)) => {
 				let stream_id = s.state.stream_id;
 				Ok((
@@ -796,8 +863,9 @@ impl ClientSessionAny {
 					)],
 				))
 			}
-			// A repeat changes nothing, so it must not end the publish.
+			// A repeat changes nothing, so it must not end the publish or playback.
 			("NetStream.Publish.Start", false, Self::Publishing(s)) => Ok((Self::Publishing(s), Vec::new())),
+			("NetStream.Play.Start", false, Self::Playing(s)) => Ok((Self::Playing(s), Vec::new())),
 			("NetStream.Play.Start" | "NetStream.Publish.Start", false, session) => {
 				Err(ClientSessionError::SessionInInvalidState {
 					current_state: session.state_name(),
@@ -816,16 +884,41 @@ impl ClientSessionAny {
 	}
 }
 
+/// The server refused the pending publish or play request on `stream_id`. Deleting that
+/// stream returns the session to [`Connected`] so it can request again.
+fn rejected<S: ClientState>(
+	stream_id: u32,
+	session: ClientSession<S>,
+	event: ClientSessionEvent,
+	outbound_timestamp: RtmpTimestamp,
+) -> ClientStepResult {
+	let (session, packet) = delete_stream(session, stream_id, outbound_timestamp)?;
+	Ok((
+		ClientSessionAny::Connected(session),
+		vec![
+			ClientSessionResult::RaisedEvent(event),
+			ClientSessionResult::OutboundResponse(packet),
+		],
+	))
+}
+
 /// The `code` and `description` of the status object an `_error` carries, empty when absent.
 fn status_code_and_description(mut arguments: Values<'_>) -> (String, String) {
 	let Some(Value::Object(properties)) = arguments.next() else {
 		return Default::default();
 	};
-	let field = |name| match properties.get(name) {
-		Some(Value::Utf8String(value)) => value.to_string(),
+	(
+		status_field(properties, "code"),
+		status_field(properties, "description"),
+	)
+}
+
+/// A status object's string field, empty when absent.
+fn status_field(properties: Properties<'_>, name: &str) -> String {
+	match properties.get(name) {
+		Some(Value::Utf8String(value)) => value.to_owned(),
 		_ => String::new(),
-	};
-	(field("code"), field("description"))
+	}
 }
 
 #[cfg(test)]
