@@ -1,8 +1,10 @@
 use std::os::fd::{AsRawFd, OwnedFd};
 use std::path::Path;
+use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::Arc;
 use std::{io, mem};
 
+use crate::buffer;
 use crate::capability::Capabilities;
 use crate::sys::*;
 use crate::v4l2;
@@ -60,11 +62,34 @@ impl Device {
 /// Dropping the last reference closes the node.
 pub struct Handle {
 	fd: OwnedFd,
+	/// One bit per [`buffer::Type`] whose queue a stream holds, since a second
+	/// stream's `VIDIOC_REQBUFS` would silently replace the first's buffers.
+	queues: AtomicU32,
 }
 
 impl Handle {
 	pub(crate) fn new(fd: OwnedFd) -> Self {
-		Self { fd }
+		Self {
+			fd,
+			queues: AtomicU32::new(0),
+		}
+	}
+
+	/// Claims the `buf_type` queue for one stream until the [`Claim`] drops,
+	/// failing with [`io::ErrorKind::ResourceBusy`] while another holds it.
+	pub(crate) fn claim(self: &Arc<Self>, buf_type: buffer::Type) -> io::Result<Claim> {
+		// Every `Type` discriminant is below 32.
+		let bit = 1 << buf_type as u32;
+		if self.queues.fetch_or(bit, Ordering::AcqRel) & bit != 0 {
+			return Err(io::Error::new(
+				io::ErrorKind::ResourceBusy,
+				format!("a stream already holds the {buf_type:?} queue"),
+			));
+		}
+		Ok(Claim {
+			handle: self.clone(),
+			bit,
+		})
 	}
 
 	/// Returns the raw file descriptor, open while this handle lives.
@@ -109,6 +134,24 @@ impl Handle {
 				ret => return Ok(ret),
 			}
 		}
+	}
+}
+
+/// One stream's hold on a queue of a [`Handle`], released on drop.
+pub(crate) struct Claim {
+	handle: Arc<Handle>,
+	bit: u32,
+}
+
+impl Claim {
+	pub(crate) fn handle(&self) -> &Handle {
+		&self.handle
+	}
+}
+
+impl Drop for Claim {
+	fn drop(&mut self) {
+		self.handle.queues.fetch_and(!self.bit, Ordering::AcqRel);
 	}
 }
 

@@ -1,7 +1,7 @@
 use std::{io, mem, ptr::NonNull, slice, sync::Arc};
 
 use crate::buffer;
-use crate::device::Handle;
+use crate::device::{Claim, Handle};
 use crate::memory::Memory;
 use crate::sys::*;
 use crate::v4l2;
@@ -44,9 +44,12 @@ impl Drop for Mapping {
 
 /// The buffers of one queue, mapped into this process.
 ///
-/// Dropping it unmaps every buffer, then asks the driver to free them.
+/// Dropping it unmaps every buffer, asks the driver to free them, then
+/// releases its claim on the queue.
 pub(crate) struct Arena {
-	handle: Arc<Handle>,
+	/// Fields drop after `Drop::drop`, so the queue stays claimed until its
+	/// buffers are freed.
+	claim: Claim,
 	bufs: Vec<Mapping>,
 	buf_type: buffer::Type,
 	/// Whether the driver holds buffers that a zero-count REQBUFS frees.
@@ -54,13 +57,15 @@ pub(crate) struct Arena {
 }
 
 impl Arena {
-	pub(crate) fn new(handle: Arc<Handle>, buf_type: buffer::Type) -> Self {
-		Arena {
-			handle,
+	/// Claims the `buf_type` queue of `handle`, failing with
+	/// [`io::ErrorKind::ResourceBusy`] while another arena holds it.
+	pub(crate) fn new(handle: &Arc<Handle>, buf_type: buffer::Type) -> io::Result<Self> {
+		Ok(Arena {
+			claim: handle.claim(buf_type)?,
 			bufs: Vec::new(),
 			buf_type,
 			requested: false,
-		}
+		})
 	}
 
 	/// The number of mapped buffers.
@@ -103,7 +108,7 @@ impl Arena {
 		// writes one `v4l2_requestbuffers`.
 		unsafe {
 			v4l2::ioctl(
-				self.handle.fd(),
+				self.claim.handle().fd(),
 				v4l2::vidioc::VIDIOC_REQBUFS,
 				&mut v4l2_reqbufs as *mut _ as *mut std::os::raw::c_void,
 			)?;
@@ -121,7 +126,7 @@ impl Arena {
 			// takes sole ownership of it below.
 			unsafe {
 				v4l2::ioctl(
-					self.handle.fd(),
+					self.claim.handle().fd(),
 					v4l2::vidioc::VIDIOC_QUERYBUF,
 					&mut v4l2_buf as *mut _ as *mut std::os::raw::c_void,
 				)?;
@@ -132,7 +137,7 @@ impl Arena {
 					len,
 					libc::PROT_READ | libc::PROT_WRITE,
 					libc::MAP_SHARED,
-					self.handle.fd(),
+					self.claim.handle().fd(),
 					mmap_offset(v4l2_buf.m.offset)?,
 				)?;
 				let ptr = NonNull::new(ptr.cast()).ok_or_else(|| io::Error::other("mmap returned null"))?;
@@ -175,7 +180,7 @@ impl Drop for Arena {
 		// SAFETY: as in `allocate`.
 		let _ = unsafe {
 			v4l2::ioctl(
-				self.handle.fd(),
+				self.claim.handle().fd(),
 				v4l2::vidioc::VIDIOC_REQBUFS,
 				&mut v4l2_reqbufs as *mut _ as *mut std::os::raw::c_void,
 			)

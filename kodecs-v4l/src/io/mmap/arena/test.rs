@@ -45,7 +45,7 @@ fn arena_drop_unmaps_every_buffer() {
 	let dev_null = Arc::new(Handle::new(
 		v4l2::open("/dev/null", libc::O_RDWR).expect("open /dev/null"),
 	));
-	let mut arena = Arena::new(dev_null, buffer::Type::VideoCapture);
+	let mut arena = Arena::new(&dev_null, buffer::Type::VideoCapture).expect("claim the queue");
 	// /dev/null is no V4L2 device, so it cannot grant buffers.
 	assert!(arena.allocate(4).is_err());
 	assert!(!arena.requested);

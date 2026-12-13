@@ -46,3 +46,21 @@ fn an_interrupted_wait_ends_as_a_timeout() {
 	unsafe { libc::signal(libc::SIGUSR1, prior) };
 	assert_eq!(polled.unwrap(), 0);
 }
+
+/// Each queue admits one claim at a time, independently of the others, and
+/// dropping it frees the queue again.
+#[test]
+fn a_queue_admits_one_claim_at_a_time() {
+	use crate::buffer::Type;
+
+	let device = Device::with_path("/dev/null").expect("open /dev/null");
+	let capture = device.handle.claim(Type::VideoCapture).expect("claim capture");
+	let busy = device.handle.claim(Type::VideoCapture).map(drop);
+	assert_eq!(busy.unwrap_err().kind(), io::ErrorKind::ResourceBusy);
+	// The highest type, so a shift past the mask's width would show here.
+	let meta = device.handle.claim(Type::MetaOutput).expect("claim another queue");
+
+	drop(capture);
+	device.handle.claim(Type::VideoCapture).expect("reclaim after drop");
+	drop(meta);
+}
