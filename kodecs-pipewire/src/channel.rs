@@ -84,8 +84,8 @@ impl<T: 'static> Receiver<T> {
 	///
 	/// The loop invokes the callback for queued messages on its own thread.
 	///
-	/// # Panics
-	/// Panics if PipeWire cannot register the channel descriptor.
+	/// # Aborts
+	/// Aborts the process if PipeWire cannot register the channel descriptor.
 	#[must_use]
 	pub fn attach<F>(self, loop_: &Loop, callback: F) -> AttachedReceiver<'_, T>
 	where

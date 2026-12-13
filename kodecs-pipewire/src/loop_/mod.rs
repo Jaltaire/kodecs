@@ -17,6 +17,31 @@ mod box_;
 pub(crate) use box_::*;
 mod rc;
 pub use rc::*;
+#[cfg(test)]
+mod test;
+
+/// Unwrap a source libpipewire created, aborting with its errno when it returned NULL.
+///
+/// NULL means libpipewire ran out of memory or fds, or could not poll the fd. Its failure path
+/// (`spa/plugins/support/loop.c` `error_exit_free`, through 1.6.11 and upstream master) frees the
+/// source while it is still linked into the loop's source list, so the loop is corrupt: returning
+/// an error, or a panic that unwinds, would let safe code reach a use-after-free on that loop.
+fn source_or_abort(source: *mut crate::spa::sys::spa_source) -> ptr::NonNull<crate::spa::sys::spa_source> {
+	let Some(ptr) = ptr::NonNull::new(source) else {
+		let err = std::io::Error::last_os_error();
+		// Nothing here may unwind past `abort`: `eprintln!` panics when stderr fails, and formatting
+		// an OS error panics when `strerror_r` does, so write fallibly and catch any panic.
+		let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+			use std::io::Write as _;
+			let _ = writeln!(
+				std::io::stderr(),
+				"kodecs-pipewire: PipeWire could not create a loop source: {err}"
+			);
+		}));
+		std::process::abort();
+	};
+	ptr
+}
 
 /// Transparent wrapper around a [loop](self).
 ///
@@ -197,8 +222,8 @@ impl Loop {
 	/// }
 	/// ```
 	///
-	/// # Panics
-	/// Panics if PipeWire cannot create the event source.
+	/// # Aborts
+	/// Aborts the process if PipeWire cannot create the source, such as at `RLIMIT_NOFILE`.
 	#[must_use]
 	pub fn add_io<I, F>(&self, io: I, event_mask: IoFlags, callback: F) -> IoSource<'_, I>
 	where
@@ -234,9 +259,7 @@ impl Loop {
 			(source, data)
 		};
 
-		// NULL means libpipewire ran out of memory or fds, or could not poll the fd.
-		#[expect(clippy::expect_used, reason = "the public API returns no Result")]
-		let ptr = ptr::NonNull::new(source).expect("source is NULL");
+		let ptr = source_or_abort(source);
 
 		IoSource {
 			ptr,
@@ -257,9 +280,7 @@ impl Loop {
 			&mut iface as *mut crate::spa::sys::spa_interface,
 			Rc::as_ptr(&data).cast_mut().cast(),
 		);
-		// NULL means libpipewire ran out of memory or fds, or could not poll the fd.
-		#[expect(clippy::expect_used, reason = "the public API returns no Result")]
-		let ptr = ptr::NonNull::new(source).expect("source is NULL");
+		let ptr = source_or_abort(source);
 		wrap(ptr, self, data)
 	}
 
@@ -268,8 +289,8 @@ impl Loop {
 	/// This can be enabled and disabled as needed with the `enabled` parameter,
 	/// and also with the `enable` method on the returned source.
 	///
-	/// # Panics
-	/// Panics if PipeWire cannot create the event source.
+	/// # Aborts
+	/// Aborts the process if PipeWire cannot create the source, such as at `RLIMIT_NOFILE`.
 	#[must_use]
 	pub fn add_idle<F>(&self, enabled: bool, callback: F) -> IdleSource<'_>
 	where
@@ -299,8 +320,8 @@ impl Loop {
 	///
 	/// The returned [`EventSource`] can be used to trigger the event.
 	///
-	/// # Panics
-	/// Panics if PipeWire cannot create the event source.
+	/// # Aborts
+	/// Aborts the process if PipeWire cannot create the source, such as at `RLIMIT_NOFILE`.
 	#[must_use]
 	pub fn add_event<F>(&self, callback: F) -> EventSource<'_>
 	where
@@ -332,8 +353,8 @@ impl Loop {
 	///
 	/// The callback will be provided with the number of timer expirations since the callback was last called.
 	///
-	/// # Panics
-	/// Panics if PipeWire cannot create the event source.
+	/// # Aborts
+	/// Aborts the process if PipeWire cannot create the source, such as at `RLIMIT_NOFILE`.
 	#[must_use]
 	pub fn add_timer<F>(&self, callback: F) -> TimerSource<'_>
 	where
