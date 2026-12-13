@@ -8,7 +8,7 @@
 # ENCODER is x264 (reproducible from the pinned x264), nvenc, videotoolbox, vaapi-intel, or
 # vaapi-amd. A VA-API encoder uses the render node KODECS_VAAPI_DEVICE names (default
 # /dev/dri/renderD128), which must be that vendor's. NVENC off NixOS loads the NVIDIA driver from
-# KODECS_NVIDIA_DRIVER_DIR (default /usr/lib/x86_64-linux-gnu).
+# the host directory kodecs-nvenc/link-driver.sh picks, which KODECS_NVIDIA_DRIVER_DIR overrides.
 set -euo pipefail
 
 usage="usage: encode.sh x264|nvenc|videotoolbox|vaapi-intel|vaapi-amd SOURCES_DIR OUT_DIR"
@@ -41,28 +41,13 @@ videotoolbox)
 	variants=("${variants[@]/baseline-1080p-slices/baseline-1080p}")
 	;;
 nvenc)
-	# Nix's FFmpeg finds the NVIDIA driver itself only on NixOS; elsewhere it gets the host's
-	# driver libraries alone, as `just nvidia` does, since the whole host directory can shadow the
-	# shell's libc. KODECS_NVIDIA_DRIVER_DIR names a directory other than Debian's, such as
-	# /usr/lib64.
-	if [[ ! -e /etc/NIXOS ]]; then
-		host_dir=${KODECS_NVIDIA_DRIVER_DIR:-/usr/lib/x86_64-linux-gnu}
-		# The links live in a temporary directory, so a relative path would resolve against it.
-		if [[ ! -d $host_dir ]]; then
-			echo "missing NVIDIA driver directory $host_dir: set KODECS_NVIDIA_DRIVER_DIR" >&2
-			exit 1
-		fi
-		host_dir=$(cd -- "$host_dir" && pwd)
+	# Nix's FFmpeg finds the NVIDIA driver itself only on NixOS proper; elsewhere, WSL2 included,
+	# it gets the host's driver libraries alone, as `just nvidia` does, since the whole host
+	# directory can shadow the shell's libc.
+	if [[ ! -e /etc/NIXOS || -e /dev/dxg ]]; then
 		driver_dir=$(mktemp -d)
 		trap 'rm -rf -- "$driver_dir"' EXIT
-		# CUDA loads the PTX JIT at runtime, as `just nvidia` notes.
-		for library in libcuda.so.1 libnvidia-encode.so.1 libnvidia-ptxjitcompiler.so.1; do
-			if [[ ! -f $host_dir/$library ]]; then
-				echo "missing NVIDIA driver library $host_dir/$library: set KODECS_NVIDIA_DRIVER_DIR" >&2
-				exit 1
-			fi
-			ln -s "$host_dir/$library" "$driver_dir/$library"
-		done
+		"$(dirname -- "${BASH_SOURCE[0]}")/../../kodecs-nvenc/link-driver.sh" "$driver_dir" libcuda.so.1 libnvidia-encode.so.1
 		export LD_LIBRARY_PATH=$driver_dir
 	fi
 	;;

@@ -196,32 +196,10 @@ nvidia:
 	#!/usr/bin/env bash
 	set -euo pipefail
 	[[ "$(uname -s)" == Linux ]] || { echo "just nvidia needs Linux" >&2; exit 1; }
-	if [[ -e /dev/dxg ]]; then
-		# WSL2, NixOS-WSL included, exposes the GPU through /dev/dxg and mounts its driver
-		# libraries here, not in /run/opengl-driver. Its libcuda reaches the GPU through
-		# libdxcore, and the driver ships no PTX JIT compiler.
-		host_driver_dir=/usr/lib/wsl/lib
-		extra_libraries=(libdxcore.so)
-	else
-		if [[ -e /etc/NIXOS ]]; then
-			host_driver_dir=/run/opengl-driver/lib
-		else
-			host_driver_dir=/usr/lib/x86_64-linux-gnu
-		fi
-		# CUDA loads the PTX JIT compiler at runtime.
-		extra_libraries=(libnvidia-ptxjitcompiler.so.1)
-	fi
-
 	# Adding the whole host directory can shadow the dev shell's libc.
 	driver_dir=$(mktemp -d)
 	trap 'rm -rf -- "$driver_dir"' EXIT
-	for library in libcuda.so.1 libnvidia-encode.so.1 libnvcuvid.so.1 "${extra_libraries[@]}"; do
-		if [[ ! -f "$host_driver_dir/$library" ]]; then
-			echo "just nvidia: missing NVIDIA driver library $host_driver_dir/$library" >&2
-			exit 1
-		fi
-		ln -s "$host_driver_dir/$library" "$driver_dir/$library"
-	done
+	kodecs-nvenc/link-driver.sh "$driver_dir" libcuda.so.1 libnvidia-encode.so.1 libnvcuvid.so.1
 	LD_LIBRARY_PATH="$driver_dir" cargo test -p kodecs-nvenc --locked -- --ignored
 
 # Run the ignored kodecs-vaapi tests on each Intel and AMD render node in turn, with the
