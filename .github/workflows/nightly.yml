@@ -343,21 +343,23 @@ jobs:
       - name: Report benchmark changes
         shell: bash
         run: |
-          # Added and removed benchmarks have only one side and no interval.
+          # Added and removed benchmarks have only one side and no change. swole's verdict flags
+          # only an interval wholly past 2% either way.
           changes=$(jq -r '
-            if .schema_version != 1 or .mode != "bench" or (.benchmarks | length) == 0 then
-              error("expected a nonempty swole bench report (schema 1)")
+            if .schema_version != 3 or .mode != "bench" or (.benchmarks | length) == 0 then
+              error("expected a nonempty swole bench report (schema 3)")
             else .benchmarks | to_entries[] end
             | select(.value.base and .value.head)
             | .value.change as $change
-            | if $change.unit != "head/base" or ([$change.value, $change.lower, $change.upper] | any(type != "number")) then
-                error("invalid change interval for \(.key)")
+            | if $change.unit != "head/base" or ([$change.value, $change.lower, $change.upper] | any(type != "number"))
+                or ($change.verdict | IN("unchanged", "slower", "faster") | not) then
+                error("invalid change for \(.key)")
               else . end
-            | select($change.lower > 1 or $change.upper < 1)
-            | "- `\(.key)` · \($change.value)× [\($change.lower), \($change.upper)]"
+            | select($change.verdict != "unchanged")
+            | "- `\(.key)` · \($change.verdict) · \($change.value)× [\($change.lower), \($change.upper)]"
           ' "$RUNNER_TEMP/bench.json")
           if [[ -n $changes ]]; then
-            printf 'Estimated benchmark changes (head/base, 95%% interval)\n\n%s\n' "$changes" |
+            printf 'Benchmark changes (head/base, 95%% interval)\n\n%s\n' "$changes" |
               tee -a "$GITHUB_STEP_SUMMARY"
           fi
 

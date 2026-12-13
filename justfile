@@ -89,7 +89,8 @@ fetch-bench base="": fetch-decoders
 		git show "$1:inputs.txt" | grep -v '^source-' | just fetch -
 	fi
 
-# Lint, format-check, and compile every crate. kodecs-h264-reference compiles on Linux alone, in the
+# Lint, format-check, and compile every crate; elsewhere than Windows, `just test` lints the test,
+# bench, and example targets in its own build. kodecs-h264-reference compiles on Linux alone, in the
 # flake's .#reference-build shell, which skips OpenH264; `just reference` runs it. Each part is a
 # quest.toml task, which `just ci` skips when its inputs match a pass this host recorded.
 check: quest-check lint clippy clippy-reference
@@ -124,8 +125,13 @@ lint:
 
 [private]
 clippy: fetch-builds
-	# No --workspace: the default members leave out kodecs-h264-reference.
-	cargo clippy --all-targets --all-features --locked -- -D warnings
+	#!/usr/bin/env bash
+	set -euo pipefail
+	# Elsewhere `just test` lints every target in swole test's build, which this would only repeat.
+	if command -v cygpath > /dev/null; then
+		# No --workspace: the default members leave out kodecs-h264-reference.
+		cargo clippy --all-targets --all-features --locked -- -D warnings
+	fi
 	# kodecs-h264's syntax alone, as kodecs-h265 takes it, which the workspace's feature
 	# unification would otherwise hide.
 	cargo clippy -p kodecs-h264 -p kodecs-h265 --no-default-features --locked -- -D warnings
@@ -164,13 +170,11 @@ test: fetch-tests
 		for package in "${host[@]}"; do
 			sandboxed+=(--exclude "$package")
 		done
-		# `just check` lints every target, which swole's fused clippy build would only repeat.
-		swole test --no-clippy -- "${sandboxed[@]}" --all-features --locked
-		swole test --no-clippy --no-sandbox --real-time --timeout 5m -- "${host[@]/#/--package=}" \
-			--all-features --locked
-		# swole skips benches and examples: run each harness = false bench once to check it still
-		# runs, and build the examples. `--benches` would also rerun every library's unit tests.
-		cargo test --bench '*' --examples --all-features --locked
+		# Every target, linted with warnings denied in the same build: naming them runs the
+		# harness = false benches once each, to check they still run, and builds the examples.
+		targets=(--lib --bins --tests --benches --examples --all-features --locked)
+		swole test -- "${sandboxed[@]}" "${targets[@]}"
+		swole test --no-sandbox --real-time --timeout 5m -- "${host[@]/#/--package=}" "${targets[@]}"
 	fi
 	cargo test --doc --all-features --locked
 	# An unmangled global symbol in kodecs-h264, such as a `global_asm!` `.globl`, collides when a

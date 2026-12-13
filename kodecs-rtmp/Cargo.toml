@@ -30,7 +30,7 @@ thiserror = "2"
 klaw = "0.5.0"
 proptest = "1.12.0"
 # Exactly the release flake.nix pins for the swole CLI, which refuses any other harness.
-swole = "=0.1.1"
+swole = "=0.2.0"
 
 # Writes the generated fuzzer corpus to disk. Needs the `fuzz` feature, so a default
 # `--all-targets` build skips it rather than failing to find the module.

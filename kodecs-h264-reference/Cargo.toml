@@ -30,7 +30,7 @@ pkg-config = "0.3.34"
 
 [dev-dependencies]
 # Exactly the release flake.nix pins for the swole CLI, which refuses any other harness.
-swole = "=0.1.1"
+swole = "=0.2.0"
 
 [[bench]]
 name = "decode"

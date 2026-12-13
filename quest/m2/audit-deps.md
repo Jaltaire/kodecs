@@ -11,7 +11,7 @@ of [main](https://github.com/moq-dev/kodecs/commit/af9dcdd06533e2cba3082649d46ea
 
 - Compare the direct registry versions in `cargo metadata --locked` with
   crates.io, including releases outside the manifest ranges. Of 43 direct
-  registry dependencies only [swole](/quest/m1/swole-0-2.md) trailed its
+  registry dependencies only swole trailed its
   latest stable release (0.1.1 to 0.2.0). `cargo update --dry-run` found no
   compatible updates. Check renamed crates too. The [model-checking plan](https://github.com/moq-dev/kodecs/pull/266)
   targets `klaw` 0.4.1 to replace `kla` 0.4.0. The latest `klaw` was 0.5.0.

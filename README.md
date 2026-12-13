@@ -25,8 +25,8 @@ Three workspace members are for testing and benchmarking only. [`kodecs-h264-har
 Run inside the Nix dev shell so local tooling matches the merge queue:
 
 ```bash
-nix develop --command just check  # lint, format, and compile checks
-nix develop --command just test   # tests
+nix develop --command just check  # lint, format, and compile checks (outside Windows, just test lints the test targets)
+nix develop --command just test   # tests, and lints of test, bench, and example targets
 nix develop --command just verify # Verus proofs, Linux only
 nix develop --command just ci     # all of the above: what the merge queue runs, skipping checks whose inputs are unchanged (quest.toml)
 nix develop --command just fix    # fix what the checks can

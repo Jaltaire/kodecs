@@ -7,8 +7,7 @@ The Nightly benchmark job finishes the full paired benchmark suite within its
 v3 report records a `slower` verdict against the previous scheduled tree,
 listing affected benchmarks and their head/base timing ratios and 95% intervals
 in the job summary. Non-goals: gating `encode-bench`, moving `bench` onto
-self-hosted runners, switching Nightly to `swole sim`, the `swole` bump itself
-(owned by [swole-0-2](/quest/m1/swole-0-2.md)), or relaxing its exact crate
+self-hosted runners, switching Nightly to `swole sim`, or relaxing `swole`'s exact crate
 pins ([moq-dev/kodecs#258](https://github.com/moq-dev/kodecs/issues/258)).
 
 ## Plan
@@ -40,15 +39,13 @@ Context from upstream `kixel-ai/swole` `0.2.0`:
   per-benchmark `noise`; every paired change carries `change.verdict` (`slower`
   when `lower > 1.02`, `faster` when `upper < 0.98`, else `unchanged`).
 
-Implementation, on top of [swole-0-2](/quest/m1/swole-0-2.md)'s bump (which
-moves the flake's CLI and every bench crate's exact `swole` pin to 0.2 and makes
-the Nightly report step read schema v3):
+Implementation, on top of the flake's CLI and every bench crate's exact `swole`
+pin at 0.2, whose Nightly report step already requires schema v3, `mode ==
+"bench"`, and nonempty `benchmarks`, rejects a malformed paired record, and
+summarizes every non-`unchanged` verdict with `value`, `lower`, and `upper`:
 
-- Make `.github/workflows/nightly.yml`'s report step require
-  `schema_version == 3`, `mode == "bench"`, and nonempty `benchmarks`, read
-  `change.verdict`, summarize every `slower` regression (with `value`, `lower`,
-  and `upper`) in `$GITHUB_STEP_SUMMARY`, and fail the job when any paired
-  benchmark has `verdict == "slower"` or a malformed paired record.
+- Fail `.github/workflows/nightly.yml`'s report step when any paired benchmark
+  has `verdict == "slower"`.
 - Discover the full active benchmark list dynamically via `swole list` (do not
   hardcode case counts, which grow as new benches land). Time a full paired
   hosted run on `swole 0.2`:
@@ -64,7 +61,3 @@ the Nightly report step read schema v3):
     the summary;
   - complete coverage accounting against `swole list`, plus `actionlint` and
     `nix develop --command just ci`.
-
-## Required
-
-- [swole-0-2](/quest/m1/swole-0-2.md) - bumps the `swole` CLI and crates to 0.2, whose schema v3 report and `--benchmarks` this builds on
