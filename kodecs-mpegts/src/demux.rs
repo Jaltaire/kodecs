@@ -7,9 +7,9 @@ use bytes::Bytes;
 
 use super::health::{Continuation, Errors, Multiplex};
 use super::psi;
+use crate::PCR_OFFSET;
 use crate::SI_PIDS;
 use crate::{Framer, PatReader, SectionReassembler, adaptation_valid, pcr};
-use crate::{PCR_OFFSET, Sample};
 
 /// Receive and optional sender wall time of a chunk of transport bytes.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -86,8 +86,10 @@ pub struct Packet<'a> {
 /// A PID's latest PCR.
 #[derive(Clone, Copy)]
 pub struct Pcr {
-	/// The PCR and position of its reference byte.
-	pub sample: Sample,
+	/// Position of the PCR's reference byte.
+	pub at: u64,
+	/// The raw 42-bit PCR in 27 MHz ticks, wrapped; [`Placement::pcr`](crate::Placement::pcr) unwraps it.
+	pub raw: u64,
 	/// Arrival of the chunk that completed the PCR packet.
 	pub arrival: std::time::Instant,
 	/// [`Packet::count`] of the packet carrying it.
@@ -147,16 +149,13 @@ impl Demux {
 			&& pid != NULL_PID
 			&& pkt[1] & 0x80 == 0
 			&& adaptation_valid(pkt)
-			&& let Some(ticks) = pcr(pkt)
+			&& let Some(raw) = pcr(pkt)
 		{
-			let sample = Sample {
-				at: offset + PCR_OFFSET,
-				ticks,
-			};
 			self.pcrs.insert(
 				pid,
 				Pcr {
-					sample,
+					at: offset + PCR_OFFSET,
+					raw,
 					count: self.packets,
 					arrival,
 					sent,

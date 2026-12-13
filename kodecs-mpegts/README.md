@@ -24,7 +24,7 @@ let bytes = [pcr_packet(42, 27_000_000)?, NULL_PACKET.to_vec()].concat();
 for chunk in bytes.chunks(100) {
     demux.push(chunk, time);
     while let Some(packet) = demux.next() {
-        assert_eq!(packet.pcrs[&42].sample.ticks, 27_000_000);
+        assert_eq!(packet.pcrs[&42].raw, 27_000_000);
     }
     demux.drain();
 }

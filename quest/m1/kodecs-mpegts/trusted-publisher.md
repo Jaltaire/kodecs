@@ -29,10 +29,6 @@ trusted publisher, delete that `.release-plz.toml` entry and update `README.md`'
   resolves `0.1.0` and the trusted publisher appears on the crate's Settings
   page. Then remove the `release = false` entry from `.release-plz.toml`.
 
-## Required
-
-- [Replace raw Sample in kodecs-mpegts Demux::pcrs before 0.1.0](/quest/m1/kodecs-mpegts/raw-pcr-type.md) - fixes `demux::Pcr` before shipping `0.1.0`
-
 ## Closes
 
 - [#218](https://github.com/moq-dev/kodecs/issues/218)
