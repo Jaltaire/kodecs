@@ -344,7 +344,7 @@ jobs:
 
       - uses: taiki-e/install-action@b581dad4aab2de49d9f6c9a8dfadeeef765c8960 # v2.90.13
         with:
-          tool: just@1.59.0,cargo-shear@1.14.1,cargo-sort@2.1.4
+          tool: just@1.59.0,cargo-shear@1.14.1,cargo-sort@2.1.5
 
       # Windows has no Nix, so the release binary stands in for the flake's quest.
       # The flake tracks quest's default branch, so flake.lock can sit on an
