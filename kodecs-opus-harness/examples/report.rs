@@ -25,15 +25,14 @@ fn main() {
 		);
 		println!("|---|{}", "---|".repeat(Pattern::ALL.len()));
 		for stream in &streams {
-			let channels = stream.mapping.table.len();
 			let cells = Pattern::ALL.map(|pattern| {
 				let config = stream.decoder(0);
 				let reference = Implementation::Libopus(version)
 					.decoder(&config)
-					.and_then(|mut decoder| decode(decoder.as_mut(), channels, &stream.packets, pattern));
+					.and_then(|mut decoder| decode(decoder.as_mut(), &config, &stream.packets, pattern));
 				let actual = implementation
 					.decoder(&config)
-					.and_then(|mut decoder| decode(decoder.as_mut(), channels, &stream.packets, pattern));
+					.and_then(|mut decoder| decode(decoder.as_mut(), &config, &stream.packets, pattern));
 				match (reference, actual) {
 					(Ok(reference), Ok(actual)) => cell(&Diff::new(&reference, &actual)),
 					(reference, actual) => format!("reference {:?}, actual {:?}", reference.err(), actual.err()),

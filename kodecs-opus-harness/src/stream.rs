@@ -1,10 +1,11 @@
-//! The streams moq-audio encodes, from synthetic speech and music.
+//! The streams moq-audio encodes, from synthetic speech and music, and the other synthetic
+//! signals [`Source`] offers.
 //!
 //! moq-audio's encoder takes one of three tunings by the kind of audio (`Voice`, `Music`, or
 //! none), at any rate and frame duration Opus codes. Each [`Spec`] is one such setting, picked
 //! so that together they cover every mode (SILK, hybrid, CELT), mono and stereo, discontinuous
-//! transmission, multi-frame packets, and a family 1 surround stream, which moq-audio decodes
-//! but does not encode. The input is generated, not recorded, so it needs no test data, and
+//! transmission, multi-frame packets, and 5.1 and 7.1 family 1 surround streams, which moq-audio
+//! decodes but does not encode. The input is generated, not recorded, so it needs no test data, and
 //! every implementation encodes the same samples.
 
 use std::f32::consts::TAU;
@@ -39,6 +40,30 @@ pub enum Source {
 	Speech,
 	/// Chords and percussion.
 	Music,
+	/// A pure 1 kHz sine, which drives tonality detection's tone path.
+	Tone,
+	/// Clicks every 100 ms on silence, the sharpest transient.
+	Impulse,
+	/// White noise.
+	Noise,
+	/// Music riding on a DC offset of 0.3.
+	Dc,
+	/// Music in the first channel only, the rest silent.
+	HardPan,
+	/// Music in the first channel, and every other channel its negation.
+	PhaseInvert,
+}
+
+impl Source {
+	/// The synthetic signals beyond speech and music, which stress the encoder's analysis.
+	pub const SYNTHETIC: [Self; 6] = [
+		Self::Tone,
+		Self::Impulse,
+		Self::Noise,
+		Self::Dc,
+		Self::HardPan,
+		Self::PhaseInvert,
+	];
 }
 
 /// One encoder setting moq-audio uses, and the stream it produces.
@@ -177,6 +202,14 @@ pub const SPECS: &[Spec] = &[
 		mode: Mode::Celt,
 	},
 	Spec {
+		name: "celt-2.5ms",
+		encoder: music(2, 128_000),
+		frame: 120,
+		source: Source::Music,
+		seconds: 3,
+		mode: Mode::Celt,
+	},
+	Spec {
 		name: "celt-10ms",
 		encoder: music(2, 128_000),
 		frame: 480,
@@ -215,6 +248,14 @@ pub const SPECS: &[Spec] = &[
 		seconds: 3,
 		mode: Mode::Celt,
 	},
+	Spec {
+		name: "surround-7.1",
+		encoder: music(8, 320_000),
+		frame: 960,
+		source: Source::Music,
+		seconds: 3,
+		mode: Mode::Celt,
+	},
 ];
 
 /// A stream's packets, and how to decode them.
@@ -248,7 +289,11 @@ impl Spec {
 		for channel in 0..channels {
 			let mut synth = Synth::new(self.source, channel, rate);
 			for frame in out.chunks_exact_mut(channels) {
-				frame[channel] = synth.next();
+				frame[channel] = match self.source {
+					Source::HardPan if channel > 0 => 0.0,
+					Source::PhaseInvert if channel > 0 => -frame[0],
+					_ => synth.next(),
+				};
 			}
 		}
 		out
@@ -359,7 +404,21 @@ impl Synth {
 		self.last_noise = noise;
 		match self.source {
 			Source::Speech => self.speech(t, hiss),
-			Source::Music => self.music(t, hiss),
+			Source::Music | Source::HardPan | Source::PhaseInvert => self.music(t, hiss),
+			Source::Dc => 0.3 + self.music(t, hiss),
+			Source::Tone => {
+				let phase = &mut self.phases[0];
+				*phase = (*phase + 1000.0 * (1.0 + 0.003 * self.channel as f32) / self.rate).fract();
+				0.5 * (TAU * *phase).sin()
+			}
+			Source::Impulse => {
+				if (self.index - 1).is_multiple_of(self.rate as usize / 10) {
+					0.9
+				} else {
+					0.0
+				}
+			}
+			Source::Noise => 0.3 * noise,
 		}
 	}
 

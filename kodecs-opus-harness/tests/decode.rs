@@ -1,5 +1,6 @@
-//! Both kodecs-opus tiers decode moq-audio's streams, clean, lost, and reset, bit for bit as C
-//! libopus 1.6.1 does, with the encoder's final range after every packet.
+//! Both kodecs-opus tiers decode moq-audio's streams, clean, lost (from the first packet on), and
+//! reset, at every output rate and gain, bit for bit as C libopus 1.6.1 does, with the encoder's
+//! final range after every packet.
 
 use kodecs_opus_harness::stream::{Mode, SPECS, Stream};
 use kodecs_opus_harness::{DecoderConfig, Diff, Implementation, MAX_FRAME, Mapping, Pattern, Version, decode};
@@ -33,17 +34,21 @@ fn check_stream(stream: &Stream) {
 fn output_configs(stream: &Stream) -> Vec<DecoderConfig> {
 	let native = stream.decoder(0);
 	let mut configs = Vec::new();
-	if stream.mapping.streams == 1 {
-		for sample_rate in [8_000, 12_000, 16_000, 24_000, 48_000] {
-			for channels in [1, 2] {
-				let config = DecoderConfig {
-					sample_rate,
-					mapping: Mapping::family0(channels).unwrap(),
-					gain: 0,
-				};
-				if config != native {
-					configs.push(config);
-				}
+	for sample_rate in [8_000, 12_000, 16_000, 24_000, 48_000] {
+		// A single stream decodes to mono or stereo; a multistream one to its own layout.
+		let mappings = if stream.mapping.streams == 1 {
+			vec![Mapping::family0(1).unwrap(), Mapping::family0(2).unwrap()]
+		} else {
+			vec![stream.mapping.clone()]
+		};
+		for mapping in mappings {
+			let config = DecoderConfig {
+				sample_rate,
+				mapping,
+				gain: 0,
+			};
+			if config != native {
+				configs.push(config);
 			}
 		}
 	}
@@ -64,6 +69,12 @@ fn streams_match_libopus() {
 			}
 		}
 		compare(stream, &stream.decoder(-300), Pattern::Clean, &mut failures);
+		// Output gain scales concealment and survives a reset, up to the extremes an OpusHead holds.
+		for gain in [300, i16::MIN, i16::MAX] {
+			for pattern in [Pattern::Single, Pattern::Reset] {
+				compare(stream, &stream.decoder(gain), pattern, &mut failures);
+			}
+		}
 	}
 	assert!(failures.is_empty(), "decodes differ:\n{}", failures.join("\n"));
 }
@@ -95,10 +106,10 @@ fn check_final_ranges(stream: &Stream, failures: &mut Vec<String>) {
 fn compare(stream: &Stream, config: &DecoderConfig, pattern: Pattern, failures: &mut Vec<String>) {
 	let channels = config.mapping.table.len();
 	let mut reference = Implementation::Libopus(Version::V1_6_1).decoder(config).unwrap();
-	let expected = decode(reference.as_mut(), channels, &stream.packets, pattern).unwrap();
+	let expected = decode(reference.as_mut(), config, &stream.packets, pattern).unwrap();
 	for implementation in Implementation::KODECS {
 		let mut ours = implementation.decoder(config).unwrap();
-		let actual = decode(ours.as_mut(), channels, &stream.packets, pattern).unwrap();
+		let actual = decode(ours.as_mut(), config, &stream.packets, pattern).unwrap();
 		let diff = Diff::new(&expected, &actual);
 		if !diff.exact() {
 			failures.push(format!(

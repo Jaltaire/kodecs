@@ -14,10 +14,10 @@ pub type Target = fn(&[u8]);
 /// Every target, keyed by the name of its `fuzz_targets/<name>.rs` shim.
 pub const TARGETS: &[(&str, Target)] = &[("opus_decode", decode)];
 
-/// The layouts the first input byte picks from: moq-audio's family 0 and 1 mappings, plus
-/// one with a silent channel and a stream mapped twice.
+/// The layouts the first input byte picks from: moq-audio's family 0 and 1 (5.1 and 7.1)
+/// mappings, plus one with a silent channel and a stream mapped twice.
 fn mapping(selector: u8) -> Mapping {
-	match selector % 5 {
+	match selector % 6 {
 		0 => Mapping::family0(1).unwrap(),
 		1 => Mapping::family0(2).unwrap(),
 		// Family 1 5.1, as libopus's surround encoder lays it out.
@@ -32,10 +32,16 @@ fn mapping(selector: u8) -> Mapping {
 			coupled: 0,
 			table: vec![0, 1],
 		},
-		_ => Mapping {
+		4 => Mapping {
 			streams: 1,
 			coupled: 1,
 			table: vec![1, 255, 0, 1],
+		},
+		// Family 1 7.1.
+		_ => Mapping {
+			streams: 5,
+			coupled: 3,
+			table: vec![0, 6, 1, 2, 3, 4, 5, 7],
 		},
 	}
 }
@@ -101,11 +107,9 @@ pub fn seeds() -> Vec<(&'static str, String, Vec<u8>)> {
 	let mut seeds = Vec::new();
 	for spec in SPECS {
 		let stream = spec.reference();
-		let selector = match stream.mapping.table.len() {
-			1 => 0,
-			2 => 1,
-			_ => 2,
-		};
+		let selector = (0..6)
+			.find(|&selector| mapping(selector) == stream.mapping)
+			.unwrap_or_else(|| panic!("no fuzz layout decodes {spec}"));
 		let mut data = vec![selector];
 		let start = stream.packets.len() * 16 / (spec.seconds * 10);
 		for (index, packet) in stream.packets.iter().skip(start).take(64).enumerate() {

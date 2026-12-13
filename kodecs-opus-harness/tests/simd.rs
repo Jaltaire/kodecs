@@ -10,12 +10,11 @@ fn decodes_match_reference() {
 	let mut failures = Vec::new();
 	for spec in SPECS {
 		let stream = spec.reference();
-		let channels = stream.mapping.table.len();
 		let config = stream.decoder(0);
 		let mut reference = Implementation::Libopus(Version::V1_6_1).decoder(&config).unwrap();
 		let mut simd = Implementation::LibopusSimd(Version::V1_6_1).decoder(&config).unwrap();
-		let expected = decode(reference.as_mut(), channels, &stream.packets, Pattern::Clean).unwrap();
-		let actual = decode(simd.as_mut(), channels, &stream.packets, Pattern::Clean).unwrap();
+		let expected = decode(reference.as_mut(), &config, &stream.packets, Pattern::Clean).unwrap();
+		let actual = decode(simd.as_mut(), &config, &stream.packets, Pattern::Clean).unwrap();
 		let diff = Diff::new(&expected, &actual);
 		if diff.snr.is_nan() || diff.snr < 60.0 {
 			failures.push(format!("{spec}: {diff}"));

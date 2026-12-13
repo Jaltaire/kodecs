@@ -49,6 +49,21 @@ pub trait Encode {
 	/// Target `bitrate` bits per second from the next frame on.
 	fn set_bitrate(&mut self, bitrate: u32) -> Result<(), Error>;
 
+	/// Hint what the input is, from the next frame on.
+	fn set_signal(&mut self, signal: Signal) -> Result<(), Error>;
+
+	/// Turn discontinuous transmission on or off from the next frame on.
+	fn set_dtx(&mut self, dtx: bool) -> Result<(), Error>;
+
+	/// The bitrate the encoder targets (`OPUS_GET_BITRATE`).
+	fn bitrate(&self) -> Result<u32, Error>;
+
+	/// Whether the last packet was discontinuous transmission (`OPUS_GET_IN_DTX`).
+	fn in_dtx(&self) -> Result<bool, Error>;
+
+	/// Samples per channel the encoder delays its input by (`OPUS_GET_LOOKAHEAD`).
+	fn lookahead(&self) -> Result<usize, Error>;
+
 	/// The range coder's state after the last packet (`OPUS_GET_FINAL_RANGE`), or 0 when it
 	/// carries no coded frame.
 	fn final_range(&self) -> Result<u32, Error>;
@@ -216,6 +231,26 @@ impl Encode for KodecsEncoder {
 		self.inner.set_bitrate(bitrate)
 	}
 
+	fn set_signal(&mut self, signal: Signal) -> Result<(), Error> {
+		self.inner.set_signal(signal)
+	}
+
+	fn set_dtx(&mut self, dtx: bool) -> Result<(), Error> {
+		self.inner.set_dtx(dtx)
+	}
+
+	fn bitrate(&self) -> Result<u32, Error> {
+		self.inner.bitrate()
+	}
+
+	fn in_dtx(&self) -> Result<bool, Error> {
+		self.inner.in_dtx()
+	}
+
+	fn lookahead(&self) -> Result<usize, Error> {
+		self.inner.lookahead()
+	}
+
 	fn final_range(&self) -> Result<u32, Error> {
 		Ok(self.inner.final_range())
 	}
@@ -234,10 +269,19 @@ pub enum Pattern {
 	Long,
 	/// The decoder resets halfway, as moq-audio's does on a discontinuity.
 	Reset,
+	/// The first 3 packets go missing, before the decoder has decoded anything.
+	Lead,
 }
 
 impl Pattern {
-	pub const ALL: [Self; 5] = [Self::Clean, Self::Single, Self::Burst, Self::Long, Self::Reset];
+	pub const ALL: [Self; 6] = [
+		Self::Clean,
+		Self::Single,
+		Self::Burst,
+		Self::Long,
+		Self::Reset,
+		Self::Lead,
+	];
 
 	/// Whether the packet at `index` is lost.
 	pub fn lost(self, index: usize) -> bool {
@@ -246,6 +290,7 @@ impl Pattern {
 			Self::Single => index % 9 == 4,
 			Self::Burst => (20..26).contains(&index) || (60..66).contains(&index),
 			Self::Long => (30..40).contains(&index),
+			Self::Lead => index < 3,
 		}
 	}
 }
@@ -258,21 +303,23 @@ impl fmt::Display for Pattern {
 			Self::Burst => "burst",
 			Self::Long => "long",
 			Self::Reset => "reset",
+			Self::Lead => "lead",
 		})
 	}
 }
 
-/// Decode `packets` through `decoder` under `pattern`, as moq-audio does, returning the
-/// interleaved output.
+/// Decode `packets` through `decoder`, configured as `config`, under `pattern`, as moq-audio
+/// does, returning the interleaved output.
 ///
-/// A lost packet conceals as many samples as the last packet that decoded held; a loss
-/// before any packet decoded has no length to conceal, so it is skipped.
+/// A lost packet conceals as many samples as the last packet that decoded held, or, before any
+/// packet decoded, as many as the lost packet spans, which moq-audio knows from timestamps.
 pub fn decode(
 	decoder: &mut dyn Decode,
-	channels: usize,
+	config: &DecoderConfig,
 	packets: &[Vec<u8>],
 	pattern: Pattern,
 ) -> Result<Vec<f32>, Error> {
+	let channels = config.mapping.table.len();
 	let mut out = Vec::new();
 	let mut pcm = vec![0.0; MAX_FRAME * channels];
 	let mut last = None;
@@ -282,8 +329,11 @@ pub fn decode(
 			last = None;
 		}
 		let samples = if pattern.lost(index) {
-			let Some(last) = last else { continue };
-			decoder.decode(&[], &mut pcm[..last * channels])?
+			let span = match last {
+				Some(last) => last,
+				None => duration(packet, config.sample_rate).ok_or(Error::InvalidPacket)?,
+			};
+			decoder.decode(&[], &mut pcm[..span * channels])?
 		} else {
 			let samples = decoder.decode(packet, &mut pcm)?;
 			last = Some(samples);
@@ -292,6 +342,17 @@ pub fn decode(
 		out.extend_from_slice(&pcm[..samples * channels]);
 	}
 	Ok(out)
+}
+
+/// Samples per channel `packet` spans at `sample_rate`, from its first stream's TOC byte and
+/// frame count (RFC 6716 §3.2), which every stream of a multistream packet shares.
+fn duration(packet: &[u8], sample_rate: u32) -> Option<usize> {
+	let frames = match packet.first()? & 3 {
+		0 => 1,
+		1 | 2 => 2,
+		_ => usize::from(packet.get(1)? & 0x3f),
+	};
+	Some(kodecs_opus::packet::samples_per_frame(packet, sample_rate)? * frames)
 }
 
 /// How two decodes of the same stream differ.
