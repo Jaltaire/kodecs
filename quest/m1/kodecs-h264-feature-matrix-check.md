@@ -1,11 +1,12 @@
-# [XS] Check kodecs-h264 decoder-only feature combination in just check
+# [S] Check kodecs-h264 decoder-only feature combination in just clippy
 
 ## Goal
 
 `just clippy` lints `kodecs-h264` with `--no-default-features --features decode`
 alongside its existing `--no-default-features` check, so Cargo workspace
-feature unification cannot hide decoder code that accidentally depends on
-`encode`. Non-goals: changing `kodecs-h264`'s Cargo features or public API.
+feature unification cannot hide decoder code or tests that depend on
+`encode`; the decoder tests' `Rng` moves out of `encode::test` so they pass
+it. Non-goals: changing `kodecs-h264`'s Cargo features or public API.
 
 ## Plan
 
@@ -27,22 +28,24 @@ kernel benchmarks) enables `internals`, which enables `encode`, in every
 `--all-targets` variant would pass even with decoder tests importing
 `crate::encode::test::Rng`.
 
-Implementation (once the wait below is settled):
+Decided 2026-12-13 (maintainer, /quest-run): ✅ move the kernel benchmark into `kodecs-h264-harness` and drop `kodecs-h264`'s self dev-dependency, folding in the shared test `Rng` move (rejected: lint only the decoder library; drop both quests), because the settled `--all-targets` decode-only lint can then see decoder tests that reach into `encode`.
 
-- Add the chosen `cargo clippy -p kodecs-h264 --no-default-features --features
-  decode --locked -- -D warnings` line to `justfile`'s `clippy` recipe next to
-  the `--no-default-features` one.
-- Verify on a broken variant (temporarily referencing `crate::encode` from
-  decoder library code) that `just clippy` fails, then confirm `nix develop
-  --command just ci` passes.
+Implementation:
 
-## Waiting
-
-- Maintainer: The settled `--all-targets` decode-only lint can't exclude `encode` from test builds, because `kodecs-h264`'s self dev-dependency turns on `internals` and so `encode`. What should the check cover?
-  - Drop the self dev-dependency (Recommended) - move `kodecs-h264/benches/kernels.rs` and its `swole` dev-dependency into `kodecs-h264-harness`, which already enables `internals`, so the settled `--all-targets` decode-only lint sees decoder tests without `encode` and the shared-`Rng` move becomes checkable
-  - Lint the decode-only library only - drop `--all-targets` for one cheap clippy pass catching decoder library code that reaches into `encode`; test-only coupling stays invisible
-  - Drop this quest - rely on `--no-default-features` and `--all-features` alone
-
-## Related
-
-- [Move kodecs-h264 test Rng out of encode::test](/quest/m0/kodecs-h264-shared-test-rng.md) - removes the existing `decode`-to-`encode` test import
+- Move `kodecs-h264/benches/kernels.rs`, its `[[bench]]` target, and its
+  `swole` dev-dependency into `kodecs-h264-harness`, which already enables
+  `internals`, and delete `kodecs-h264`'s self dev-dependency.
+- Move `Rng` from `kodecs-h264/src/encode/test.rs` into a small shared
+  `#[cfg(test)]` module under `kodecs-h264/src/` as `pub(crate) struct Rng`,
+  and point the decoder tests (`decode/slice/inter.rs`, `decode/mc/tests.rs`,
+  `decode/deblock/test.rs`) and encoder tests (`encode/transform.rs`,
+  `encode/cavlc/test.rs`, `encode/test.rs`) at it. Culprit for the coupling:
+  [moq-dev/kodecs#202](https://github.com/moq-dev/kodecs/pull/202).
+- Decide whether `internals.rs`'s non-test xorshift `Rng`, which the moved
+  kernel benchmark uses, shares this definition or stays separate.
+- Add `cargo clippy -p kodecs-h264 --all-targets --no-default-features
+  --features decode --locked -- -D warnings` to `justfile`'s `clippy` recipe
+  next to the `--no-default-features` one.
+- Verify on broken variants (decoder library code, then a decoder test,
+  referencing `crate::encode`) that `just clippy` fails, then confirm
+  `nix develop --command just ci` passes.

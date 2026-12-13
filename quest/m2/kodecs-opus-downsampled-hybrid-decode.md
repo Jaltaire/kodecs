@@ -7,6 +7,8 @@ than decoding them at 48 kHz does, while staying bit-exact.
 
 ## Plan
 
+Decided 2026-12-13 (maintainer, /quest-run): ✅ keep it, moved to m2 (rejected: keep it in m1; drop it), because moq decodes only at 48 kHz.
+
 [#277](https://github.com/moq-dev/kodecs/pull/277)'s downsampled decode benchmarks show
 the gap over `libopus-1.6.1` widening as the output rate falls on hybrid streams alone
 (`swole sim`, instructions per `decode[<implementation>/hybrid-fb...]` call):
@@ -23,9 +25,3 @@ the SILK side's output resampling (or hybrid's CELT decimation) at low rates. Fi
 `swole inspect 'decode[kodecs-opus/hybrid-fb/8k]'` against the `libopus-1.6.1` case, fix it,
 and confirm with `swole sim <base>`; `kodecs-opus-harness`'s decode suites check
 bit-exactness at every rate.
-
-## Waiting
-
-- Maintainer: moq-audio opens its decoders at 48 kHz, so only a caller decoding below 48 kHz benefits; is the gap worth closing now?
-  - Keep it (Recommended) - kodecs-opus is published for any caller, and 8 to 24 kHz output is a documented, tested mode whose gap is 2.5 times the 48 kHz one
-  - Drop it - no known caller decodes below 48 kHz yet, so the work pays off for no one today

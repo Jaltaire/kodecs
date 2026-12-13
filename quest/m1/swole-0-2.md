@@ -12,6 +12,8 @@ Nightly's report step reads 0.2's bench report.
 
 ## Plan
 
+Decided 2026-12-13 (maintainer, /quest-run): ✅ bump to swole 0.2 now, fixing the Nightly bench report step (rejected: wait for `vango test`), because it fuses the clippy builds, parallelizes bench checks, and unblocks bench-nightly.
+
 Evidence ([moq-dev/kodecs#281](https://github.com/moq-dev/kodecs/pull/281)),
 which switched `just test` to `swole test` on the pinned 0.1.1:
 
@@ -32,12 +34,6 @@ which switched `just test` to `swole test` on the pinned 0.1.1:
   only from the release that carries it.
 - `swole test` is a bridge until `kixel-ai/rust2`'s `vango test` absorbs it
   ([kixel-ai/swole#294](https://github.com/kixel-ai/swole/issues/294)).
-
-## Waiting
-
-- Maintainer: Bump swole to 0.2 now, or stay on 0.1.1 until `vango test` replaces `swole test`?
-  - Bump now (Recommended) - one clippy build instead of two, bench checks in parallel, and cached test passes shared across worktrees and runners; costs a Nightly report update, and unblocks bench-nightly, whose plan builds on 0.2
-  - Stay on 0.1.1 - no churn on a runner swole plans to retire, keeps the separate clippy pass and serial bench checks
 
 ## Related
 

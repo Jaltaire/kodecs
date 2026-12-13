@@ -17,14 +17,13 @@ successful call returns all 40 pictures.
 
 ## Plan
 
-- Once settled, make the fuzz body (`kodecs-vaapi/src/fuzz.rs`) check the
+Decided 2026-12-13 (maintainer, /quest-run): ✅ return the pending pictures with the error (rejected: cap the queue at the DPB size plus one, dropping the oldest; drop pending pictures on failure), because the bound then follows from the DPB size by design; it breaks the API.
+
+- Make `decode`'s error and `DecodeExportedError::Decode` carry the pictures
+  that came due, so a failed access unit never leaves them queued, and record
+  the break in `kodecs-vaapi/MIGRATE.md`. Export failures keep retaining
+  pictures for the download fallback, as documented.
+- Make the fuzz body (`kodecs-vaapi/src/fuzz.rs`) check the
   live-surface bound after every call, not only successful ones, and commit
   the repro as a regression input under
   `kodecs-vaapi/fuzz/regressions/vaapi_h265/`.
-
-## Waiting
-
-- Maintainer: How should kodecs-vaapi's `Decoder` bound the pictures that come due during a decode call that then fails? Today they stay queued for the next call, which lets a stream of failing access units hold a GPU surface each without limit.
-  - Return them with the error (Recommended) - `DecodeExportedError::Decode` (and `decode`'s error) carries the pictures that came due, so the queue never outlives a call and the bound follows from the DPB size by design; a breaking API change.
-  - Cap the queue at the DPB size plus one - drop the oldest picture with a warning; no API change, but silently loses pictures and changes the documented contract.
-  - Drop them on failure - the simplest bound, but loses pictures that decoded fine before the failing unit.

@@ -8,6 +8,8 @@ sender's next packet instead of aborting the connection.
 
 ## Plan
 
+Decided 2026-12-13 (maintainer, /quest-run): ✅ resynchronize an empty receiver on the sender's next packet and count the gap as dropped (rejected: keep closing the connection like libsrt), because it needs no wire change.
+
 Found by the stateful simulation in
 [moq-dev/kodecs#284](https://github.com/moq-dev/kodecs/pull/284): a 256-packet
 receive buffer, 120 ms latency, and a 1 s application stall close the receiver
@@ -31,9 +33,3 @@ drop requests.
   the existing bound for packets more than `SeqNumber::MAX_DIFF` away.
 - Add the stall as a `src/tests/stateful.rs` scenario asserting the stream
   resumes and every missing message is counted as dropped.
-
-## Waiting
-
-- Maintainer: libsrt also closes the connection when a stalled receiver falls a full buffer behind, so this goes past libsrt. Should an empty kodecs-srt receiver resynchronize on the sender's next packet instead?
-  - Resynchronize (Recommended) - the stream resumes after a stall with the gap counted as dropped, without a wire change, against any sender.
-  - Keep libsrt's behavior - the connection closes after such a stall, as libsrt's does; delete this quest.

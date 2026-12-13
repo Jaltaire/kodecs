@@ -8,6 +8,8 @@ retransmission's, so a lost first conclusion adds no latency to the stream.
 
 ## Plan
 
+Decided 2026-12-13 (maintainer, /quest-run): ✅ make the change now, passing `now` to `Connect<ConclusionWait>::retransmit` (rejected: defer to a later breaking release), because it lands in the next kodecs-srt bump with its other breaking changes.
+
 Found in [moq-dev/kodecs#291](https://github.com/moq-dev/kodecs/pull/291).
 libsrt sets a peer's TSBPD base to the handshake's arrival minus its
 timestamp (`processSrtMsg_HSREQ` in `srtcore/core.cpp`). The caller's clock
@@ -23,9 +25,3 @@ every packet that much later. No packet is lost.
 - Test it the way `conclusion_carries_the_callers_clock` in
   `kodecs-srt/src/protocol/pending_connection/connect.rs` tests the first
   conclusion, with the retransmission arriving instead.
-
-## Waiting
-
-- Maintainer: Change `Connect<ConclusionWait>::retransmit` to take `now`, a breaking API change, so a retransmitted conclusion carries the caller's current timestamp?
-  - Take `now` (Recommended) - a lost first conclusion no longer adds its retry delay to libsrt's playout for the whole stream, and the release already carries other breaking `kodecs-srt` changes
-  - Leave it - keep the API, and a lossy handshake costs extra playout latency (often a few hundred milliseconds)

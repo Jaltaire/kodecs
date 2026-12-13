@@ -8,6 +8,8 @@ rejections and option validation unchanged.
 
 ## Plan
 
+Decided 2026-12-13 (maintainer, /quest-run): ✅ remove the six unused error variants now (rejected: defer, keeping them for source compatibility), because exhaustive matches stop requiring impossible cases.
+
 The [code audit](https://github.com/moq-dev/kodecs/pull/302) found six variants
 left over from the socket-based implementation. Removing them in a scratch
 build passed all-target, all-feature Clippy and the SRT tests.
@@ -23,9 +25,3 @@ build passed all-target, all-feature Clippy and the SRT tests.
   [MoQ driver](https://github.com/moq-dev/moq/blob/9c1e46abb11c8c1ac6c40163d1cebd7c65a318ed/rs/moq-srt/src/srt.rs)
   wraps option errors in `io::Error` and names none of the six. Recheck
   downstream matches when making the change.
-
-## Waiting
-
-- Maintainer: Remove these six public variants with the next breaking release of kodecs-srt? Downstream code can still name or construct them.
-  - Remove them together (Recommended) - exhaustive matches on OptionsError stop requiring impossible cases, with migration in the same release as other breaking changes
-  - Keep them - preserve source compatibility for callers that name the variants
