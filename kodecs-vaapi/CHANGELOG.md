@@ -10,6 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 
 - **Breaking:** `OpenDrmDisplayError::LibvaUnavailable` carries a `LoadError` naming the file or symbol the loader could not find, rather than a `&'static str`. A libva missing any symbol the crate calls now fails to load instead of panicking on the first call to it. See [MIGRATE.md](MIGRATE.md).
+- **Breaking:** `Decoder::decode` returns `DecodeError`, and `DecodeExportedError::Decode` holds a `DecodeError<ExportedFrame>`, carrying the pictures that came due before the access unit failed. They used to stay queued until a call succeeded, so a stream whose every access unit failed held one more GPU surface per call. See [MIGRATE.md](MIGRATE.md).
 - **Breaking:** `Surface` no longer implements `AsMut` for its memory descriptor, which let safe code replace or close a DMA-BUF's descriptors while the surface still read them.
 
 ### Fixed

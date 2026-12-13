@@ -171,13 +171,56 @@ pub enum ExportError {
 	UnexpectedFourcc(u32),
 }
 
-/// Why [`Decoder::decode_exported`] returned no pictures.
+/// Why an access unit did not decode, with the pictures that came due anyway.
+///
+/// `F` is [`Frame`] from [`Decoder::decode`] and [`ExportedFrame`] from
+/// [`Decoder::decode_exported`]. Handing the pictures back, rather than
+/// queueing them for the next call, keeps a stream whose every access unit
+/// fails from holding a surface per call.
+#[derive(Debug)]
+#[non_exhaustive]
+pub struct DecodeError<F = Frame> {
+	/// Why the access unit, or downloading what came due from it, failed.
+	pub error: anyhow::Error,
+	/// Pictures bumped out of the DPB before the failure, in output order.
+	pub frames: Vec<F>,
+}
+
+impl<F> DecodeError<F> {
+	fn new(error: anyhow::Error) -> Self {
+		Self {
+			error,
+			frames: Vec::new(),
+		}
+	}
+}
+
+impl<F> std::fmt::Display for DecodeError<F> {
+	fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+		f.write_str("decode the access unit")?;
+		// anyhow prints each source without the flag, so this never repeats in its chain.
+		if f.alternate() {
+			write!(f, ": {:#}", self.error)?;
+		}
+		Ok(())
+	}
+}
+
+/// The cause is [`DecodeError::error`] itself, so a caller that converts this
+/// to `anyhow::Error` still finds it, and everything under it, in `chain()`.
+impl<F: std::fmt::Debug> std::error::Error for DecodeError<F> {
+	fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+		Some(self.error.as_ref())
+	}
+}
+
+/// Why [`Decoder::decode_exported`] failed.
 #[derive(Debug, thiserror::Error)]
 pub enum DecodeExportedError {
-	/// The access unit did not decode. Pictures it or an earlier one already
-	/// bumped out of the DPB stay queued for the next call.
+	/// The access unit did not decode; the pictures that came due before it
+	/// failed are exported in [`DecodeError::frames`].
 	#[error(transparent)]
-	Decode(anyhow::Error),
+	Decode(DecodeError<ExportedFrame>),
 	/// A picture that came due could not be exported; see [`ExportError`]
 	/// for what is still queued to download instead.
 	#[error(transparent)]
@@ -367,9 +410,22 @@ impl Decoder {
 	/// unit, so it survives DPB reordering. Parameter sets are read from the
 	/// stream, so an access unit carrying only an SPS and a PPS decodes to no
 	/// frames.
-	pub fn decode(&mut self, access_unit: &[u8], timestamp: u64) -> anyhow::Result<Vec<Frame>> {
-		self.submit(access_unit, timestamp)?;
-		self.take_frames()
+	///
+	/// # Errors
+	///
+	/// Fails when the access unit does not decode or a picture does not
+	/// download. The [`DecodeError`] holds the pictures that came due before
+	/// the access unit failed, so none stay queued: if downloading those fails
+	/// too, they are dropped and the access unit's error is returned.
+	pub fn decode(&mut self, access_unit: &[u8], timestamp: u64) -> Result<Vec<Frame>, DecodeError> {
+		if let Err(error) = self.submit(access_unit, timestamp) {
+			let frames = self.take_frames().unwrap_or_else(|download| {
+				tracing::warn!("dropped the pictures due before a failed access unit: {download:#}");
+				Vec::new()
+			});
+			return Err(DecodeError { error, frames });
+		}
+		self.take_frames().map_err(DecodeError::new)
 	}
 
 	/// Decodes one Annex-B access unit, leaving the pictures that came due on
@@ -394,10 +450,13 @@ impl Decoder {
 	/// # Errors
 	///
 	/// [`DecodeExportedError::Decode`] when the access unit does not decode,
-	/// and [`DecodeExportedError::Export`] when a picture that came due could
-	/// not be exported. On an export failure the batch stays queued, less a
-	/// picture that failed to decode ([`ExportError::Sync`]): the next [`Decoder::decode`]
-	/// downloads it ahead of its own pictures, so a caller can switch to it
+	/// holding the pictures that came due before it failed, and
+	/// [`DecodeExportedError::Export`] when a picture that came due could not
+	/// be exported, whether or not the access unit decoded: a decode failure
+	/// in the same call is only logged. On an export
+	/// failure the batch stays queued, less a picture that failed to decode
+	/// ([`ExportError::Sync`]): the next [`Decoder::decode`] downloads it ahead
+	/// of its own pictures, so a caller can switch to it
 	/// without dropping the keyframe. Calling this again instead retries the
 	/// batch, holding one more surface for each picture decoded meanwhile, so a
 	/// caller that keeps retrying a driver that keeps refusing grows without
@@ -407,9 +466,16 @@ impl Decoder {
 		access_unit: &[u8],
 		timestamp: u64,
 	) -> Result<Vec<ExportedFrame>, DecodeExportedError> {
-		self.submit(access_unit, timestamp)
-			.map_err(DecodeExportedError::Decode)?;
-		Ok(self.take_exported()?)
+		let submitted = self.submit(access_unit, timestamp);
+		let frames = self.take_exported().inspect_err(|_| {
+			if let Err(error) = &submitted {
+				tracing::warn!("access unit failed to decode before an export failure: {error:#}");
+			}
+		})?;
+		match submitted {
+			Ok(()) => Ok(frames),
+			Err(error) => Err(DecodeExportedError::Decode(DecodeError { error, frames })),
+		}
 	}
 
 	/// Decodes one access unit, leaving the pictures that came due in the ready

@@ -44,8 +44,8 @@ nothing is left alive when the display terminates.
 
 The body checks what comes out: each picture's size and NV12 length, that its timestamp is
 one already fed and that no picture comes out twice, that a download of an export is the
-same picture, that a second flush returns nothing, and, after each access unit that
-decodes, that the surfaces alive are no more than the DPB, the pool's free surfaces, and
+same picture, that a second flush returns nothing, and, after every decode call,
+failed ones included, that the surfaces alive are no more than the DPB, the pool's free surfaces, and
 the frames held need.
 
 ## When something fails

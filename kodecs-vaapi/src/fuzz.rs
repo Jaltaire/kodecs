@@ -118,30 +118,27 @@ fn run(codec: Codec, data: &[u8]) -> Option<usize> {
 	for (index, unit) in units.iter().enumerate() {
 		let timestamp = index as u64;
 		mock.state().held = sink.held.iter().map(ExportedFrame::surface_id).collect();
-		// A stream error drops the unit, leaving the pictures already due queued for the next
-		// call; the fake never fails a download or an export.
-		let decoded = match mode.output {
-			Output::Derive | Output::Copy => match decoder.decode(unit, timestamp) {
-				Ok(frames) => {
-					frames.iter().for_each(|frame| sink.frame(frame, timestamp));
-					true
-				}
-				Err(_) => false,
-			},
-			Output::Export | Output::ExportDownload => match decoder.decode_exported(unit, timestamp) {
-				Ok(frames) => {
-					sink.exported(frames, timestamp);
-					true
-				}
-				Err(DecodeExportedError::Decode(_)) => false,
-				Err(DecodeExportedError::Export(err)) => panic!("the fake exports every picture: {err}"),
-			},
-		};
-		// With nothing queued, what is left is the DPB, the pool's free surfaces, each at most a
-		// picture over the DPB, and what the caller holds.
+		// A stream error drops the unit but still hands back the pictures already due; the fake
+		// never fails a download or an export.
+		match mode.output {
+			Output::Derive | Output::Copy => {
+				let frames = decoder.decode(unit, timestamp).unwrap_or_else(|err| err.frames);
+				frames.iter().for_each(|frame| sink.frame(frame, timestamp));
+			}
+			Output::Export | Output::ExportDownload => {
+				let frames = match decoder.decode_exported(unit, timestamp) {
+					Ok(frames) => frames,
+					Err(DecodeExportedError::Decode(err)) => err.frames,
+					Err(DecodeExportedError::Export(err)) => panic!("the fake exports every picture: {err}"),
+				};
+				sink.exported(frames, timestamp);
+			}
+		}
+		// Every call empties the queue, failed ones included, so what is left is the DPB, the
+		// pool's free surfaces, each at most a picture over the DPB, and what the caller holds.
 		let live = mock.state().live_surfaces();
 		assert!(
-			!decoded || live <= 2 * (MAX_DPB_FRAMES + 1) + sink.held.len(),
+			live <= 2 * (MAX_DPB_FRAMES + 1) + sink.held.len(),
 			"{live} surfaces alive with {} held",
 			sink.held.len()
 		);
