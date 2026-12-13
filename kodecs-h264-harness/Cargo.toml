@@ -15,5 +15,9 @@ kodecs-h264 = { path = "../kodecs-h264" }
 thiserror = "2"
 zip = { version = "9.9.0", default-features = false, features = ["deflate"] }
 
+[dev-dependencies]
+# The conformance tests run every kernel set.
+kodecs-h264 = { path = "../kodecs-h264", features = ["internals"] }
+
 [lints]
 workspace = true

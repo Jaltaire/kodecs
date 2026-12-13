@@ -45,6 +45,8 @@ pub mod encode;
 #[cfg(any(test, fuzzing))]
 #[doc(hidden)]
 pub mod fuzz;
+#[cfg(feature = "internals")]
+pub mod internals;
 mod syntax;
 
 pub use decode::{Decoder, Decoding, Picture, PlaneRef};

@@ -3,6 +3,7 @@
 
 use std::sync::atomic::{AtomicUsize, Ordering};
 
+use kodecs_h264::internals::{self, SETS, Set};
 use kodecs_h264_harness::conformance::{self, Archive};
 use kodecs_h264_harness::kodecs::Kodecs;
 use kodecs_h264_harness::{Decoder, Error, Picture, Plane, Result, access_units, in_scope};
@@ -12,11 +13,12 @@ fn archive(name: &str) -> Archive {
 	Archive::open(stream).unwrap_or_else(|err| panic!("{name}: {err}"))
 }
 
-/// kodecs-h264 matches every in-scope conformance stream bit for bit.
+/// kodecs-h264 matches every in-scope conformance stream bit for bit, with every kernel set this
+/// CPU runs.
 #[test]
 fn kodecs() {
 	each(|archive| {
-		let result = archive.check(&mut Kodecs::new());
+		let result = archive.check(&mut Sets::new());
 		match (in_scope(&archive.bitstream()?), result) {
 			(true, result) => result.map(drop),
 			(false, Err(Error::Decoder(err)))
@@ -30,6 +32,90 @@ fn kodecs() {
 			(false, Err(err)) => Err(err),
 		}
 	});
+}
+
+/// kodecs-h264's decoder at every kernel set this CPU runs, fed alike in lockstep, so one
+/// reading of the reference checks them all: it outputs the first set's pictures, and fails
+/// where another set outputs or fails otherwise.
+struct Sets {
+	sets: Vec<Set>,
+	decoders: Vec<Kodecs>,
+	/// How many pictures it has output.
+	pictures: usize,
+}
+
+impl Sets {
+	fn new() -> Self {
+		let (sets, decoders): (Vec<_>, Vec<_>) = SETS
+			.into_iter()
+			.filter_map(|set| Some((set, Kodecs::from(internals::decoder(set)?))))
+			.unzip();
+		// Every CPU runs these two; the SIMD sets need x86_64 with AVX2.
+		assert!(sets.contains(&Set::Scalar) && sets.contains(&Set::Portable));
+		Self {
+			sets,
+			decoders,
+			pictures: 0,
+		}
+	}
+
+	/// The first set's result, once every other set's matches it.
+	fn agree(&self, results: Vec<Result<()>>) -> Result<()> {
+		let text = |result: &Result<()>| result.as_ref().map(drop).map_err(ToString::to_string);
+		for (set, result) in self.sets.iter().zip(&results).skip(1) {
+			if text(result) != text(&results[0]) {
+				return Err(Error::Decoder(
+					format!(
+						"the {set:?} kernels gave {:?}, and the {:?} kernels {:?}",
+						text(result),
+						self.sets[0],
+						text(&results[0])
+					)
+					.into(),
+				));
+			}
+		}
+		results.into_iter().next().expect("a set")
+	}
+}
+
+impl Decoder for Sets {
+	fn send(&mut self, au: &[u8], id: u64) -> Result<()> {
+		let results = self.decoders.iter_mut().map(|decoder| decoder.send(au, id)).collect();
+		self.agree(results)
+	}
+
+	fn flush(&mut self) -> Result<()> {
+		let results = self.decoders.iter_mut().map(Decoder::flush).collect();
+		self.agree(results)
+	}
+
+	fn receive(&mut self) -> Result<Option<Picture<'_>>> {
+		let (first, rest) = self.decoders.split_first_mut().expect("a set");
+		let picture = first.receive()?;
+		for (set, decoder) in self.sets[1..].iter().zip(rest) {
+			let other = decoder.receive()?;
+			let same = match (&picture, &other) {
+				(None, None) => true,
+				(Some(a), Some(b)) => {
+					(a.id, a.width, a.height) == (b.id, b.width, b.height)
+						&& (0..3).all(|index| a.rows(index).eq(b.rows(index)))
+				}
+				_ => false,
+			};
+			if !same {
+				return Err(Error::Decoder(
+					format!(
+						"output picture {}: the {set:?} kernels output a different one than the {:?} kernels",
+						self.pictures, self.sets[0]
+					)
+					.into(),
+				));
+			}
+		}
+		self.pictures += usize::from(picture.is_some());
+		Ok(picture)
+	}
 }
 
 /// kodecs-h264's decoder fed each access unit in 7-byte pieces, as packets off a network arrive,

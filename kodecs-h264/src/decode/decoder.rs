@@ -355,9 +355,14 @@ impl Default for Decoder {
 impl Decoder {
 	/// A decoder that has seen no parameter sets, using the fastest kernels this CPU runs.
 	pub fn new() -> Self {
+		Self::with_kernels(Kernels::detect())
+	}
+
+	/// A decoder that has seen no parameter sets, running `kernels`.
+	pub(crate) fn with_kernels(kernels: Kernels) -> Self {
 		Self {
 			parser: Parser::new(MAX_NAL_BYTES),
-			kernels: Kernels::detect(),
+			kernels,
 			dpb: Dpb::new(),
 			building: None,
 			active: None,

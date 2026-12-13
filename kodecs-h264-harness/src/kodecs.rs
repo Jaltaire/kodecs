@@ -22,6 +22,13 @@ pub enum Packet<'a> {
 	Picture(Picture<'a>),
 }
 
+impl From<kodecs_h264::Decoder> for Kodecs {
+	/// Wraps `decoder`, such as one running a chosen kernel set, fed whole access units.
+	fn from(decoder: kodecs_h264::Decoder) -> Self {
+		Self { decoder, packet: None }
+	}
+}
+
 impl Kodecs {
 	/// A decoder that has seen no parameter sets.
 	pub fn new() -> Self {

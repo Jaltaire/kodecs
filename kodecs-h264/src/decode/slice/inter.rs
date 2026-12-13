@@ -557,7 +557,16 @@ fn block(
 /// footprint stays inside the padding, which replicates the edges as [`chroma`]'s clipping does,
 /// and through [`chroma`] elsewhere.
 #[expect(clippy::too_many_arguments, reason = "a block's geometry and motion")]
-fn chroma_padded(dst: &mut [u8], stride: usize, src: &Plane, x: usize, y: usize, w: usize, h: usize, mv: [i32; 2]) {
+pub(crate) fn chroma_padded(
+	dst: &mut [u8],
+	stride: usize,
+	src: &Plane,
+	x: usize,
+	y: usize,
+	w: usize,
+	h: usize,
+	mv: [i32; 2],
+) {
 	let (ix, iy) = (x as i64 + i64::from(mv[0] >> 3), y as i64 + i64::from(mv[1] >> 3));
 	let pad = PAD as i64;
 	// The footprint is one sample wider and taller than the block.

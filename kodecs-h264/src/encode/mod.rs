@@ -1,7 +1,7 @@
 //! The encoder: Constrained Baseline I frames at a fixed QP, CAVLC, with each macroblock's 16x16
 //! or 4x4 intra prediction chosen by SATD.
 
-mod cavlc;
+pub(crate) mod cavlc;
 mod macroblock;
 mod transform;
 

@@ -17,7 +17,7 @@ mod refs;
 pub(crate) mod tables;
 
 #[cfg(not(verus_keep_ghost))]
-mod cabac;
+pub(crate) mod cabac;
 #[cfg(not(verus_keep_ghost))]
 pub(crate) mod deblock;
 #[cfg(not(verus_keep_ghost))]
@@ -25,7 +25,7 @@ mod decoder;
 #[cfg(not(verus_keep_ghost))]
 pub(crate) mod intra;
 #[cfg(not(verus_keep_ghost))]
-mod slice;
+pub(crate) mod slice;
 #[cfg(not(verus_keep_ghost))]
 pub(crate) mod state;
 #[cfg(not(verus_keep_ghost))]

@@ -233,7 +233,7 @@ fn filter_edge(
 }
 
 /// One edge's filter inputs (8.7.2.2), with each bS repeated over its quarter of the lines.
-struct Edge {
+pub(crate) struct Edge {
 	bs: [u8; 4],
 	alpha: i16,
 	beta: i16,
@@ -246,7 +246,7 @@ impl Edge {
 	///
 	/// When some bS are 4 and others not, which no edge has: 4 is a macroblock edge with an
 	/// intra macroblock on either side, so all of it.
-	fn new(bs: [u8; 4], index_a: usize, index_b: usize) -> Self {
+	pub(crate) fn new(bs: [u8; 4], index_a: usize, index_b: usize) -> Self {
 		assert!(bs == [4; 4] || !bs.contains(&4), "an edge's bS of 4 is all of it");
 		let tc0 = |b: usize| i16::from(TC0[index_a][b]);
 		Self {
@@ -262,7 +262,7 @@ impl Edge {
 	/// the lines are loaded into lanes, transposed for a vertical edge, and filtered without
 	/// branches, which the compiler vectorizes.
 	#[inline(always)]
-	fn filter<const N: usize, const CHROMA: bool>(
+	pub(crate) fn filter<const N: usize, const CHROMA: bool>(
 		&self,
 		data: &mut [u8],
 		origin: usize,
