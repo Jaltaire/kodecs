@@ -39,10 +39,6 @@ accepts a config with a bitrate instead of reporting it `NotSupported`.
   bitrate against its target on the camera and screen sources, without a
   threshold.
 
-## Required
-
-- [P frames](/quest/m1/kodecs-h264/encoder/p-frames.md) - the rate model covers IDR and P frames, which an I-only model would have to redo
-
 ## Closes
 
 - [#241](https://github.com/moq-dev/kodecs/issues/241)

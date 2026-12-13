@@ -46,17 +46,16 @@ OpenH264 and FFmpeg, the reference decoders, live in
 
 ## Encoders
 
-Every encoder sits behind the `Encoder` trait, fed one frame at a time and handing out each access
-unit's bytes in chunks as they become final, the last with the picture a decoder must output for
-it when the encoder exposes its reconstruction.
+`Encoder::send` takes a frame and a key-frame request. Each access unit comes out in chunks
+as its bytes become final. The last chunk includes the reconstruction when available.
 
 - `source::Source` reads the raw sources above, each at 1080p and 720p, as I420 frames.
 - `encode::encode` collects a stream, `encode::decode` decodes it through any `Decoder`, and
   `encode::compare` fails on the first picture that differs, bit for bit.
-- `encode::Settings` is the stream every encoder is held to: no B-frames or lookahead, one IDR
-  picture then P pictures, or every picture intra, at a target bitrate with a rate buffer one
-  frame long where the encoder has one, or at a fixed QP (`encode::Rate`).
-- `kodecs::Encoder` puts kodecs-h264's encoder behind the trait, intra pictures at a fixed QP on
+- `encode::Settings` selects all-intra or P pictures between IDRs at the first frame and each
+  key request. Both modes disable B frames and lookahead. `encode::Rate` selects a fixed QP
+  or a target bitrate with a one-frame rate buffer where available.
+- `kodecs::Encoder` puts kodecs-h264's encoder behind the trait, I and P pictures at a fixed QP on
   one thread, with its reconstruction.
 - `metrics::quality` measures PSNR (Y, Cb, Cr weighted 6:1:1) and luma SSIM against the source,
   and `metrics::bd_rate` the Bjøntegaard delta rate between two curves, interpolating each with a

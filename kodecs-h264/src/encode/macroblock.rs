@@ -1,10 +1,12 @@
-//! Intra macroblock analysis: each prediction mode's cost by SATD, then the chosen mode's
+//! Macroblock analysis: each prediction mode's cost by SATD, then the chosen mode's
 //! residual transformed, quantized, and reconstructed into the picture with the decoder's own
 //! prediction and inverse transforms, so the reconstruction is what a decoder outputs.
 
+mod inter;
+
 use crate::decode::intra::{self, Edges};
 use crate::decode::macroblock::{Kind, Mb, raster};
-use crate::decode::mc::{PAD, Plane};
+use crate::decode::mc::{Kernels, PAD, Plane};
 use crate::decode::picture::Picture;
 use crate::decode::state::Mbs;
 use crate::decode::tables::chroma_qp;
@@ -88,6 +90,10 @@ pub struct Coder<'a> {
 	pub qp: i32,
 	/// The weight of a bit against a unit of SATD.
 	pub lambda: u32,
+	/// The decoder's interpolation kernels.
+	pub kernels: &'a Kernels,
+	/// Vertical motion limit in quarter samples.
+	pub max_vmv: i32,
 }
 
 /// The neighbours A, B, C, and D (6.4.9) of a macroblock, by address, where in the picture: one
@@ -120,8 +126,17 @@ impl Coder<'_> {
 	/// Chooses macroblock `addr`'s prediction, codes its residual, and reconstructs it, failing
 	/// with `Range` where a coefficient leaves the range the decoder scales, which `I_PCM` codes
 	/// instead.
-	pub fn code(&mut self, addr: usize) -> Result<Mb, Error> {
+	pub fn code(&mut self, addr: usize, reference: Option<&Picture>) -> Result<(Mb, Option<[i32; 2]>), Error> {
 		let around = self.around(addr);
+		let inter = if let Some(reference) = reference {
+			let motion = inter::Predictors::new(&self.pic.motion, &around);
+			if self.probe_skip(addr, reference, motion.skip) {
+				return Ok((Mb::new(), Some(motion.skip)));
+			}
+			Some(self.search(addr, reference, motion))
+		} else {
+			None
+		};
 		let edges = Edges {
 			left: around.a.is_some(),
 			top: around.b.is_some(),
@@ -136,17 +151,27 @@ impl Coder<'_> {
 				best16 = best16.min((cost, mode));
 			}
 		}
-		let (cost4, mut mb) = self.intra4x4(addr, &around)?;
-		if best16.0 < cost4 {
-			mb = self.intra16x16(addr, best16.1, edges)?;
-		}
+		let limit = inter
+			.as_ref()
+			.map_or(best16.0, |candidate| candidate.cost.min(best16.0));
+		let mut mb = match self.intra4x4(addr, &around, limit)? {
+			Some(mb) => mb,
+			None => {
+				if let Some(candidate) = inter
+					&& candidate.cost <= best16.0
+				{
+					return Ok((self.inter(addr, &candidate)?, Some(candidate.mv)));
+				}
+				self.intra16x16(addr, best16.1, edges)?
+			}
+		};
 		self.chroma(addr, edges, &mut mb)?;
-		Ok(mb)
+		Ok((mb, None))
 	}
 
 	/// Codes the luma of macroblock `addr` as `I_NxN`, each 4x4 block predicted with its
-	/// cheapest mode and reconstructed before the next, returning its cost.
-	fn intra4x4(&mut self, addr: usize, around: &Around) -> Result<(u32, Mb), Error> {
+	/// cheapest mode and reconstructed before the next, stopping once another mode wins.
+	fn intra4x4(&mut self, addr: usize, around: &Around, limit: u32) -> Result<Option<Mb>, Error> {
 		let (x0, y0) = self.origin(addr);
 		let mut mb = Mb::new();
 		mb.kind = Kind::INxN;
@@ -182,6 +207,9 @@ impl Coder<'_> {
 			}
 			let mode = best.1;
 			cost += best.0;
+			if cost > limit {
+				return Ok(None);
+			}
 			modes[at] = mode;
 			mb.rem_modes[blk] = match mode {
 				_ if mode == predicted => -1,
@@ -189,17 +217,25 @@ impl Coder<'_> {
 				_ => mode as i8 - 1,
 			};
 			intra::pred4x4(plane, x, y, mode, edges)?;
-			let w = residual(self.src, plane, 0, x, y);
-			mb.total[at] = quant4x4(&w, self.qp, 0, &mut mb.luma[blk]);
-			if mb.total[at] > 0 {
-				mb.cbp |= 1 << (blk / 4);
-				let mut d = [0; 16];
-				transform::scale(&mb.luma[blk], 0, self.qp, None, &FLAT_4X4, &mut d)?;
-				add(plane, x, y, &d);
-			}
+			self.luma4x4(&mut mb, blk, x, y)?;
 		}
 		self.mbs.modes[addr] = modes;
-		Ok((cost, mb))
+		Ok(Some(mb))
+	}
+
+	/// I_NxN and P_L0_16x16 both code each luma block with its own DC coefficient.
+	fn luma4x4(&mut self, mb: &mut Mb, blk: usize, x: usize, y: usize) -> Result<(), Error> {
+		let plane = &mut self.pic.planes[0];
+		let at = raster(blk);
+		let w = residual(self.src, plane, 0, x, y);
+		mb.total[at] = quant4x4(&w, self.qp, 0, &mut mb.luma[blk]);
+		if mb.total[at] > 0 {
+			mb.cbp |= 1 << (blk / 4);
+			let mut d = [0; 16];
+			transform::scale(&mb.luma[blk], 0, self.qp, None, &FLAT_4X4, &mut d)?;
+			add(plane, x, y, &d);
+		}
+		Ok(())
 	}
 
 	/// Codes the luma of macroblock `addr` as Intra 16x16 with `mode`.
@@ -251,11 +287,20 @@ impl Coder<'_> {
 			best = best.min((cost, mode));
 		}
 		mb.chroma_mode = best.1;
+		for c in 1..3 {
+			intra::pred_chroma(&mut self.pic.planes[c], x0, y0, mb.chroma_mode, edges)?;
+		}
+		self.chroma_residual(addr, mb)
+	}
+
+	/// Separate quantization so a skip probe can test both DC and AC without reconstruction.
+	fn quant_chroma(&self, addr: usize, mb: &mut Mb) {
+		let (x, y) = self.origin(addr);
+		let (x0, y0) = (x / 2, y / 2);
 		let qpc = chroma_qp(self.qp);
 		let mut chroma = 0;
 		for c in 0..2 {
-			let plane = &mut self.pic.planes[1 + c];
-			intra::pred_chroma(plane, x0, y0, mb.chroma_mode, edges)?;
+			let plane = &self.pic.planes[1 + c];
 			let mut dc = [0; 4];
 			for (blk, dc) in dc.iter_mut().enumerate() {
 				let w = residual(self.src, plane, 1 + c, x0 + 4 * (blk % 2), y0 + 4 * (blk / 2));
@@ -271,9 +316,16 @@ impl Coder<'_> {
 			}
 		}
 		mb.cbp |= chroma << 4;
-		if chroma == 0 {
+	}
+
+	fn chroma_residual(&mut self, addr: usize, mb: &mut Mb) -> Result<(), Error> {
+		self.quant_chroma(addr, mb);
+		if mb.cbp >> 4 == 0 {
 			return Ok(());
 		}
+		let (x, y) = self.origin(addr);
+		let (x0, y0) = (x / 2, y / 2);
+		let qpc = chroma_qp(self.qp);
 		for c in 0..2 {
 			let plane = &mut self.pic.planes[1 + c];
 			let dc = transform::chroma_dc(&mb.chroma_dc[c], qpc, FLAT_4X4[0])?;
@@ -311,7 +363,16 @@ impl Coder<'_> {
 	}
 
 	/// Records what later macroblocks and the deblocking filter read of macroblock `addr`.
-	pub fn store(&mut self, addr: usize, mb: &Mb) {
+	pub fn store(&mut self, addr: usize, mb: &Mb, mv: Option<[i32; 2]>) {
+		let motion = &mut self.pic.motion;
+		motion.intra[addr] = mb.kind.intra();
+		debug_assert_eq!(mv.is_none(), motion.intra[addr]);
+		if let Some(mv) = mv {
+			motion.mv[addr][0].fill(mv.map(|v| v as i16));
+			motion.ref_idx[addr][0].fill(0);
+			// All inter blocks share the previous picture. Its tag plus one is nonzero.
+			motion.refs[addr][0].fill(self.pic.tag);
+		}
 		let mbs = &mut *self.mbs;
 		mbs.i_nxn[addr] = mb.kind == Kind::INxN;
 		mbs.qp[addr] = if mb.kind == Kind::Pcm { 0 } else { self.qp as i8 };

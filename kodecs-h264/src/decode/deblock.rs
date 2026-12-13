@@ -681,7 +681,7 @@ pub fn filter_line(line: [u8; 8], bs: u8, index_a: usize, index_b: usize, chroma
 #[cfg(test)]
 mod tests {
 	use super::*;
-	use crate::encode::tests::Rng;
+	use crate::encode::test::Rng;
 
 	/// Each edge filtered whole, its lines in lanes, matches [`filter_line`] on each
 	/// line alone: luma and chroma, across and along rows, at every bS,

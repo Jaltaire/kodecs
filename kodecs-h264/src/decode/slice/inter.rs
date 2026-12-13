@@ -615,16 +615,7 @@ fn chroma_rows<const W: usize>(
 /// `src`, displaced by the luma vector `mv`, in eighth chroma samples, into `dst` with rows
 /// `stride` apart.
 #[expect(clippy::too_many_arguments, reason = "a block's geometry and motion")]
-pub(in crate::decode) fn chroma(
-	dst: &mut [u8],
-	stride: usize,
-	src: &Plane,
-	x: usize,
-	y: usize,
-	w: usize,
-	h: usize,
-	mv: [i32; 2],
-) {
+pub(crate) fn chroma(dst: &mut [u8], stride: usize, src: &Plane, x: usize, y: usize, w: usize, h: usize, mv: [i32; 2]) {
 	let (fx, fy) = (mv[0] & 7, mv[1] & 7);
 	let (ix, iy) = (x as i32 + (mv[0] >> 3), y as i32 + (mv[1] >> 3));
 	let (maxx, maxy) = (src.width as i32 - 1, src.height as i32 - 1);
@@ -690,7 +681,7 @@ fn weight2(w: usize, data: &mut [u8], stride: usize, a: &[u8; 256], b: &[u8; 256
 #[cfg(test)]
 mod tests {
 	use super::*;
-	use crate::encode::tests::Rng;
+	use crate::encode::test::Rng;
 
 	/// Chroma read straight from a padded plane matches [`chroma`]'s clipping, for every block size and vectors inside, across, and past the padding.
 	#[test]

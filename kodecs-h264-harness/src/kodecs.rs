@@ -173,33 +173,31 @@ fn picture(picture: &kodecs_h264::Picture) -> Picture<'_> {
 	}
 }
 
-/// kodecs-h264's encoder, on one thread, at a fixed QP, coding every picture intra, with its
-/// reconstruction.
+/// kodecs-h264's encoder, on one thread, at a fixed QP, with its reconstruction.
 pub struct Encoder {
 	encoder: kodecs_h264::Encoder,
+	intra: bool,
 	/// The access unit the last frame coded, until it is received.
 	ready: Option<u64>,
 	out: Vec<u8>,
 }
 
 impl Encoder {
-	/// Opens an encoder for `settings`, which must ask for intra pictures at a fixed QP on one
-	/// thread: kodecs-h264 has no P pictures, rate control, or threads yet.
+	/// Opens an encoder for `settings`, which must ask for a fixed QP on one thread.
 	pub fn new(settings: &Settings) -> Result<Self> {
 		let Rate::Qp(qp) = settings.rate else {
 			return Err(Error::Unsupported(
 				"a bitrate for kodecs-h264, which has no rate control".into(),
 			));
 		};
-		if !settings.intra || settings.threads != 1 {
-			return Err(Error::Unsupported(
-				"kodecs-h264 codes intra pictures only, on one thread".into(),
-			));
+		if settings.threads != 1 {
+			return Err(Error::Unsupported("kodecs-h264 encodes on one thread".into()));
 		}
 		let size = |value: usize| u32::try_from(value).map_err(|_| Error::Unsupported(format!("{value} pixels")));
 		let mut config = kodecs_h264::encode::Config::new(size(settings.width)?, size(settings.height)?, settings.fps);
 		config.qp = qp;
 		Ok(Self {
+			intra: settings.intra,
 			encoder: kodecs_h264::Encoder::new(config).map_err(|err| Error::Encoder(Box::new(err)))?,
 			ready: None,
 			out: Vec::new(),
@@ -208,7 +206,7 @@ impl Encoder {
 }
 
 impl crate::Encoder for Encoder {
-	fn send(&mut self, frame: &Picture<'_>) -> Result<()> {
+	fn send(&mut self, frame: &Picture<'_>, key: bool) -> Result<()> {
 		let planes = std::array::from_fn(|index| {
 			let (width, height) = frame.size(index);
 			PlaneRef {
@@ -220,7 +218,7 @@ impl crate::Encoder for Encoder {
 		});
 		self.out.clear();
 		self.encoder
-			.encode(planes, &mut self.out)
+			.encode(planes, self.intra || key, &mut self.out)
 			.map_err(|err| Error::Encoder(Box::new(err)))?;
 		self.ready = Some(frame.id);
 		Ok(())
@@ -411,7 +409,7 @@ mod tests {
 			threads: 1,
 		};
 		let mut encoder = Encoder::new(&settings).unwrap();
-		let encoded = encode::encode(&mut encoder, &frames).unwrap();
+		let encoded = encode::encode(&mut encoder, frames.iter().map(|f| (f, false))).unwrap();
 		let want = encoded
 			.reconstruction
 			.clone()
@@ -422,10 +420,6 @@ mod tests {
 		for settings in [
 			Settings {
 				rate: Rate::Bitrate(1_000_000),
-				..settings
-			},
-			Settings {
-				intra: false,
 				..settings
 			},
 			Settings { threads: 2, ..settings },

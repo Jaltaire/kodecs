@@ -2,7 +2,7 @@
 
 //! H.264 bitstream syntax: NAL units, sequence parameter sets with their VUI and HRD, picture
 //! parameter sets, and slice headers, read and written, a [`Decoder`] for streams up to High
-//! profile, and an [`Encoder`] of Constrained Baseline I frames.
+//! profile, and an [`Encoder`] of Constrained Baseline I and P frames.
 //!
 //! Section numbers refer to ITU-T H.264 (08/2024). The parsers take frames and fields (PAFF and
 //! MBAFF), 4:0:0 to 4:4:4, and bit depths up to 14, as timestamp derivation and remuxing need.
@@ -21,9 +21,9 @@
 //! base layer of an SVC or MVC stream, skipping the extensions' NAL units as the spec has a
 //! decoder without them do.
 //!
-//! The [`Encoder`] writes Constrained Baseline streams of I frames at a fixed QP, with each
-//! macroblock's intra prediction chosen by SATD, and exposes its reconstruction, which the
-//! decoder's own prediction and inverse transforms build.
+//! The [`Encoder`] writes Constrained Baseline streams at a fixed QP. The first frame and
+//! requested key frames are IDR pictures. Each P picture predicts from the preceding
+//! [`Encoder::reconstruction`], built with the decoder's prediction, transforms and deblocking.
 //!
 //! ```
 //! // libx264's Constrained Baseline SPS for 64x64 pictures at 30 fps.

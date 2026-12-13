@@ -1,5 +1,12 @@
 # Migrating kodecs-h264
 
+## kodecs-h264 0.4 -> 0.5
+
+Replace `encoder.encode(frame, out)?` with `encoder.encode(frame, key, out)?`.
+The first frame always starts with the SPS, PPS and an IDR picture. Pass
+`false` for P pictures after it and `true` to start another sequence. To keep
+every picture intra, pass `true` on every call. Each such picture is now an IDR.
+
 ## kodecs-h264 0.3 -> 0.4
 
 `Decoder` takes each NAL unit through a `Decoding` handle that `Decoder::unit(tag)` returns,

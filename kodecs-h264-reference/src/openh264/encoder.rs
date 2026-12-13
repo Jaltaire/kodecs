@@ -142,7 +142,7 @@ impl Encoder {
 }
 
 impl kodecs_h264_harness::Encoder for Encoder {
-	fn send(&mut self, frame: &Picture<'_>) -> Result<()> {
+	fn send(&mut self, frame: &Picture<'_>, key: bool) -> Result<()> {
 		let Settings { width, height, fps, .. } = self.settings;
 		if (frame.width, frame.height) != (width, height) {
 			return Err(Error::Unsupported(format!(
@@ -163,6 +163,18 @@ impl kodecs_h264_harness::Encoder for Encoder {
 			source.pData[index] = plane.data.as_ptr().cast_mut();
 			source.iStride[index] =
 				c_int::try_from(plane.stride).map_err(|_| Error::Unsupported("a stride over 2 GiB".into()))?;
+		}
+		if key {
+			// SAFETY: library() checks OpenH264 2.7.0. WelsCreateSVCEncoder returns the
+			// C++ object directly. Its codec_api.h virtual method takes an int layer ID
+			// after bIDR, omitted in the C declaration that openh264-sys2 binds.
+			type ForceIntraFrame = unsafe extern "C" fn(*mut ISVCEncoder, bool, c_int) -> c_int;
+			let force: ForceIntraFrame = unsafe { std::mem::transmute(self.vtable().ForceIntraFrame.unwrap()) };
+			// SAFETY: the initialized encoder is exclusively borrowed, and -1 selects all layers.
+			let forced = unsafe { force(self.encoder, true, -1) };
+			if forced != 0 {
+				return Err(fail("OpenH264 refused the IDR request", forced));
+			}
 		}
 		let mut info = SFrameBSInfo::default();
 		self.ready = None;

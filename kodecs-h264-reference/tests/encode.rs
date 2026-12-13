@@ -5,7 +5,7 @@
 
 use std::sync::OnceLock;
 
-use kodecs_h264::{Parser, SliceType, Unit};
+use kodecs_h264::{NaluType, Parser, SliceType, Unit};
 use kodecs_h264_harness::encode::{self, Encoded, Rate, Settings};
 use kodecs_h264_harness::kodecs::{self, Kodecs};
 use kodecs_h264_harness::source::{self, Source};
@@ -49,10 +49,18 @@ fn intra(source: &Source, qp: u8) -> Settings {
 	}
 }
 
+/// `source`'s settings with P pictures at `qp`, on one thread.
+fn live_qp(source: &Source, qp: u8) -> Settings {
+	Settings {
+		rate: Rate::Qp(qp),
+		..settings(source, 1)
+	}
+}
+
 /// Encodes `source` with `encoder`, then [`check`]s the stream and that every slice of it is an
 /// I slice at `qp`.
 fn check_intra_stream(source: &Source, encoder: &mut dyn Encoder, qp: u8) {
-	let encoded = encode::encode(encoder, &source.frames).unwrap();
+	let encoded = encode::encode(encoder, source.frames.iter().map(|f| (f, false))).unwrap();
 	check_intra(&encoded.stream, qp);
 	check_encoded(source, &encoded).unwrap();
 }
@@ -74,7 +82,10 @@ fn check_intra(stream: &[u8], qp: u8) {
 
 /// Encodes `source` and checks the stream in all three decoders.
 fn check(source: &Source, mut encoder: impl Encoder) -> Result<()> {
-	check_encoded(source, &encode::encode(&mut encoder, &source.frames)?)
+	check_encoded(
+		source,
+		&encode::encode(&mut encoder, source.frames.iter().map(|f| (f, false)))?,
+	)
 }
 
 /// Compares each decoder's pictures with the encoder's reconstruction or FFmpeg's pictures.
@@ -190,19 +201,63 @@ fn reference_intra() {
 	}
 }
 
-/// kodecs-h264's encoder at the ends of the intra curves, and at QP 0, its highest rate, on a few
-/// frames.
+/// kodecs-h264's encoder at the ends of the QP curves, with P pictures and every picture intra,
+/// and at QP 0, its highest rate, on a few frames.
 #[test]
 fn kodecs() {
 	for source in sources() {
 		for qp in [QPS[0], QPS[3]] {
 			check_intra_stream(source, &mut kodecs::Encoder::new(&intra(source, qp)).unwrap(), qp);
+			let mut encoder = kodecs::Encoder::new(&live_qp(source, qp)).unwrap();
+			let encoded = check_keys(&source.frames, &mut encoder, qp);
+			check_encoded(source, &encoded).unwrap();
 		}
 		let few = Source {
 			frames: source.frames[..3].to_vec(),
 			..source.clone()
 		};
-		let encoder = kodecs::Encoder::new(&intra(source, 0)).unwrap();
-		check(&few, encoder).unwrap();
+		check(&few, kodecs::Encoder::new(&intra(source, 0)).unwrap()).unwrap();
+		check(&few, kodecs::Encoder::new(&live_qp(source, 0)).unwrap()).unwrap();
 	}
+}
+
+/// The reference adapters must honor the same requests on the fixed-QP path.
+#[test]
+fn reference_keys() {
+	let source = &sources()[0];
+	let qp = QPS[1];
+	let settings = live_qp(source, qp);
+	let config = x264::Config {
+		preset: Preset::Medium,
+		sliced: false,
+		baseline: true,
+		reconstruct: true,
+	};
+	let mut x264 = x264::Encoder::new(&settings, config).unwrap();
+	let mut openh264 = openh264::Encoder::new(&settings).unwrap();
+	for encoder in [&mut x264 as &mut dyn Encoder, &mut openh264] {
+		check_keys(&source.frames[..5], encoder, qp);
+	}
+}
+
+/// Keep the key requests independent of the encoder's all-intra setting.
+fn check_keys(frames: &[source::Frame], encoder: &mut dyn Encoder, qp: u8) -> Encoded {
+	let requested = |i| matches!(i, 2 | 3);
+	let encoded = encode::encode(encoder, frames.iter().enumerate().map(|(i, f)| (f, requested(i)))).unwrap();
+	let mut parser = Parser::new(encoded.stream.len());
+	for index in 0..encoded.units.len() {
+		let key = index == 0 || requested(index);
+		let mut unit = encoded.unit(index);
+		let mut slices = 0;
+		while let Some(nal) = parser.next(&mut unit).unwrap() {
+			if let Unit::Slice { nal, header, .. } = nal {
+				assert_eq!(nal.type_ == NaluType::SliceIdr, key, "frame {index}");
+				assert_eq!(header.slice_type, if key { SliceType::I } else { SliceType::P });
+				assert_eq!(header.slice_qp, i32::from(qp));
+				slices += 1;
+			}
+		}
+		assert_eq!(slices, 1);
+	}
+	encoded
 }

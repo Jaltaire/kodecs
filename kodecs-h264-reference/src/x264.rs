@@ -101,6 +101,8 @@ impl Encoder {
 		} else {
 			sys::X264_KEYINT_MAX_INFINITE as c_int
 		};
+		// Match the requested IDR cadence even across slide changes.
+		param.i_scenecut_threshold = 0;
 		param.b_annexb = 1;
 		param.b_repeat_headers = 1;
 		param.b_full_recon = c_int::from(config.reconstruct);
@@ -215,7 +217,7 @@ impl Encoder {
 }
 
 impl kodecs_h264_harness::Encoder for Encoder {
-	fn send(&mut self, frame: &Picture<'_>) -> Result<()> {
+	fn send(&mut self, frame: &Picture<'_>, key: bool) -> Result<()> {
 		if (frame.width, frame.height) != (self.width, self.height) {
 			return Err(Error::Unsupported(format!(
 				"a {}x{} frame for a {}x{} encoder",
@@ -226,6 +228,9 @@ impl kodecs_h264_harness::Encoder for Encoder {
 		let mut picture: sys::x264_picture_t = unsafe { std::mem::zeroed() };
 		// SAFETY: the picture is writable.
 		unsafe { sys::x264_picture_init(&mut picture) };
+		if key {
+			picture.i_type = sys::X264_TYPE_IDR as c_int;
+		}
 		picture.img.i_csp = sys::X264_CSP_I420 as c_int;
 		picture.img.i_plane = 3;
 		for (index, plane) in frame.planes.iter().enumerate() {

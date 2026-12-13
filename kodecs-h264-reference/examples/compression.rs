@@ -1,10 +1,13 @@
 //! Prints each encoder's BD-rate against x264 `medium` on one thread (`lineup::ANCHOR`), on
 //! every raw source, by PSNR, SSIM, and VMAF: `just compression`.
 //!
-//! Two tables: live streams, each source at the four bitrates of its `lineup::ladder`, and
-//! every picture intra at `lineup::QPS`, which kodecs-h264 joins until it codes P pictures. FFmpeg
-//! decodes the streams for scoring. A negative BD-rate spends fewer bits than the anchor for the
-//! same quality. Encoders on one thread code the same streams on any host, so the tables are
+//! `just compression [mode] [source]` prints only the mode named as the tables are (`live`,
+//! `live-qp`, or `intra`) and the sources whose names start with `source`, such as `camera`.
+//!
+//! Live streams use each source's bitrate ladder. The fixed-QP tables compare streams with P
+//! pictures and streams with every picture intra. FFmpeg decodes each stream for scoring.
+//! A negative BD-rate spends fewer bits than the anchor for the same quality.
+//! Encoders on one thread code the same streams on any host, so the tables are
 //! deterministic per build; x264's sliced threads run on every core, whose slices cost the
 //! compression they report.
 
@@ -32,7 +35,8 @@ fn curve(codec: Codec, mode: Mode, source: &Source, threads: Threads) -> Curve {
 				scope.spawn(move || {
 					let settings = lineup::settings(source, mode, rate, threads);
 					let mut encoder = codec.open(&settings).expect("encoder opens");
-					let encoded = encode::encode(encoder.as_mut(), &source.frames).expect("encodes");
+					let encoded =
+						encode::encode(encoder.as_mut(), source.frames.iter().map(|f| (f, false))).expect("encodes");
 					let decoded = encode::decode(&encoded, &mut Ffmpeg::new().expect("FFmpeg opens")).expect("decodes");
 					let quality = metrics::quality(&source.frames, &decoded);
 					let vmaf = vmaf::score(&source.frames, &decoded, 1).expect("VMAF scores");
@@ -62,19 +66,38 @@ fn curve(codec: Codec, mode: Mode, source: &Source, threads: Threads) -> Curve {
 }
 
 fn main() {
-	for mode in [Mode::Live, Mode::Intra] {
+	let mut args = std::env::args().skip(1);
+	let (only_mode, only_source) = (args.next(), args.next());
+	assert!(args.next().is_none(), "usage: compression [mode] [source]");
+	let sources: Vec<_> = source::sources()
+		.into_iter()
+		.filter(|name| only_source.as_ref().is_none_or(|only| name.starts_with(only.as_str())))
+		.collect();
+	assert!(!sources.is_empty(), "no sources match {only_source:?}");
+	let modes: Vec<_> = [Mode::Live, Mode::LiveQp, Mode::Intra]
+		.into_iter()
+		.filter(|mode| only_mode.as_ref().is_none_or(|only| *only == mode.to_string()))
+		.collect();
+	assert!(!modes.is_empty(), "no mode matches {only_mode:?}");
+	for mode in modes {
 		println!("{mode}: BD-rate against {ANCHOR} on one thread; negative spends fewer bits for the same quality");
 		println!();
 		println!(
 			"{:<40} {:>8} {:>8} {:>8}",
 			"encoder/source/threads", "PSNR", "SSIM", "VMAF"
 		);
-		for name in source::sources() {
-			let source = Source::open(&name).unwrap_or_else(|err| panic!("reading {name}: {err}"));
+		for name in &sources {
+			let source = Source::open(name).unwrap_or_else(|err| panic!("reading {name}: {err}"));
 			let anchor = curve(ANCHOR, mode, &source, Threads::One);
 			for (codec, threads) in mode.codecs() {
 				let row = format!("{codec}/{name}/{threads}");
-				let test = curve(codec, mode, &source, threads);
+				let measured;
+				let test = if codec == ANCHOR && threads == Threads::One {
+					&anchor
+				} else {
+					measured = curve(codec, mode, &source, threads);
+					&measured
+				};
 				let rate = |anchor: &[Point], test: &[Point], measure: &str| {
 					let rate = metrics::bd_rate(anchor, test).unwrap_or_else(|| {
 						panic!("{row}: no {measure} BD-rate, as a curve keeps under two points or they don't overlap: {test:?} against {anchor:?}")

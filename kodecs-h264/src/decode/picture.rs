@@ -265,7 +265,7 @@ impl Picture {
 
 	/// Pads every plane by replicating its edges, once the picture is decoded and deblocked, so
 	/// later pictures can predict from it.
-	pub(super) fn extend(&mut self) {
+	pub(crate) fn extend(&mut self) {
 		for plane in &mut self.planes {
 			plane.extend();
 		}

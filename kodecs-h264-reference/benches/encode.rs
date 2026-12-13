@@ -4,8 +4,10 @@
 //! and OpenH264 on one thread, and on every core the host has, x264 with sliced threads
 //! (`zerolatency`'s default, rows of their own since they trade compression for latency), with
 //! threads by frame at `veryfast`, and OpenH264 with a slice a thread, on up to the four threads
-//! it supports; and every picture intra, each encoder `lineup::Mode::Intra` compares, kodecs-h264
-//! among them, on one thread (rows named `<codec>-intra`). Compression, which is deterministic
+//! it supports; the live stream's pictures at a fixed QP, each encoder `lineup::Mode::LiveQp`
+//! compares, kodecs-h264 among them, on one thread (rows named `<codec>-qp`); and every picture
+//! intra, each encoder `lineup::Mode::Intra` compares, on one thread (rows named
+//! `<codec>-intra`). Compression, which is deterministic
 //! per build, is `just compression`'s.
 //!
 //! A call encodes a source whole at its mode's third rung, timing frames per second as swole
@@ -28,7 +30,7 @@ use kodecs_h264_reference::openh264;
 use kodecs_h264_reference::x264::Preset;
 use swole::{Counter, bench};
 
-/// A benchmark's encoder, mode, source, and threads, named `<codec>[-intra]/<source>/<1|all>`.
+/// A benchmark's encoder, mode, source, and threads, named `<codec>[-qp|-intra]/<source>/<1|all>`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct Case {
 	codec: Codec,
@@ -39,7 +41,11 @@ struct Case {
 
 impl fmt::Display for Case {
 	fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-		let mode = if self.mode == Mode::Intra { "-intra" } else { "" };
+		let mode = match self.mode {
+			Mode::Live => "",
+			Mode::LiveQp => "-qp",
+			Mode::Intra => "-intra",
+		};
 		write!(f, "{}{mode}/{}/{}", self.codec, self.source, self.threads)
 	}
 }
@@ -71,8 +77,10 @@ fn cases() -> Vec<Case> {
 		if Threads::AtMost(openh264::MAX_THREADS).count() > 1 {
 			add(Codec::OpenH264, Mode::Live, Threads::AtMost(openh264::MAX_THREADS));
 		}
-		for (codec, threads) in Mode::Intra.codecs() {
-			add(codec, Mode::Intra, threads);
+		for mode in [Mode::LiveQp, Mode::Intra] {
+			for (codec, threads) in mode.codecs() {
+				add(codec, mode, threads);
+			}
 		}
 	}
 	cases
@@ -130,7 +138,7 @@ fn speed(loaded: &Loaded) -> usize {
 	};
 	for (id, frame) in frames.iter().enumerate() {
 		sent.push(Instant::now());
-		encoder.send(&frame.picture(id as u64)).expect("encodes");
+		encoder.send(&frame.picture(id as u64), false).expect("encodes");
 		receive(encoder.as_mut(), &sent);
 	}
 	encoder.flush().expect("flushes");

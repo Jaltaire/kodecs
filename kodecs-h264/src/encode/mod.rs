@@ -1,5 +1,4 @@
-//! The encoder: Constrained Baseline I frames at a fixed QP, CAVLC, with each macroblock's 16x16
-//! or 4x4 intra prediction chosen by SATD.
+//! Constrained Baseline at a fixed QP, with one reference picture and CAVLC.
 
 pub(crate) mod cavlc;
 mod macroblock;
@@ -7,7 +6,8 @@ mod transform;
 
 use crate::PlaneRef;
 use crate::decode::deblock;
-use crate::decode::macroblock::Context;
+use crate::decode::macroblock::{Context, Kind};
+use crate::decode::mc::Kernels;
 use crate::decode::picture::{Format, Picture};
 use crate::decode::state::{Mbs, SliceParams};
 use crate::syntax::write::{BitWriter, nal, slice_bits};
@@ -54,13 +54,12 @@ impl Config {
 	}
 }
 
-/// An H.264 encoder writing Constrained Baseline streams of I frames at a fixed QP: CAVLC, with
-/// each macroblock's 16x16 or 4x4 intra prediction chosen by SATD, and the deblocking filter on.
+/// An H.264 encoder writing Constrained Baseline streams at a fixed QP.
 ///
-/// Feed it 8-bit 4:2:0 frames with [`encode`](Self::encode), which appends each frame's access
-/// unit: the first an IDR picture after the SPS and PPS, the rest non-IDR I pictures, each
-/// output as soon as it is decoded. [`reconstruction`](Self::reconstruction) is the picture a
-/// decoder outputs for the last.
+/// Feed it 8-bit 4:2:0 frames with [`encode`](Self::encode). The first frame and each requested
+/// key frame start a new sequence with the SPS, PPS and an IDR picture. Each other frame is a P
+/// picture predicted from the previous [`reconstruction`](Self::reconstruction). A decoder can
+/// output each picture immediately.
 pub struct Encoder {
 	config: Config,
 	sps: Sps,
@@ -68,6 +67,12 @@ pub struct Encoder {
 	lambda: u32,
 	src: Source,
 	pic: Picture,
+	/// The last successfully coded picture, deblocked and extended for motion compensation.
+	reference: Picture,
+	kernels: Kernels,
+	max_vmv: i32,
+	frame_num: u32,
+	idr_pic_id: u32,
 	mbs: Mbs,
 	frames: u64,
 	/// The macroblock being written, until it is known to fit.
@@ -122,6 +127,18 @@ impl Encoder {
 			config,
 			lambda: ((qp - 12.0) / 6.0).exp2().round().max(1.0) as u32,
 			pic: Picture::new(&format, 0),
+			reference: Picture::new(&format, 0),
+			kernels: Kernels::detect(),
+			// MaxVmvR in quarter samples (Table A-1).
+			max_vmv: 4 * match level {
+				Level::L1 | Level::L1B => 64,
+				Level::L1_1 | Level::L1_2 | Level::L1_3 | Level::L2 => 128,
+				Level::L2_1 | Level::L2_2 | Level::L3 => 256,
+				Level::L6 | Level::L6_1 | Level::L6_2 => 8192,
+				_ => 512,
+			},
+			frame_num: 0,
+			idr_pic_id: 0,
 			sps,
 			pps,
 			src: Source::default(),
@@ -137,19 +154,21 @@ impl Encoder {
 	}
 
 	/// Encodes `frame`'s Y, Cb, and Cr planes, appending its access unit, as Annex B NAL units,
-	/// to `out`. Fails with `Range` when the planes are not the configured size.
-	pub fn encode(&mut self, frame: [PlaneRef<'_>; 3], out: &mut Vec<u8>) -> Result<(), Error> {
+	/// to `out`. The first frame is always an IDR picture. Pass `key` to request another.
+	/// Fails with `Range` when the planes are not the configured size.
+	pub fn encode(&mut self, frame: [PlaneRef<'_>; 3], key: bool, out: &mut Vec<u8>) -> Result<(), Error> {
 		let (width_mbs, height_mbs) = (self.sps.width_mbs as usize, self.sps.height_mbs as usize);
 		self.load(&frame, width_mbs, height_mbs)?;
-		let idr = self.frames == 0;
+		let idr = self.frames == 0 || key;
+		let frame_num = if idr { 0 } else { self.frame_num };
 		let header = NaluHeader {
 			ref_idc: 3,
 			type_: if idr { NaluType::SliceIdr } else { NaluType::Slice },
 		};
-		let mut slice = SliceHeaderBuilder::new(&self.sps, &self.pps, SliceType::I)
-			.frame_num((self.frames % (1 << LOG2_MAX_FRAME_NUM)) as u32);
+		let kind = if idr { SliceType::I } else { SliceType::P };
+		let mut slice = SliceHeaderBuilder::new(&self.sps, &self.pps, kind).frame_num(frame_num);
 		if idr {
-			slice = slice.idr_pic_id(0);
+			slice = slice.idr_pic_id(self.idr_pic_id);
 		}
 		let slice = slice.build(header)?;
 		let mut w = slice_bits(&slice, header, &self.sps, &self.pps)?;
@@ -158,7 +177,6 @@ impl Encoder {
 		self.mbs.reset(width_mbs, height_mbs);
 		self.pic.tag = self.frames;
 		self.pic.motion.reset(total);
-		self.pic.motion.intra.fill(true);
 		let params = [SliceParams {
 			disable: 0,
 			alpha_offset: 0,
@@ -171,50 +189,64 @@ impl Encoder {
 			mbs: &mut self.mbs,
 			qp: self.config.qp.into(),
 			lambda: self.lambda,
+			kernels: &self.kernels,
+			max_vmv: self.max_vmv,
 		};
+		let mut skipped = 0;
 		for addr in 0..total {
 			let (x, y) = (addr % width_mbs, addr / width_mbs);
 			let (left, top) = coder
 				.mbs
 				.neighbour_totals((x > 0).then(|| addr - 1), (y > 0).then(|| addr - width_mbs));
 			let ctx = Context {
-				p: false,
+				p: !idr,
 				b: false,
 				transform_8x8: self.pps.transform_8x8_mode,
 				direct_8x8: self.sps.direct_8x8_inference,
 				extended_levels: false,
-				refs: [0, 0],
+				refs: [slice.num_ref_idx_l0_active, 0],
 				left,
 				top,
 			};
 			self.mb.clear();
-			let coded = match coder.code(addr) {
-				Ok(mb) => match cavlc::write(&mut self.mb, &ctx, &mb) {
-					Ok(()) if self.mb.len() <= MAX_MB_BITS => Some(mb),
-					Ok(()) | Err(Error::Range) => None,
-					Err(err) => return Err(err),
-				},
-				Err(Error::Range) => None,
+			let coded = coder
+				.code(addr, (!idr).then_some(&self.reference))
+				.and_then(|(mb, mv)| {
+					if mb.kind != Kind::Skip {
+						cavlc::write(&mut self.mb, &ctx, &mb)?;
+						if self.mb.len() > MAX_MB_BITS {
+							return Err(Error::Range);
+						}
+					}
+					Ok((mb, mv))
+				});
+			let (mb, mv) = match coded {
+				Ok(coded) => coded,
+				Err(Error::Range) => (coder.pcm(addr), None),
 				Err(err) => return Err(err),
 			};
-			let mb = match coded {
-				Some(mb) => {
-					w.append(&self.mb);
-					mb
+			if mb.kind == Kind::Skip {
+				skipped += 1;
+			} else {
+				if ctx.p {
+					w.ue(std::mem::take(&mut skipped))?;
 				}
-				None => {
-					// Straight into the slice, as its samples align to the slice's bytes.
-					let mb = coder.pcm(addr);
+				if mb.kind == Kind::Pcm {
+					// PCM samples align to the slice's bytes, after mb_skip_run.
 					cavlc::write(&mut w, &ctx, &mb)?;
-					mb
+				} else {
+					w.append(&self.mb);
 				}
-			};
-			coder.store(addr, &mb);
+			}
+			coder.store(addr, &mb, mv);
 			// A row is filtered once the row below, which predicts from its unfiltered samples,
 			// is reconstructed.
 			if x + 1 == width_mbs && y > 0 {
 				deblock::row(&mut coder.pic.planes, &coder.pic.motion, coder.mbs, &params, y - 1);
 			}
+		}
+		if skipped > 0 {
+			w.ue(skipped)?;
 		}
 		deblock::row(
 			&mut self.pic.planes,
@@ -229,6 +261,12 @@ impl Encoder {
 			self.pps.write(3, out)?;
 		}
 		nal(header, &w.trailing(), out)?;
+		self.pic.extend();
+		std::mem::swap(&mut self.pic, &mut self.reference);
+		if idr {
+			self.idr_pic_id ^= 1;
+		}
+		self.frame_num = (frame_num + 1) % (1 << LOG2_MAX_FRAME_NUM);
 		self.frames += 1;
 		Ok(())
 	}
@@ -266,7 +304,7 @@ impl Encoder {
 	/// The picture a decoder outputs for the last frame [`encode`](Self::encode) coded, deblocked
 	/// and cropped, tagged with that frame's index from 0.
 	pub fn reconstruction(&self) -> &Picture {
-		&self.pic
+		&self.reference
 	}
 }
 
@@ -326,228 +364,4 @@ fn level(width_mbs: u32, height_mbs: u32, fps: (u32, u32)) -> Result<Level, Erro
 }
 
 #[cfg(test)]
-pub(crate) mod tests {
-	use super::*;
-	use crate::Decoder;
-
-	/// A small deterministic generator, so the tests need no dependency.
-	pub struct Rng(u64);
-
-	impl Rng {
-		pub fn new(seed: u64) -> Self {
-			Self(seed.wrapping_mul(0x9e37_79b9_7f4a_7c15) | 1)
-		}
-
-		pub fn next(&mut self) -> u64 {
-			self.0 ^= self.0 << 13;
-			self.0 ^= self.0 >> 7;
-			self.0 ^= self.0 << 17;
-			self.0
-		}
-
-		pub fn below(&mut self, n: u64) -> u64 {
-			self.next() % n
-		}
-	}
-
-	/// An I420 frame of `width` by `height`.
-	struct Frame {
-		width: usize,
-		height: usize,
-		planes: [Vec<u8>; 3],
-	}
-
-	impl Frame {
-		/// A frame mixing what intra coding meets: gradients, flat areas, edges, and noise, with
-		/// `n` moving it.
-		fn new(width: usize, height: usize, n: usize, rng: &mut Rng) -> Self {
-			let planes = std::array::from_fn(|index| {
-				let shift = usize::from(index > 0);
-				let (w, h) = (width >> shift, height >> shift);
-				let mut plane = vec![0u8; w * h];
-				for y in 0..h {
-					for x in 0..w {
-						let (gx, gy) = (x << shift, y << shift);
-						plane[y * w + x] = match ((gx + 3 * n) / 24 + gy / 20) % 4 {
-							0 => (gx * 255 / width.max(1)) as u8,
-							1 => 40 + 50 * index as u8,
-							2 => {
-								if (gx / 3 + gy / 5) % 2 == 0 {
-									16
-								} else {
-									235
-								}
-							}
-							_ => rng.below(256) as u8,
-						};
-					}
-				}
-				plane
-			});
-			Self { width, height, planes }
-		}
-
-		fn planes(&self) -> [PlaneRef<'_>; 3] {
-			std::array::from_fn(|index| {
-				let shift = usize::from(index > 0);
-				PlaneRef {
-					data: &self.planes[index],
-					stride: self.width >> shift,
-					width: self.width >> shift,
-					height: self.height >> shift,
-				}
-			})
-		}
-	}
-
-	/// Each plane's cropped samples, row by row.
-	fn samples(planes: [PlaneRef<'_>; 3]) -> Vec<u8> {
-		let mut out = Vec::new();
-		for plane in planes {
-			for row in 0..plane.height {
-				out.extend_from_slice(&plane.data[row * plane.stride..][..plane.width]);
-			}
-		}
-		out
-	}
-
-	/// PSNR of `got` against `want`, in dB.
-	fn psnr(want: &[u8], got: &[u8]) -> f64 {
-		let sse: f64 = want
-			.iter()
-			.zip(got)
-			.map(|(&a, &b)| (f64::from(a) - f64::from(b)).powi(2))
-			.sum();
-		10.0 * (255.0f64.powi(2) * want.len() as f64 / sse.max(1e-9)).log10()
-	}
-
-	/// Encodes `frames` frames of `width` by `height` at `qp`, decodes them with the crate's own
-	/// decoder, and checks every picture against the encoder's reconstruction, bit for bit,
-	/// returning the stream and the least PSNR against the source.
-	fn round_trip(width: usize, height: usize, qp: u8, frames: usize) -> (Vec<u8>, f64) {
-		let mut config = Config::new(width as u32, height as u32, (30, 1));
-		config.qp = qp;
-		let mut encoder = Encoder::new(config).unwrap();
-		let mut rng = Rng::new(width as u64 * 1000 + height as u64 + u64::from(qp));
-		let mut stream = Vec::new();
-		let mut want = Vec::new();
-		let mut worst = f64::INFINITY;
-		for n in 0..frames {
-			let frame = Frame::new(width, height, n, &mut rng);
-			encoder.encode(frame.planes(), &mut stream).unwrap();
-			let recon = encoder.reconstruction();
-			assert_eq!((recon.width(), recon.height(), recon.tag()), (width, height, n as u64));
-			want.push(samples(std::array::from_fn(|i| recon.plane(i))));
-			worst = worst.min(psnr(&samples(frame.planes()), want.last().unwrap()));
-		}
-		let mut decoder = Decoder::new();
-		let mut got = Vec::new();
-		let mut rest = &stream[..];
-		while let Some(nal) = crate::split_annex_b(&mut rest, stream.len()).unwrap() {
-			decoder
-				.unit(0)
-				.finish_with(nal)
-				.unwrap_or_else(|err| panic!("{width}x{height} at QP {qp}: {err}"));
-			while let Some(picture) = decoder.next_picture() {
-				got.push(samples(std::array::from_fn(|i| picture.plane(i))));
-			}
-		}
-		// Picture order count type 2 lets the decoder output each picture at its last macroblock,
-		// so none waits for the flush.
-		assert_eq!(got.len(), frames, "{width}x{height} at QP {qp}: pictures held back");
-		decoder.flush().unwrap();
-		assert!(decoder.next_picture().is_none());
-		for (n, (want, got)) in want.iter().zip(&got).enumerate() {
-			assert!(
-				want == got,
-				"{width}x{height} at QP {qp}: frame {n} differs from the reconstruction"
-			);
-		}
-		(stream, worst)
-	}
-
-	/// Every QP and a range of sizes, cropped ones included, decode to the reconstruction, and
-	/// quality falls as QP rises.
-	#[test]
-	fn decodes_to_the_reconstruction() {
-		let mut last = f64::INFINITY;
-		let mut last_len = usize::MAX;
-		for qp in [0, 8, 16, 24, 32, 40, 51] {
-			let (stream, quality) = round_trip(64, 48, qp, 3);
-			assert!(quality <= last + 0.01, "QP {qp}: {quality:.2} dB after {last:.2}");
-			assert!(
-				stream.len() <= last_len,
-				"QP {qp}: {} bytes after {last_len}",
-				stream.len()
-			);
-			last = quality;
-			last_len = stream.len();
-			if qp <= 24 {
-				assert!(quality > 35.0, "QP {qp}: {quality:.2} dB");
-			}
-		}
-		for (width, height) in [(16, 16), (2, 2), (18, 34), (100, 66), (176, 144)] {
-			round_trip(width, height, 28, 2);
-		}
-	}
-
-	/// At QP 0, noise needs more bits than a macroblock may take, so `I_PCM` codes it, losslessly.
-	#[test]
-	fn pcm_codes_what_overflows() {
-		let mut config = Config::new(32, 32, (30, 1));
-		config.qp = 0;
-		let mut encoder = Encoder::new(config).unwrap();
-		let mut rng = Rng::new(9);
-		let planes: [Vec<u8>; 3] = std::array::from_fn(|i| {
-			(0..if i == 0 { 1024 } else { 256 })
-				.map(|_| rng.below(256) as u8)
-				.collect()
-		});
-		let frame: [PlaneRef<'_>; 3] = std::array::from_fn(|i| PlaneRef {
-			data: &planes[i],
-			stride: if i == 0 { 32 } else { 16 },
-			width: if i == 0 { 32 } else { 16 },
-			height: if i == 0 { 32 } else { 16 },
-		});
-		let mut out = Vec::new();
-		encoder.encode(frame, &mut out).unwrap();
-		let recon = encoder.reconstruction();
-		assert_eq!(samples(std::array::from_fn(|i| recon.plane(i))), samples(frame));
-	}
-
-	#[test]
-	fn refuses_bad_configs() {
-		let config = |width, height, fps, qp| {
-			let mut config = Config::new(width, height, fps);
-			config.qp = qp;
-			Encoder::new(config).err()
-		};
-		assert_eq!(config(64, 64, (30, 1), 52), Some(Error::Range));
-		assert_eq!(config(64, 64, (0, 1), 26), Some(Error::Range));
-		assert_eq!(config(0, 64, (30, 1), 26), Some(Error::Range));
-		assert!(config(63, 64, (30, 1), 26).is_some());
-		assert_eq!(config(1 << 16, 16, (30, 1), 26), Some(Error::Level));
-		assert_eq!(config(u32::MAX - 1, u32::MAX - 1, (30, 1), 26), Some(Error::Level));
-		let mut encoder = Encoder::new(Config::new(32, 32, (30, 1))).unwrap();
-		let small = Frame::new(16, 16, 0, &mut Rng::new(1));
-		assert_eq!(encoder.encode(small.planes(), &mut Vec::new()), Err(Error::Range));
-		let frame = Frame::new(32, 32, 0, &mut Rng::new(1));
-		let mut wide = frame.planes();
-		wide[0].stride = usize::MAX;
-		assert_eq!(encoder.encode(wide, &mut Vec::new()), Err(Error::Range));
-	}
-
-	/// Levels follow the frame size and rate.
-	#[test]
-	fn picks_levels() {
-		assert_eq!(level(4, 4, (30, 1)), Ok(Level::L1));
-		assert_eq!(level(80, 45, (30, 1)), Ok(Level::L3_2));
-		assert_eq!(level(80, 45, (60, 1)), Ok(Level::L3_2));
-		assert_eq!(level(120, 68, (30, 1)), Ok(Level::L4_1));
-		assert_eq!(level(120, 68, (60, 1)), Ok(Level::L4_2));
-		// Past 172 frames a second, A.3.1's fR allows only level 6 and up.
-		assert_eq!(level(80, 45, (172, 1)), Ok(Level::L5_1));
-		assert_eq!(level(80, 45, (240, 1)), Ok(Level::L6));
-		assert_eq!(level(80, 45, (301, 1)), Err(Error::Level));
-	}
-}
+pub(crate) mod test;
