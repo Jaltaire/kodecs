@@ -51,26 +51,19 @@ const EVENTS: [Event; 11] = [
 	Event::ToClient,
 ];
 
-/// How a replay ended its connection, if it did.
-enum Ended {
-	/// The server refused a second `createStream`: it allows one stream per connection.
-	SecondStreamRefused,
-	/// Any other error, which an honest pair never raises.
-	Unexpected,
-}
-
 /// Both sessions after a replay, and what crossed between them.
 struct Seen {
 	client: Option<ClientSessionAny>,
 	server: Option<ServerSessionAny>,
 	to_server: Vec<u8>,
 	to_client: Vec<u8>,
-	ended: Option<Ended>,
+	/// A session failed, which an honest pair never does.
+	failed: bool,
 	connect_sent: bool,
-	/// The client stopped its latest stream before the server answered its request.
-	withdrew: bool,
-	/// The server finished playback.
-	finished: bool,
+	/// The server ended a request its application had not answered, as the client withdrew it.
+	withdrawn: bool,
+	/// The client saw the server finish its playback.
+	playback_finished: usize,
 	plays: usize,
 	publishes: usize,
 	play_accepted: usize,
@@ -92,10 +85,10 @@ impl Seen {
 			server: Some(server.into()),
 			to_server: Vec::new(),
 			to_client: Vec::new(),
-			ended: None,
+			failed: false,
 			connect_sent: false,
-			withdrew: false,
-			finished: false,
+			withdrawn: false,
+			playback_finished: 0,
 			plays: 0,
 			publishes: 0,
 			play_accepted: 0,
@@ -118,6 +111,7 @@ impl Seen {
 				ClientSessionResult::OutboundResponse(packet) => self.to_server.extend(packet.bytes),
 				ClientSessionResult::RaisedEvent(event) => match event {
 					ClientSessionEvent::PlaybackRequestAccepted => self.play_accepted += 1,
+					ClientSessionEvent::PlaybackFinished => self.playback_finished += 1,
 					ClientSessionEvent::PublishRequestAccepted => self.publish_accepted += 1,
 					ClientSessionEvent::ConnectionRequestRejected { .. } => self.connect_rejected = true,
 					ClientSessionEvent::PlaybackRequestRejected { .. } => self.play_rejected += 1,
@@ -142,16 +136,9 @@ impl Seen {
 		}
 	}
 
-	fn client_failed(&mut self, error: ClientSessionError) {
-		self.ended = Some(match error {
-			ClientSessionError::CreateStreamFailed if self.publishes + self.plays > 1 => Ended::SecondStreamRefused,
-			_ => Ended::Unexpected,
-		});
-	}
-
 	/// Applies `event` at `elapsed`, or refuses it where it cannot happen.
 	fn step(&mut self, event: &Event, elapsed: Duration) -> Result<(), Disabled> {
-		if self.ended.is_some() {
+		if self.failed {
 			return Err(Disabled);
 		}
 		let (Some(client), Some(server)) = (self.client.take(), self.server.take()) else {
@@ -179,32 +166,24 @@ impl Seen {
 				Some(s.into())
 			}
 			(Event::Publish, ClientSessionAny::Connected(mut s)) => {
-				self.publishes += 1;
-				self.withdrew = false;
 				let result = s
 					.request_publishing("key".into(), PublishMode::Live, elapsed)
-					.expect("createStream encodes");
+					.map_err(requested)?;
+				self.publishes += 1;
 				self.client_results([result]);
 				Some(s.into())
 			}
 			(Event::Play, ClientSessionAny::Connected(mut s)) => {
+				let result = s.request_playback("key".into(), elapsed).map_err(requested)?;
 				self.plays += 1;
-				self.withdrew = false;
-				let result = s.request_playback("key".into(), elapsed).expect("createStream encodes");
 				self.client_results([result]);
 				Some(s.into())
 			}
 			(Event::Stop, client) => {
 				let stopped = match client {
-					ClientSessionAny::PlayRequested(s) => {
-						self.withdrew = true;
-						s.stop_playback(elapsed)
-					}
+					ClientSessionAny::PlayRequested(s) => s.stop_playback(elapsed),
 					ClientSessionAny::Playing(s) => s.stop_playback(elapsed),
-					ClientSessionAny::PublishRequested(s) => {
-						self.withdrew = true;
-						s.stop_publishing(elapsed)
-					}
+					ClientSessionAny::PublishRequested(s) => s.stop_publishing(elapsed),
 					ClientSessionAny::Publishing(s) => s.stop_publishing(elapsed),
 					_ => return Err(Disabled),
 				};
@@ -227,8 +206,8 @@ impl Seen {
 						self.client_results(results);
 						Some(client)
 					}
-					Err(error) => {
-						self.client_failed(error);
+					Err(_) => {
+						self.failed = true;
 						None
 					}
 				}
@@ -259,13 +238,10 @@ impl Seen {
 				};
 				self.server_step(rejected.map(|(s, r)| (s.into(), r)))
 			}
-			(Event::Finish, ServerSessionAny::Playing(s)) => {
-				self.finished = true;
-				self.server_step(
-					s.finish_playing(elapsed)
-						.map(|(s, packet)| (s.into(), vec![ServerSessionResult::OutboundResponse(packet)])),
-				)
-			}
+			(Event::Finish, ServerSessionAny::Playing(s)) => self.server_step(
+				s.finish_playing(elapsed)
+					.map(|(s, packet)| (s.into(), vec![ServerSessionResult::OutboundResponse(packet)])),
+			),
 			(Event::ServerMedia, ServerSessionAny::Playing(mut s)) => {
 				self.media_down_sent += 1;
 				let packet = s
@@ -276,7 +252,13 @@ impl Seen {
 			}
 			(Event::ToServer, server) if !self.to_server.is_empty() => {
 				let bytes = std::mem::take(&mut self.to_server);
-				self.server_step(server.handle_input(&bytes, elapsed))
+				let requested = matches!(
+					server,
+					ServerSessionAny::PublishRequested(_) | ServerSessionAny::PlayRequested(_)
+				);
+				let server = self.server_step(server.handle_input(&bytes, elapsed));
+				self.withdrawn |= requested && matches!(server, Some(ServerSessionAny::Completed(_)));
+				server
 			}
 			(
 				Event::Connect | Event::Publish | Event::Play | Event::Stop | Event::ClientMedia | Event::ToClient,
@@ -297,7 +279,7 @@ impl Seen {
 				Some(server)
 			}
 			Err(_) => {
-				self.ended = Some(Ended::Unexpected);
+				self.failed = true;
 				None
 			}
 		}
@@ -339,10 +321,8 @@ impl History for Pair {
 		{
 			return Err("OneAnswerPerRequest");
 		}
-		match seen.ended {
-			Some(Ended::Unexpected) => return Err("HonestPairNeverErrors"),
-			Some(Ended::SecondStreamRefused) => return Ok(()),
-			None => {}
+		if seen.failed {
+			return Err("HonestPairNeverErrors");
 		}
 		if !seen.quiescent() {
 			return Ok(());
@@ -353,14 +333,6 @@ impl History for Pair {
 		let agreed = match (client, server) {
 			(C::Disconnected(_), S::Started(_) | S::ConnectRequested(_) | S::Completed(_)) => true,
 			(C::Connected(_), S::Connected(_) | S::Completed(_)) => true,
-			// A server answers a withdrawn request with `_error` and keeps waiting for its
-			// application, which may still accept it: /quest/m2/kodecs-rtmp-lifecycle-gaps.md.
-			(C::Connected(_), S::PublishRequested(_) | S::PlayRequested(_) | S::Publishing(_) | S::Playing(_)) => {
-				seen.withdrew
-			}
-			// A client reports `NetStream.Play.Complete` as an unhandled status and keeps
-			// playing: /quest/m2/kodecs-rtmp-lifecycle-gaps.md.
-			(C::Playing(_), S::Completed(_)) => seen.finished,
 			(C::PublishRequested(_), S::PublishRequested(_)) | (C::PlayRequested(_), S::PlayRequested(_)) => true,
 			(C::Publishing(_), S::Publishing(_)) => seen.media_up_received == seen.media_up_sent,
 			(C::Playing(_), S::Playing(_)) => seen.media_down_received == seen.media_down_sent,
@@ -370,12 +342,23 @@ impl History for Pair {
 	}
 
 	fn quiet(&self, seen: &Seen) -> Result<(), &'static str> {
-		match (&seen.ended, &seen.client, &seen.server) {
-			(Some(_), _, _) => Ok(()),
-			(None, Some(ClientSessionAny::Disconnected(_)), Some(ServerSessionAny::Completed(_))) => Ok(()),
+		match (seen.failed, &seen.client, &seen.server) {
+			(true, _, _) => Ok(()),
+			(false, Some(ClientSessionAny::Disconnected(_)), Some(ServerSessionAny::Completed(_))) => Ok(()),
 			_ => Err("Wedged"),
 		}
 	}
+}
+
+/// The client is back in `Connected` and the server has ended its stream.
+fn ended(seen: &Seen) -> bool {
+	matches!(
+		(&seen.client, &seen.server),
+		(
+			Some(ClientSessionAny::Connected(_)),
+			Some(ServerSessionAny::Completed(_))
+		)
+	)
 }
 
 /// Every history of up to 12 calls and deliveries, enough to reach publishing or playing media.
@@ -399,9 +382,24 @@ fn client_and_server_agree() {
 		.cover("Stopped", |_, seen| {
 			seen.publish_accepted > 0 && seen.quiescent() && matches!(seen.server, Some(ServerSessionAny::Completed(_)))
 		})
-		.cover("SecondStreamRefused", |_, seen| {
-			matches!(seen.ended, Some(Ended::SecondStreamRefused))
+		.cover("Withdrawn", |_, seen| seen.withdrawn && seen.quiescent() && ended(seen))
+		.cover("PlaybackFinished", |_, seen| {
+			seen.playback_finished > 0 && seen.quiescent() && ended(seen)
+		})
+		// The first request ended unrefused, so the one refusal answered the second `createStream`.
+		.cover("SecondStreamRejected", |_, seen| {
+			let requests = seen.publishes + seen.plays;
+			let rejected = seen.publish_rejected + seen.play_rejected;
+			requests == 2 && rejected == 1 && seen.quiescent() && ended(seen)
 		})
 		.check()
 		.unwrap();
+}
+
+/// A request the client refuses while another awaits its `createStream` answer cannot happen.
+fn requested(error: ClientSessionError) -> Disabled {
+	match error {
+		ClientSessionError::StreamAlreadyRequested => Disabled,
+		error => panic!("createStream encodes: {error}"),
+	}
 }

@@ -18,9 +18,10 @@ pub enum ClientSessionError {
 		current_state: &'static str,
 	},
 
-	/// Encountered when the client requests a stream be created and the server rejects the command
-	#[error("An attempt to create a stream on the server failed")]
-	CreateStreamFailed,
+	/// A publish or play request is already waiting for the server's `createStream` answer.
+	/// Request again once the session is back in `Connected`.
+	#[error("A stream request is already pending")]
+	StreamAlreadyRequested,
 
 	/// A response to a `createStream` request should have a numeric as the first parameter
 	/// in the additional values property of the amf0 command.  This error is thrown if this is

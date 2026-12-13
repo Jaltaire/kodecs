@@ -8,6 +8,20 @@
   now decode. Once `get_next_message` returns an error, it returns the new `Poisoned`
   variant for all later input; drop the connection on the first error, as the sessions do.
 - `ChunkSerializationError::MessageTooLong::size` is a `usize` holding the full length.
+- A playing client raises `ClientSessionEvent::PlaybackFinished` on `NetStream.Play.Complete`
+  and is back in `Connected`, having deleted the stream. Code that matched
+  `UnhandleableOnStatusCode { code: "NetStream.Play.Complete", .. }` to end playback must match
+  `PlaybackFinished` instead; a wildcard arm compiles but no longer sees the end. Don't call
+  `stop_playback` afterwards.
+- `ClientSessionError::CreateStreamFailed` is gone: a refused `createStream` raises
+  `PublishRequestRejected` or `PlaybackRequestRejected` and leaves the session `Connected`, so
+  handle it there instead of as a connection-ending error.
+- `request_publishing` and `request_playback` fail with the new
+  `ClientSessionError::StreamAlreadyRequested` while an earlier request awaits its
+  `createStream` answer; request again once the session is back in `Connected`.
+- A server in `PublishRequested` or `PlayRequested` moves to `Completed` with
+  `PublishStreamFinished` or `PlayStreamFinished` when its client closes or deletes the stream,
+  so an application still deciding whether to accept must drop the request on those events.
 
 ## kodecs-rtmp 0.2 -> 0.3
 

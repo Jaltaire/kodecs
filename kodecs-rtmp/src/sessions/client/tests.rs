@@ -778,6 +778,118 @@ fn a_refused_stream_request_returns_to_connected() {
 	}
 }
 
+/// A server that refuses `createStream`, as one allowing a single stream per connection does
+/// for a second, rejects the request it was for and leaves the session `Connected`.
+#[test]
+fn a_refused_create_stream_rejects_its_request() {
+	for publish in [false, true] {
+		let mut deserializer = ChunkDeserializer::new();
+		let mut serializer = ChunkSerializer::new();
+		let session = ClientSession::new(ClientSessionConfig::new());
+		let mut session = perform_successful_connect(session, &mut serializer, &mut deserializer);
+		let request = if publish {
+			session.request_publishing(TEST_STREAM_KEY.into(), PublishMode::Live, Duration::ZERO)
+		} else {
+			session.request_playback(TEST_STREAM_KEY.into(), Duration::ZERO)
+		};
+		let (responses, _) = split_results(&mut deserializer, vec![request.unwrap()]);
+		let [(_, RtmpMessage::Amf0Command { transaction_id, .. })] = &responses[..] else {
+			panic!("expected createStream, got {responses:?}");
+		};
+		let message = RtmpMessage::Amf0Command {
+			command_name: "_error".into(),
+			transaction_id: *transaction_id,
+			command_object: Amf0Value::Null,
+			additional_arguments: vec![object([
+				("level", Amf0Value::Utf8String("error".into())),
+				("code", Amf0Value::Utf8String("NetConnection.Call.Failed".into())),
+				("description", Amf0Value::Utf8String("one stream".into())),
+			])],
+		};
+		let (session, responses, events) = send(message, 0, 0, session.into(), &mut serializer, &mut deserializer);
+		assert!(responses.is_empty(), "no stream to delete: {responses:?}");
+		let (code, description) = ("NetConnection.Call.Failed".to_owned(), "one stream".to_owned());
+		let expected = if publish {
+			ClientSessionEvent::PublishRequestRejected { code, description }
+		} else {
+			ClientSessionEvent::PlaybackRequestRejected { code, description }
+		};
+		assert_eq!(events, [expected]);
+		let ClientSessionAny::Connected(session) = session else {
+			panic!("expected Connected, got {session:?}");
+		};
+		perform_successful_play_request(session, &mut serializer, &mut deserializer);
+	}
+}
+
+/// A second request while the first awaits its `createStream` answer is refused locally,
+/// since the first answer leaves `Connected` and would orphan the second's.
+#[test]
+fn one_stream_request_at_a_time() {
+	let mut deserializer = ChunkDeserializer::new();
+	let mut serializer = ChunkSerializer::new();
+	let session = ClientSession::new(ClientSessionConfig::new());
+	let mut session = perform_successful_connect(session, &mut serializer, &mut deserializer);
+	let request = session
+		.request_playback(TEST_STREAM_KEY.into(), Duration::ZERO)
+		.unwrap();
+	assert!(matches!(
+		session.request_publishing(TEST_STREAM_KEY.into(), PublishMode::Live, Duration::ZERO),
+		Err(ClientSessionError::StreamAlreadyRequested)
+	));
+	assert!(matches!(
+		session.request_playback(TEST_STREAM_KEY.into(), Duration::ZERO),
+		Err(ClientSessionError::StreamAlreadyRequested)
+	));
+	let (session, _, _) = create_stream(request, session, &mut serializer, &mut deserializer);
+	assert!(matches!(session, ClientSessionAny::PlayRequested(_)), "{session:?}");
+}
+
+/// `NetStream.Play.Complete` on the playing stream finishes playback: the client deletes the
+/// stream and returns to `Connected`. On another stream it changes nothing.
+#[test]
+fn play_complete_finishes_playback() {
+	for on_other_stream in [false, true] {
+		let mut deserializer = ChunkDeserializer::new();
+		let mut serializer = ChunkSerializer::new();
+		let session = ClientSession::new(ClientSessionConfig::new());
+		let session = perform_successful_connect(session, &mut serializer, &mut deserializer);
+		let session = perform_successful_play_request(session, &mut serializer, &mut deserializer);
+		let stream_id = session.stream_id();
+		let (session, responses, events) = send(
+			on_status("NetStream.Play.Complete"),
+			0,
+			stream_id + u32::from(on_other_stream),
+			session.into(),
+			&mut serializer,
+			&mut deserializer,
+		);
+		if on_other_stream {
+			assert!(responses.is_empty(), "{responses:?}");
+			assert!(matches!(session, ClientSessionAny::Playing(_)), "{session:?}");
+			continue;
+		}
+		assert_eq!(events, [ClientSessionEvent::PlaybackFinished]);
+		let [(payload, delete)] = &responses[..] else {
+			panic!("expected deleteStream, got {responses:?}");
+		};
+		assert_eq!(payload.message_stream_id, stream_id);
+		assert_eq!(
+			*delete,
+			RtmpMessage::Amf0Command {
+				command_name: "deleteStream".into(),
+				transaction_id: 0.0,
+				command_object: Amf0Value::Null,
+				additional_arguments: vec![Amf0Value::Number(stream_id.into())],
+			}
+		);
+		let ClientSessionAny::Connected(session) = session else {
+			panic!("expected Connected, got {session:?}");
+		};
+		perform_successful_play_request(session, &mut serializer, &mut deserializer);
+	}
+}
+
 /// A rejection cancels a pending request only when it answers it: an `_error` with transaction
 /// 0 or an error-level `onStatus`, on the requested stream.
 #[test]

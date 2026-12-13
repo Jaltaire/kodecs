@@ -57,7 +57,8 @@ impl sealed::Sealed for StreamCreated {}
 impl ServerState for StreamCreated {}
 
 /// Client requested `publish`; waiting for [`ServerSession::accept_publish`](super::ServerSession::accept_publish)
-/// or [`ServerSession::reject_publish`](super::ServerSession::reject_publish).
+/// or [`ServerSession::reject_publish`](super::ServerSession::reject_publish). A client that closes the stream
+/// first withdraws the request, moving the session to [`Completed`].
 pub struct PublishRequested {
 	pub(super) app_name: String,
 	pub(super) stream_key: String,
@@ -67,7 +68,8 @@ impl sealed::Sealed for PublishRequested {}
 impl ServerState for PublishRequested {}
 
 /// Client requested `play`; waiting for [`ServerSession::accept_play`](super::ServerSession::accept_play)
-/// or [`ServerSession::reject_play`](super::ServerSession::reject_play).
+/// or [`ServerSession::reject_play`](super::ServerSession::reject_play). A client that closes the stream
+/// first withdraws the request, moving the session to [`Completed`].
 pub struct PlayRequested {
 	pub(super) app_name: String,
 	pub(super) stream_key: String,
@@ -94,7 +96,8 @@ pub struct Playing {
 impl sealed::Sealed for Playing {}
 impl ServerState for Playing {}
 
-/// Terminal state after a rejection, stream close/delete, or finished playback.
+/// Terminal state after a rejection, stream close/delete (a withdrawn request included), or
+/// finished playback.
 pub struct Completed;
 
 impl sealed::Sealed for Completed {}

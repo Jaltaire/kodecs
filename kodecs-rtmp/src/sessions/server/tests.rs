@@ -827,32 +827,43 @@ fn can_receive_media_on_published_stream() {
 	);
 }
 
+/// Closing a stream ends it whether or not the application has answered its request yet, so
+/// a withdrawn request can no longer be accepted.
 #[test]
 fn closing_or_deleting_a_stream_finishes_it() {
-	for (publishing, command) in [
-		(true, "deleteStream"),
-		(true, "closeStream"),
-		(false, "deleteStream"),
-		(false, "closeStream"),
-	] {
-		let (mut deserializer, mut serializer, session) = common_basic_setup();
-		let session = perform_connection(TEST_APP_NAME, session, &mut serializer, &mut deserializer);
-		let (session, stream_id) = create_active_stream(session, &mut serializer, &mut deserializer);
-		let session: ServerSessionAny = if publishing {
-			start_publishing(stream_id, session, &mut serializer, &mut deserializer).into()
-		} else {
-			start_playing(stream_id, session, &mut serializer, &mut deserializer).into()
-		};
+	for answered in [true, false] {
+		for (publishing, command) in [
+			(true, "deleteStream"),
+			(true, "closeStream"),
+			(false, "deleteStream"),
+			(false, "closeStream"),
+		] {
+			let (mut deserializer, mut serializer, session) = common_basic_setup();
+			let session = perform_connection(TEST_APP_NAME, session, &mut serializer, &mut deserializer);
+			let (session, stream_id) = create_active_stream(session, &mut serializer, &mut deserializer);
+			let session: ServerSessionAny = match (answered, publishing) {
+				(true, true) => start_publishing(stream_id, session, &mut serializer, &mut deserializer).into(),
+				(true, false) => start_playing(stream_id, session, &mut serializer, &mut deserializer).into(),
+				(false, _) => {
+					let request = if publishing { "publish" } else { "play" };
+					let (session, _, _) =
+						send_command(request, stream_id, session.into(), &mut serializer, &mut deserializer);
+					session
+				}
+			};
 
-		let (session, _, events) = send_command(command, stream_id, session, &mut serializer, &mut deserializer);
-		assert!(matches!(session, ServerSessionAny::Completed(_)));
-		let (app_name, stream_key) = (TEST_APP_NAME.to_owned(), TEST_STREAM_KEY.to_owned());
-		let expected = if publishing {
-			ServerSessionEvent::PublishStreamFinished { app_name, stream_key }
-		} else {
-			ServerSessionEvent::PlayStreamFinished { app_name, stream_key }
-		};
-		assert_eq!(events, [expected], "{command}");
+			let (session, responses, events) =
+				send_command(command, stream_id, session, &mut serializer, &mut deserializer);
+			assert!(matches!(session, ServerSessionAny::Completed(_)), "{command}");
+			assert!(responses.is_empty(), "{command}: {responses:?}");
+			let (app_name, stream_key) = (TEST_APP_NAME.to_owned(), TEST_STREAM_KEY.to_owned());
+			let expected = if publishing {
+				ServerSessionEvent::PublishStreamFinished { app_name, stream_key }
+			} else {
+				ServerSessionEvent::PlayStreamFinished { app_name, stream_key }
+			};
+			assert_eq!(events, [expected], "{command}");
+		}
 	}
 }
 

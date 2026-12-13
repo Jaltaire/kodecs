@@ -808,29 +808,39 @@ impl ServerSessionAny {
 			return Ok((self, Vec::new()));
 		}
 
-		match self {
-			// A connection carries one publisher identity or one playback, never a replacement.
+		// A connection carries one publisher identity or one playback, never a replacement.
+		// Closing a request the application has not answered withdraws it, so it ends as a
+		// live stream does and the application can no longer accept it.
+		let (session, event) = match self {
+			Self::PublishRequested(s) => {
+				let event = ServerSessionEvent::PublishStreamFinished {
+					app_name: s.state.app_name.clone(),
+					stream_key: s.state.stream_key.clone(),
+				};
+				(s.transition(Completed), event)
+			}
 			Self::Publishing(s) => {
 				let event = ServerSessionEvent::PublishStreamFinished {
 					app_name: s.state.app_name.clone(),
 					stream_key: s.state.stream_key.clone(),
 				};
-				Ok((
-					Self::Completed(s.transition(Completed)),
-					vec![ServerSessionResult::RaisedEvent(event)],
-				))
+				(s.transition(Completed), event)
+			}
+			Self::PlayRequested(s) => {
+				let event = ServerSessionEvent::PlayStreamFinished {
+					app_name: s.state.app_name.clone(),
+					stream_key: s.state.stream_key.clone(),
+				};
+				(s.transition(Completed), event)
 			}
 			Self::Playing(s) => {
 				let event = ServerSessionEvent::PlayStreamFinished {
 					app_name: s.state.app_name.clone(),
 					stream_key: s.state.stream_key.clone(),
 				};
-				Ok((
-					Self::Completed(s.transition(Completed)),
-					vec![ServerSessionResult::RaisedEvent(event)],
-				))
+				(s.transition(Completed), event)
 			}
-			Self::StreamCreated(_) | Self::PublishRequested(_) | Self::PlayRequested(_) => {
+			Self::StreamCreated(_) => {
 				let packet = create_error_packet(
 					self.connection_mut(),
 					"NetStream.Call.Failed",
@@ -839,12 +849,13 @@ impl ServerSessionAny {
 					stream_id,
 					outbound_timestamp,
 				)?;
-				Ok((self, vec![ServerSessionResult::OutboundResponse(packet)]))
+				return Ok((self, vec![ServerSessionResult::OutboundResponse(packet)]));
 			}
 			Self::Started(_) | Self::ConnectRequested(_) | Self::Connected(_) | Self::Completed(_) => {
-				Ok((self, Vec::new()))
+				return Ok((self, Vec::new()));
 			}
-		}
+		};
+		Ok((Self::Completed(session), vec![ServerSessionResult::RaisedEvent(event)]))
 	}
 
 	fn handle_command_create_stream(

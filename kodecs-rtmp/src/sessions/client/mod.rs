@@ -251,6 +251,9 @@ impl ClientSession<Connected> {
 	/// event will be raised when the request is accepted or rejected.  Once accepted we will
 	/// receive audio, video, and metadata information via `ClientSessionEvent`s.
 	///
+	/// Fails with [`ClientSessionError::StreamAlreadyRequested`] while an earlier request waits
+	/// for its `createStream` answer.
+	///
 	/// `elapsed` is monotonic time since session creation (`Duration::ZERO` at creation)
 	/// and must never decrease between calls.
 	pub fn request_playback(
@@ -263,6 +266,9 @@ impl ClientSession<Connected> {
 
 	/// Starts the process of requesting to publish to the server on the specified stream key.  An
 	/// event will be raised when the request is accepted or rejected.
+	///
+	/// Fails with [`ClientSessionError::StreamAlreadyRequested`] while an earlier request waits
+	/// for its `createStream` answer.
 	///
 	/// `elapsed` is monotonic time since session creation (`Duration::ZERO` at creation)
 	/// and must never decrease between calls.
@@ -286,6 +292,10 @@ impl ClientSession<Connected> {
 		purpose: TransactionPurpose,
 		elapsed: Duration,
 	) -> Result<ClientSessionResult, ClientSessionError> {
+		// The first answer leaves `Connected`, which would orphan a second request's answer.
+		if !self.state.pending_stream_transactions.is_empty() {
+			return Err(ClientSessionError::StreamAlreadyRequested);
+		}
 		let transaction_id = self.next_transaction_id;
 		self.next_transaction_id += 1;
 		self.state.pending_stream_transactions.insert(transaction_id, purpose);
@@ -691,18 +701,29 @@ impl ClientSessionAny {
 					ClientSessionEvent::ConnectionRequestRejected { code, description },
 				)
 			}
-			Self::Connected(s) if tx.is_some_and(|tx| s.state.pending_stream_transactions.contains_key(&tx)) => {
-				return Err(ClientSessionError::CreateStreamFailed);
+			// The server refused `createStream`, as one that allows a single stream per
+			// connection does for a second, so the request it was for is rejected.
+			Self::Connected(mut s) => {
+				let event = match tx.and_then(|tx| s.state.pending_stream_transactions.remove(&tx)) {
+					Some(TransactionPurpose::PlayRequest { .. }) => {
+						ClientSessionEvent::PlaybackRequestRejected { code, description }
+					}
+					Some(TransactionPurpose::PublishRequest { .. }) => {
+						ClientSessionEvent::PublishRequestRejected { code, description }
+					}
+					None => ClientSessionEvent::UnknownTransactionResultReceived { transaction_id },
+				};
+				(Self::Connected(s), event)
 			}
 			// `publish` and `play` carry transaction 0 and have no outstanding transaction,
 			// so their `_error` is matched by the stream we're waiting on.
 			Self::PublishRequested(s) if tx == Some(0) && message_stream_id == s.state.stream_id => {
 				let event = ClientSessionEvent::PublishRequestRejected { code, description };
-				return rejected(s.state.stream_id, s, event, outbound_timestamp);
+				return end_stream(s.state.stream_id, s, event, outbound_timestamp);
 			}
 			Self::PlayRequested(s) if tx == Some(0) && message_stream_id == s.state.stream_id => {
 				let event = ClientSessionEvent::PlaybackRequestRejected { code, description };
-				return rejected(s.state.stream_id, s, event, outbound_timestamp);
+				return end_stream(s.state.stream_id, s, event, outbound_timestamp);
 			}
 			other => (
 				other,
@@ -875,14 +896,14 @@ impl ClientSessionAny {
 					code: code.to_owned(),
 					description: status_field(properties, "description"),
 				};
-				rejected(s.state.stream_id, s, event, outbound_timestamp)
+				end_stream(s.state.stream_id, s, event, outbound_timestamp)
 			}
 			(code, true, Self::PlayRequested(s)) if message_stream_id == s.state.stream_id => {
 				let event = ClientSessionEvent::PlaybackRequestRejected {
 					code: code.to_owned(),
 					description: status_field(properties, "description"),
 				};
-				rejected(s.state.stream_id, s, event, outbound_timestamp)
+				end_stream(s.state.stream_id, s, event, outbound_timestamp)
 			}
 			("NetStream.Play.Start", false, Self::PlayRequested(s)) => {
 				let stream_id = s.state.stream_id;
@@ -901,6 +922,15 @@ impl ClientSessionAny {
 						ClientSessionEvent::PublishRequestAccepted,
 					)],
 				))
+			}
+			// The server has no more to play, so the stream is done with.
+			("NetStream.Play.Complete", false, Self::Playing(s)) if message_stream_id == s.state.stream_id => {
+				end_stream(
+					s.state.stream_id,
+					s,
+					ClientSessionEvent::PlaybackFinished,
+					outbound_timestamp,
+				)
 			}
 			// A repeat changes nothing, so it must not end the publish or playback.
 			("NetStream.Publish.Start", false, Self::Publishing(s)) => Ok((Self::Publishing(s), Vec::new())),
@@ -923,9 +953,9 @@ impl ClientSessionAny {
 	}
 }
 
-/// The server refused the pending publish or play request on `stream_id`. Deleting that
-/// stream returns the session to [`Connected`] so it can request again.
-fn rejected<S: ClientState>(
+/// The server refused the pending publish or play request on `stream_id`, or finished playing
+/// it. Deleting that stream returns the session to [`Connected`] so it can request again.
+fn end_stream<S: ClientState>(
 	stream_id: u32,
 	session: ClientSession<S>,
 	event: ClientSessionEvent,
