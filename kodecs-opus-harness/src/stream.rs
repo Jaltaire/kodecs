@@ -1,12 +1,8 @@
-//! The streams moq-audio encodes, from synthetic speech and music, and the other synthetic
-//! signals [`Source`] offers.
+//! Opus test streams generated from synthetic speech, music and other signals.
 //!
-//! moq-audio's encoder takes one of three tunings by the kind of audio (`Voice`, `Music`, or
-//! none), at any rate and frame duration Opus codes. Each [`Spec`] is one such setting, picked
-//! so that together they cover every mode (SILK, hybrid, CELT), mono and stereo, discontinuous
-//! transmission, multi-frame packets, and 5.1 and 7.1 family 1 surround streams, which moq-audio
-//! decodes but does not encode. The input is generated, not recorded, so it needs no test data, and
-//! every implementation encodes the same samples.
+//! The mono and stereo cases cover moq-audio's voice, music and automatic tunings.
+//! Voice also runs with discontinuous transmission disabled. C libopus supplies the
+//! 5.1 and 7.1 family 1 streams, which moq-audio only decodes.
 
 use std::f32::consts::TAU;
 use std::fmt;
@@ -17,8 +13,11 @@ use crate::{Application, DecoderConfig, EncoderConfig, Error, Implementation, Ma
 /// Which Opus mode a packet codes in, by its TOC byte (RFC 6716 §3.1).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Mode {
+	/// SILK linear prediction across the coded band.
 	Silk,
+	/// SILK for the low frequencies and CELT for the high frequencies.
 	Hybrid,
+	/// CELT transform coding across the coded band.
 	Celt,
 }
 
@@ -66,13 +65,16 @@ impl Source {
 	];
 }
 
-/// One encoder setting moq-audio uses, and the stream it produces.
+/// One test signal and its encoding parameters.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Spec {
+	/// Case name used in test reports and benchmarks.
 	pub name: &'static str,
+	/// Input format and tuning for the generated samples.
 	pub encoder: EncoderConfig,
 	/// Samples per channel in each packet.
 	pub frame: usize,
+	/// Signal to synthesize for the encoder.
 	pub source: Source,
 	/// Seconds of input.
 	pub seconds: usize,
@@ -87,7 +89,7 @@ impl fmt::Display for Spec {
 	}
 }
 
-/// moq-audio's `Voice` tuning.
+/// Each case chooses whether to keep the DTX that moq-audio enables for `Voice`.
 const fn voice(sample_rate: u32, channels: u8, bitrate: u32, dtx: bool) -> EncoderConfig {
 	EncoderConfig {
 		sample_rate,
@@ -261,10 +263,13 @@ pub const SPECS: &[Spec] = &[
 /// A stream's packets, and how to decode them.
 #[derive(Clone, Debug)]
 pub struct Stream {
+	/// How the harness produced the packets.
 	pub spec: Spec,
+	/// Encoded packets in playback order.
 	pub packets: Vec<Vec<u8>>,
 	/// The encoder's final range after each packet, which a decoder's matches.
 	pub final_ranges: Vec<u32>,
+	/// Channel mapping needed to decode this stream.
 	pub mapping: Mapping,
 }
 
@@ -332,10 +337,13 @@ impl Spec {
 		})
 	}
 
-	/// The stream C libopus 1.6.1 encodes, which every decoder is checked on: it is the
-	/// release kodecs-opus ports, so these are the packets moq-audio sends.
+	/// The reference stream encoded by scalar C libopus 1.6.1 for decoder comparisons.
 	///
-	/// Every spec's is encoded once a process, on first use.
+	/// The first call encodes all of [`SPECS`] once per process.
+	///
+	/// # Panics
+	///
+	/// Panics if any reference fails to encode or this spec is absent from [`SPECS`].
 	pub fn reference(&self) -> &'static Stream {
 		static STREAMS: OnceLock<Vec<Stream>> = OnceLock::new();
 		let streams = STREAMS.get_or_init(|| {

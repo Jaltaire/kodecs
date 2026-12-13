@@ -120,8 +120,11 @@ const LIMIT: u32 = 2048;
 pub struct Config {
 	/// The format to encode, Main profile either way.
 	pub codec: Codec,
+	/// Visible frame width in pixels.
 	pub width: u32,
+	/// Visible frame height in pixels.
 	pub height: u32,
+	/// Frames per second used for timing and rate control.
 	pub framerate: u32,
 	/// The bitrate in bits per second the stream is held to. A calm scene
 	/// spends less; see [`RateControl`]. A picture [`qp`](Self::qp)'s ceiling
@@ -713,9 +716,13 @@ fn concat_coded<'a>(segments: impl IntoIterator<Item = (u32, &'a [u8])>) -> anyh
 /// to the surface alignment, so compare a frame with [`Limits::check`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Limits {
+	/// Smallest coded width in pixels.
 	pub min_width: Option<u32>,
+	/// Smallest coded height in pixels.
 	pub min_height: Option<u32>,
+	/// Largest coded width in pixels.
 	pub max_width: Option<u32>,
+	/// Largest coded height in pixels.
 	pub max_height: Option<u32>,
 	/// The multiple, across and down, a frame is rounded up to when it is coded.
 	round: (u32, u32),

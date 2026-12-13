@@ -17,33 +17,36 @@ libopus 1.6.1 by each one's `Oracle`, a tier of two:
 - `Exact`: bit for bit, final ranges (`OPUS_GET_FINAL_RANGE`) included. The scalar tier is
   exact by construction, and the AVX2 tier is exact while its kernels compute what the scalar
   ones do; `Implementation::EXACT` lists the exact ones, which every suite checks.
-- `Close`: within SIMD's rounding, for kernels that fuse multiply-adds or reorder sums. Final
-  ranges still match exactly; decodes of moq-audio's streams and RFC 8251's vectors reach 120
-  dB SNR against C's, 15 dB where packets were concealed, whose pitch search makes discrete
-  choices from rounded correlations; and encodes are packets C libopus decodes, with the
-  encoder's final range, within 1% of the reference's size, decoding at 25 dB SNR or better
-  against its output, against both C builds. `tests/decode.rs`, `tests/vectors.rs`, and `tests/encode.rs`
-  check `Implementation::CHECKED` this way, C libopus with SIMD among them, which shows the
-  bounds hold for real SIMD rounding: it decodes at 132 dB or more, 20 dB concealing, and its
-  encodes decode at 32 dB or better against the reference's. The other suites check behavior beyond
-  rounding (errors, controls, latches, random packets) on the exact tiers alone.
+- `Close` allows for SIMD rounding when kernels fuse multiply-adds or reorder sums. Decodes
+  of the test streams and RFC 8251 vectors must reach 120 dB SNR against C's output. When
+  concealing losses after decoding earlier packets, the minimum drops to 15 dB because
+  rounded correlations can change the pitch search's choice. C libopus must decode every
+  encoded packet with the encoder's final range. Against each reference build, the total
+  size must be within 1% and the decoded output must reach at least 25 dB SNR.
+
+`tests/decode.rs`, `tests/vectors.rs`, and `tests/encode.rs` run on `Implementation::CHECKED`,
+including C libopus with SIMD where available. That build reaches at least 132 dB decoding,
+20 dB concealing, and 32 dB comparing its decoded encodes against the reference's. The other
+suites check errors, controls, latches, and random packets on the exact tiers alone.
 
 A kernel that rounds differently moves `kodecs-opus` from `EXACT` to `Close`, where these
 suites keep checking it, while `kodecs-opus-scalar` stays exact.
 
 `just test` runs:
 
-- `tests/decode.rs`: every checked implementation decodes the streams moq-audio's encoder produces (SILK,
-  hybrid, CELT; mono, stereo, 5.1, 7.1; DTX; 2.5, 10, 20, 40, and 60 ms) exactly as C libopus
-  1.6.1 does by its oracle, at every output rate, clean, through isolated, burst, long, and leading losses,
-  across a reset, and with negative, positive, and extreme output gains, and its final range
-  after every packet matches the encoder's.
+- `tests/decode.rs` checks mono and stereo streams plus 5.1 and 7.1 streams that only C
+  libopus encodes here. The cases cover SILK, hybrid, CELT, DTX, and packets of 2.5, 10,
+  20, 40, and 60 ms. Each implementation's oracle compares samples at every output rate,
+  through isolated, burst, long, and leading losses, across a reset, and with negative,
+  positive, and extreme output gains. On the clean stream each packet's final range must
+  match the encoder's.
 - `tests/decode_edges.rs`: invalid rates, mappings, buffers, and packets fail alike;
   concealment past 120 ms matches; every self-delimited framing of a multistream packet's
   first stream parses alike; and truncated, corrupted, duration-mismatched, and random 5.1 and
   7.1 packets decode alike, silent channels included, at 8, 16, and 48 kHz.
-- `tests/encode.rs`: every checked implementation encodes moq-audio's settings as C libopus
-  1.6.1 does by its oracle: into the same packets, with the same final ranges, when exact.
+- `tests/encode.rs` checks moq-audio's mono and stereo settings. The exact implementations
+  must produce the same packets and final ranges as scalar C libopus 1.6.1. The others
+  must meet the `Close` bounds above.
 - `tests/encode_controls.rs`: bitrate, signal, and DTX changes mid-stream, invalid bitrates
   among them, code the same packets with the same `OPUS_GET_BITRATE`, `OPUS_GET_IN_DTX`, and
   `OPUS_GET_LOOKAHEAD`; pure tones, impulses, noise, a DC offset, and hard-panned and

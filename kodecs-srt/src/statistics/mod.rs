@@ -2,29 +2,36 @@ pub use super::listener::ListenerStatistics;
 
 use std::time::Duration;
 
-/// SRT provides a powerful set of statistical data on a socket. This data can be used to keep an eye
-/// on a socket's health and track faulty behavior.
+/// Statistics for one side of an SRT connection.
 ///
-/// Statistics are calculated independently on each side (receiver and sender) and are not exchanged
-/// between peers unless explicitly stated.
+/// Packet and byte counts accumulate over the connection. Wire sizes assume 20 bytes
+/// of IPv4, 8 bytes of UDP and 16 bytes of SRT headers, even on IPv6. The buffer
+/// fields describe the last statistics update.
 #[derive(Debug, Eq, PartialEq, Default, Clone)]
 #[non_exhaustive]
 pub struct SocketStatistics {
-	/// The time elapsed, in milliseconds, since the SRT socket was created.
+	/// Time since the connection start time established in the handshake.
 	pub elapsed_time: Duration, // msTimeStamp
 
+	/// Data and control packets handed to the driver for transmission.
 	pub tx_all_packets: u64,
+	/// Data and control packets received from the peer for this socket ID.
 	pub rx_all_packets: u64,
 
+	/// Wire bytes for [`Self::tx_all_packets`].
 	pub tx_all_bytes: u64,
+	/// Wire bytes for [`Self::rx_all_packets`].
 	pub rx_all_bytes: u64,
 
-	/// Data packets encrypted, and decrypted, on an encrypted connection.
+	/// Data packets encrypted for their first transmission.
 	pub tx_encrypted_data: u64,
+	/// Data packets with at least one byte decrypted, including retransmissions.
 	pub rx_decrypted_data: u64,
 
+	/// Corrections to the receiver's estimate of the peer clock.
 	pub rx_clock_adjustments: u64,
 
+	/// ACK2 packets that yielded no round-trip time sample.
 	pub rx_ack2_errors: i64,
 
 	/// Datagrams that did not parse as SRT packets.
@@ -33,85 +40,32 @@ pub struct SocketStatistics {
 	/// connection has no use for, all ignored.
 	pub rx_unsolicited: u64,
 
-	/// The total number of sent DATA packets, including retransmissions ([tx_retransmit_data](#tx_retransmit_data)).
+	/// Data packets handed to the driver, including retransmissions.
 	pub tx_data: u64, // pktSentTotal
 
-	/// The total number of received DATA packets, including retransmissions ([rx_retransmit_data](#tx_retransmit_data)).
+	/// Data packets processed by the receiver, including retransmissions and rejected packets.
 	pub rx_data: u64, // pktRecvTotal
 
-	/// The total number of sent *unique* DATA packets.
-	///
-	/// This value contains only *unique* *original* DATA packets. Retransmitted DATA packets
-	/// ([tx_retransmit_data](#tx_retransmit_data)) are not taken into account.
-	///
-	/// This value corresponds to the number of original DATA packets sent by the SRT sender. It
-	/// counts every packet sent over the network for the first time, and can be calculated as
-	/// follows: `tx_unique_data = tx_data – tx_retransmit_data`. The original DATA packets are sent
-	/// only once.
+	/// Data packets queued for their first transmission.
 	pub tx_unique_data: u64, // pktSentUniqueTotal
 
-	/// The total number of received *unique* original, retransmitted or recovered DATA packets
-	/// *received in time*, *decrypted without errors* and, as a result, scheduled for delivery to
-	/// the upstream application by the SRT receiver.
-	///
-	/// Unique means "first arrived" DATA packets. There is no difference whether a packet is
-	/// original or, in case of loss, retransmitted or recovered by the packet filter. Whichever
-	/// packet comes first is taken into account.
-	///
-	/// This statistic doesn't count
-	///
-	/// - duplicate packets (retransmitted or sent several times by defective hardware/software),
-	/// - arrived too late packets (retransmitted or original packets arrived out of order) that
-	///   were already dropped by the TLPKTDROP mechanism (see [tx_dropped_data](#tx_dropped_data)
-	///   statistic),
-	/// - arrived in time packets, but decrypted with errors (see [rx_decrypt_errors](#rx_decrypt_errors)
-	///   statistic), and, as a result, dropped by the TLPKTDROP mechanism (see [tx_dropped_data](#tx_dropped_data)
-	///   statistic).
+	/// Data packets accepted into the receive buffer, counting only the first successful
+	/// arrival of each sequence number. A retransmission can fill a gap.
 	pub rx_unique_data: u64, // pktRecvUniqueTotal
 
-	/// The total number of data packets considered or reported as lost at the sender side. Does not
-	/// correspond to the packets detected as lost at the receiver side.
-	///
-	/// A packet is considered lost in two cases:
-	/// 1. Sender receives a loss report (NAK) from a receiver.
-	/// 2. Sender initiates retransmission after not receiving an ACK packet for a certain timeout.
-	///
-	/// Refer to `FASTREXMIT` and `LATEREXMIT` algorithms.
+	/// Sent packets still in the buffer that the peer reports missing in a NAK.
+	/// A later NAK can count the same packet again. Retransmission timeouts alone add nothing.
 	pub tx_loss_data: u64, // pktSndLossTotal
 
-	/// The total number of SRT DATA packets detected as presently missing (either reordered or lost)
-	/// at the receiver side.
-	///
-	/// The detection of presently missing packets is triggered by a newly received DATA packet with
-	/// the sequence number `s`. If `s` is greater than the sequence number `next_exp` of the next
-	/// expected packet (`s > next_exp`), the newly arrived packet `s` is considered in-order and
-	/// there is a sequence discontinuity of size `s - next_exp` associated with this packet. The
-	/// presence of sequence discontinuity means that some packets of the original sequence have
-	/// not yet arrived (presently missing), either reordered or lost. Once the sequence discontinuity
-	/// is detected, its size `s - next_exp` is added to `rx_loss_data` statistic. Refer to
-	/// [RFC 4737 - Packet Reordering Metrics](https://tools.ietf.org/html/rfc4737) for details.
-	///
-	/// If the packet `s` is received out of order (`s < next_exp`), the statistic is not affected.
-	///
-	/// Note that only original (not retransmitted) SRT DATA packets are taken into account. Refer to
-	/// [rx_retransmit_data](#rx_retransmit_data) for the formula for obtaining the total number of
-	/// lost retransmitted packets.
+	/// Sequence numbers skipped when a packet opens a gap in the receive buffer.
+	/// Filling a gap later leaves this count unchanged. See [RFC 4737](https://www.rfc-editor.org/rfc/rfc4737.html)
+	/// for the distinction between reordering and loss.
 	pub rx_loss_data: u64, // pktRcvLossTotal
 
-	/// The total number of retransmitted packets sent by the SRT sender.
-	///
-	/// This statistic is not interchangeable with the receiver [rx_retransmit_data](#rx_retransmit_data)
-	/// statistic.
+	/// Data packets queued for retransmission, counting each attempt.
 	pub tx_retransmit_data: u64, // pktRetransTotal
 
-	/// The total number of retransmitted packets registered at the receiver side.
-	///
-	/// This statistic is not interchangeable with the sender [tx_retransmit_data](#tx_retransmit_data)
-	/// statistic.
-	///
-	/// Note that the total number of lost retransmitted packets can be calculated as the total
-	/// number of retransmitted packets sent by receiver minus the total number of retransmitted
-	/// packets registered at the receiver side:  `tx_retransmit_data - rx_retransmit_data`.
+	/// Arrivals marked as retransmissions by the peer, even if the receiver discards them.
 	pub rx_retransmit_data: u64, // pktRcvRetransTotal
 
 	/// The total number of sent ACK (Acknowledgement) control packets.
@@ -120,8 +74,10 @@ pub struct SocketStatistics {
 	/// The total number of received ACK (Acknowledgement) control packets.
 	pub rx_ack: u64, // pktRecvACKTotal
 
+	/// Lightweight acknowledgements included in [`Self::tx_ack`].
 	pub tx_light_ack: u64,
 
+	/// Lightweight acknowledgements included in [`Self::rx_ack`].
 	pub rx_light_ack: u64,
 
 	/// The total number of sent NAK (Negative Acknowledgement) control packets.
@@ -136,18 +92,11 @@ pub struct SocketStatistics {
 	/// The total number of received ACK2 (Acknowledgement Acknowledgement) control packets.
 	pub rx_ack2: u64,
 
-	/// The total number of DATA packets _dropped_ by the SRT sender that have no chance to be
-	/// delivered in time (refer to [TLPKTDROP](https://github.com/Haivision/srt-rfc/blob/master/draft-sharabayko-mops-srt.md#too-late-packet-drop-too-late-packet-drop)
-	/// mechanism).
+	/// Data packets evicted from a full send buffer or discarded by
+	/// [too-late packet drop](https://datatracker.ietf.org/doc/html/draft-sharabayko-srt-00#section-4.6).
 	///
-	/// Packets may be dropped conditionally when both `SRTO_TSBPDMODE` and `SRTO_TLPKTDROP` socket
-	/// options are enabled, refer to [SRT API Socket Options](API-socket-options.md).
-	///
-	/// The delay before TLPKTDROP mechanism is triggered is calculated as follows
-	/// `SRTO_PEERLATENCY + SRTO_SNDDROPDELAY + 2 * interval between sending ACKs`,
-	/// where `SRTO_PEERLATENCY` is the configured SRT latency, `SRTO_SNDDROPDELAY` adds an extra to
-	/// `SRTO_PEERLATENCY` delay, the default `interval between sending ACKs` is 10 milliseconds. The
-	/// minimum delay is `1000 + 2 * interval between sending ACKs` milliseconds.
+	/// When the peer negotiates late drops, the sender drops a message once its oldest
+	/// buffered packet exceeds the greater of one second and 125% of the send TSBPD latency.
 	pub tx_dropped_data: u64, // pktSndDropTotal
 
 	/// Sequences made permanently undeliverable by a drop request or playout skip.
@@ -156,42 +105,36 @@ pub struct SocketStatistics {
 	/// The total number of packets that failed to be decrypted at the receiver side.
 	pub rx_decrypt_errors: u64, // pktRcvUndecryptTotal
 
-	/// Same as [tx_data](#tx_data), but expressed in bytes, including payload and all the headers
-	/// (20 bytes IPv4 + 8 bytes UDP + 16 bytes SRT).
+	/// Wire bytes for [`Self::tx_data`].
 	pub tx_bytes: u64, // byteSentTotal
 
-	/// Same as [rx_data](#rx_data), but expressed in bytes, including payload and all the headers
-	/// (20 bytes IPv4 + 8 bytes UDP + 16 bytes SRT).
+	/// Wire bytes for [`Self::rx_data`].
 	pub rx_bytes: u64, // byteRecvTotal
 
-	/// Same as [rx_unique_data](#tx_unique_data), but expressed in bytes, including payload and all
-	/// the headers (20 bytes IPv4 + 8 bytes UDP + 16 bytes SRT).
+	/// Wire bytes for [`Self::rx_unique_data`].
 	pub rx_unique_bytes: u64, // byteRecvUniqueTotal
 
-	/// Same as [rx_loss_data](#rx_loss_data), but expressed in bytes, including payload and all the
-	/// headers (20 bytes IPv4 + 8 bytes UDP + 16 bytes SRT). Bytes for the presently missing (either
-	/// reordered or lost) packets' payloads are estimated based on the average packet size.
+	/// Estimated wire bytes for [`Self::rx_loss_data`], using the mean size of accepted
+	/// packets at the time each gap opens.
 	pub rx_loss_bytes: u64, // byteRcvLossTotal
 
-	/// Same as [tx_dropped_data](#tx_dropped_data), but expressed in bytes, including payload and
-	/// all the headers (20 bytes IPv4 + 8 bytes UDP + 16 bytes SRT).
+	/// Wire bytes for [`Self::tx_dropped_data`].
 	pub tx_dropped_bytes: u64, // byteSndDropTotal
 
 	/// Estimated wire bytes made permanently undeliverable, using the mean received packet size.
 	pub rx_dropped_bytes: u64,
-	/// Wire bytes received outside the forward receive window.
+	/// Wire bytes for [`Self::rx_rejected_data`].
 	pub rx_rejected_bytes: u64,
-	/// Packet arrivals rejected outside the forward receive window.
+	/// Data packets exceeding the negotiated payload size or the forward receive window.
 	pub rx_rejected_data: u64,
 
-	/// Same as [rx_decrypt_errors](#rx_decrypt_errors), but expressed in bytes, including payload
-	/// and all the headers (20 bytes IPv4 + 8 bytes UDP + 16 bytes SRT).
+	/// Wire bytes for [`Self::rx_decrypt_errors`].
 	pub rx_decrypt_error_bytes: u64, // byteRcvUndecryptTotal
 
 	/// Packets in the sender's buffer, sent or not, that are not yet acknowledged or dropped.
 	pub tx_buffered_data: u64, // pktSndBuf
 
-	/// `tx_buffered_data` in wire bytes.
+	/// Wire bytes for [`Self::tx_buffered_data`].
 	pub tx_buffered_bytes: u64, // byteSndBuf
 
 	/// The timespan of packets in the sender's buffer.
@@ -203,15 +146,8 @@ pub struct SocketStatistics {
 	/// regardless of whether they are ready to play or not.
 	pub rx_acknowledged_time: Duration, // msRcvBuf
 
-	/// The number of packets received but IGNORED due to having arrived too late.
-	///
-	/// Makes sense only if TSBPD and TLPKTDROP are enabled.
-	///
-	/// An offset between sequence numbers of the newly arrived DATA packet and latest acknowledged
-	/// DATA packet is calculated. If the offset is negative, the packet is considered late, meaning
-	/// that it was either already acknowledged or dropped by TSBPD as too late to be delivered.
-	///
-	/// Retransmitted packets can also be considered late.
+	/// Arrivals with sequence numbers behind the start of the receive buffer, including
+	/// retransmissions of packets already released or skipped.
 	pub rx_belated_data: u64, // pktRcvBelated
 }
 
@@ -222,6 +158,7 @@ impl SocketStatistics {
 		self.rx_dropped_data = total;
 	}
 
+	/// Starts all counters and durations at zero.
 	pub fn new() -> Self {
 		Self::default()
 	}

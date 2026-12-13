@@ -2,10 +2,9 @@
 //! each one's [`Oracle`].
 //!
 //! Every implementation sits behind the same [`Decode`] and [`Encode`] traits, built from an
-//! [`Implementation`]: kodecs-opus or C libopus itself. [`stream`] encodes the streams
-//! moq-audio produces, [`Pattern`] loses
-//! and resets them as a network does, and [`decode`] plays one through a decoder the way
-//! moq-audio does, so two implementations' output compares sample for sample.
+//! [`Implementation`], either kodecs-opus or C libopus. [`stream`] generates test streams,
+//! including surround encoded by C libopus. [`decode`] applies the same [`Pattern`] of loss
+//! or resets to each decoder so their output compares sample for sample.
 //!
 //! C libopus loads at runtime from the shared libraries the build script compiles (see
 //! [`libopus`]), so several releases can share one process.
@@ -76,20 +75,26 @@ pub trait Encode {
 /// What a decoder outputs.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct DecoderConfig {
+	/// Output samples per second per channel.
 	pub sample_rate: u32,
+	/// Assignment of decoded streams to output channels.
 	pub mapping: Mapping,
 	/// Output gain in Q7.8 dB, as an OpusHead carries it.
 	pub gain: i16,
 }
 
-/// How an encoder codes, with the settings moq-audio's encoder exposes.
+/// Input format and initial encoder settings.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct EncoderConfig {
+	/// Input samples per second per channel.
 	pub sample_rate: u32,
 	/// 1 or 2, or more for a family 1 surround stream, which only C libopus encodes here.
 	pub channels: u8,
+	/// Tuning fixed when the encoder opens.
 	pub application: Application,
+	/// Hint about the input for the encoder's mode selection.
 	pub signal: Signal,
+	/// Whether to enable discontinuous transmission during silence.
 	pub dtx: bool,
 	/// Bits per second, for the whole stream.
 	pub bitrate: u32,
@@ -341,6 +346,7 @@ pub enum Pattern {
 }
 
 impl Pattern {
+	/// All delivery patterns, including the clean reference.
 	pub const ALL: [Self; 6] = [
 		Self::Clean,
 		Self::Single,

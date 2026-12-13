@@ -41,7 +41,7 @@ Each run, for every row below:
 | kodecs-nvenc | [ViliamVadocz/nvidia-video-codec-sdk](https://github.com/ViliamVadocz/nvidia-video-codec-sdk), and NVIDIA's Video Codec SDK releases | `kodecs-nvenc/README.md` | FFmpeg's `nvenc` and `cuviddec`, the SDK's samples |
 | kodecs-v4l | [raymanfx/libv4l-rs](https://github.com/raymanfx/libv4l-rs) | `kodecs-v4l/README.md` | ChromeOS's `v4l2r`, libcamera |
 | kodecs-rtmp | [KallDrexx/rust-media-libs](https://github.com/KallDrexx/rust-media-libs) | `kodecs-rtmp/src/lib.rs` | FFmpeg's RTMP, Veovera's enhanced-RTMP spec |
-| kodecs-srt | [russelltg/srt-rs](https://github.com/russelltg/srt-rs) | `kodecs-srt/src/lib.rs` | Haivision's libsrt |
+| kodecs-srt | [rosalyntg/srt-rs](https://github.com/rosalyntg/srt-rs) | `kodecs-srt/src/lib.rs` | Haivision's libsrt |
 | kodecs-alsa | [diwic/alsa-rs](https://github.com/diwic/alsa-rs) | `kodecs-alsa/README.md` | cpal's ALSA host |
 | kodecs-pipewire | [pipewire-rs](https://gitlab.freedesktop.org/pipewire/pipewire-rs) | `kodecs-pipewire/README.md` | PipeWire's C examples, OBS's PipeWire capture |
 | kodecs-opus | [xiph/opus](https://github.com/xiph/opus) releases | `kodecs-opus/README.md` | other Rust Opus implementations on crates.io |

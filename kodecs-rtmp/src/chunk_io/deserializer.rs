@@ -81,30 +81,14 @@ impl ChunkDeserializer {
 		}
 	}
 
-	/// Attempts to read a complete RTMP message from the passed in bytes.
+	/// Buffers new bytes and returns the next complete RTMP message, if available.
 	///
-	/// It is normal that one set of bytes will not form a complete RTMP message (or even a
-	/// complete RTMP chunk).  Therefore it can be assumed that the deserializer will store all
-	/// partial message bytes passed into it and the same bytes should not be passed in repeatedly,
-	/// otherwise deserialization errors will most likely occur.
+	/// Pass each byte once. After `Ok(Some(message))`, process the message and call again
+	/// with an empty slice. After `Ok(None)`, supply more bytes. An error ends decoding
+	/// for this connection and subsequent calls return [`ChunkDeserializationError::Poisoned`].
 	///
-	/// If the bytes that were passed in did not form a complete RTMP message, then the bytes are
-	/// added to an internal buffer for storage and `Ok(None)` is returned while it waits for
-	/// the next `get_next_message()` call to complete the message.
-	///
-	/// If the bytes that were passed in formed multiple RTMP messages than only the first message
-	/// is deserialized and any subsequent messages are not read until the next `get_next_message()`
-	/// call.
-	///
-	/// This is important because if the peer sends a `SetChunkSize` message (meaning it will
-	/// change the maximum size of RTMP chunks it sends) you must process that message and call
-	/// the `set_max_chunk_size()` method prior to the next `get_next_message()` call.   Otherwise
-	/// if the peer sends a chunk larger than the previous max chunk size the message will not be
-	/// deserialized properly (and most likely errors will occur).
-	///
-	/// It is expected that consumers will call `get_next_message()` in a loop until `None` is
-	/// returned.  Since it is important not to keep sending it the same bytes over and over again
-	/// an empty slice must be passed in for subsequent calls.
+	/// On `SetChunkSize`, call [`Self::set_max_chunk_size`] before the next call. Even
+	/// bytes already buffered may use the new chunk size.
 	///
 	/// A message that arrived in one chunk shares the deserializer's input buffer rather than
 	/// being copied, so holding its payload keeps that whole buffer allocated. Copy a payload
@@ -217,7 +201,7 @@ impl ChunkDeserializer {
 	/// of bytes that fit into the max chunk size value.  Therefore, the sender and the receiver
 	/// must be exactly in tune as to what max chunk size they are utilizing.  Any mismatch will
 	/// cause errors in the deserialization process, as it will expect split chunks where there
-	/// are noone, or encounter a split chunk where it wasn't expecting one.
+	/// are none, or encounter a split chunk where it wasn't expecting one.
 	///
 	/// This method should almost always be called only in reaction to receiving a `SetChunkSize`
 	/// message from the other end.

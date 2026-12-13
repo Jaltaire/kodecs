@@ -118,12 +118,16 @@ struct Inner {
 /// Error type for `Display::open_drm_display`.
 #[derive(Debug, Error)]
 pub enum OpenDrmDisplayError {
+	/// The loader could not open libva or resolve a required symbol.
 	#[error("libva could not be loaded: {0}")]
 	LibvaUnavailable(LoadError),
+	/// Opening the DRM device for reading and writing failed.
 	#[error("cannot open DRM device: {0}")]
 	DeviceOpen(io::Error),
+	/// libva returned no display for the open device.
 	#[error("vaGetDisplayDRM returned NULL")]
 	VaGetDisplayDrm,
+	/// The driver failed to initialize the display.
 	#[error("call to vaInitialize failed: {0}")]
 	VaInitialize(VaError),
 }
@@ -215,12 +219,7 @@ impl Display {
 		})
 	}
 
-	/// Returns a string describing some aspects of the VA implemenation on the specific hardware
-	/// accelerator used by this display. Wrapper over `vaQueryVendorString`.
-	///
-	/// The format of the returned string is vendor specific and at the discretion of the
-	/// implementer. e.g. for the Intel GMA500 implementation, an example would be: `Intel GMA500 -
-	/// 2.0.0.32L.0005`.
+	/// Returns the driver identification string from `vaQueryVendorString` in the vendor's format.
 	pub fn query_vendor_string(&self) -> std::result::Result<String, &'static str> {
 		// Safe because `self` represents a valid VADisplay.
 		let vendor_string = unsafe { self.api().vaQueryVendorString(self.handle()) };
@@ -282,7 +281,6 @@ impl Display {
 	/// * `width` - Width for the create surfaces
 	/// * `height` - Height for the created surfaces
 	/// * `usage_hint` - Optional hint of intended usage to optimize allocation (e.g. tiling)
-	/// * `num_surfaces` - Number of surfaces to create
 	/// * `descriptors` - Memory descriptors used as surface memory backing.
 	///
 	/// # Return value

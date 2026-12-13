@@ -218,6 +218,7 @@ impl<D: SurfaceMemoryDescriptor> Surface<D> {
 		Ok(surfaces)
 	}
 
+	/// The display that created this surface.
 	pub fn display(&self) -> &Display {
 		&self.display
 	}
@@ -248,7 +249,9 @@ impl<D: SurfaceMemoryDescriptor> Surface<D> {
 		(self.width, self.height)
 	}
 
-	/// Returns a PRIME descriptor for this surface.
+	/// Exports the surface for reading, with its planes composed into layers.
+	///
+	/// Call [`Self::sync`] before reading the exported memory if the GPU may still be writing it.
 	pub fn export_prime(&self) -> Result<DrmPrimeSurfaceDescriptor, VaError> {
 		let mut desc: bindings::VADRMPRIMESurfaceDescriptor = Default::default();
 
@@ -343,28 +346,41 @@ impl<D: SurfaceMemoryDescriptor> Drop for Surface<D> {
 	}
 }
 
-/// Safe wrapper for the `object` member of `VADRMPRIMESurfaceDescriptor`.
+/// One DMA-BUF backing an exported surface.
 pub struct DrmPrimeSurfaceDescriptorObject {
+	/// Owned handle to the buffer.
 	pub fd: OwnedFd,
+	/// Buffer size in bytes.
 	pub size: u32,
+	/// DRM modifier describing the memory layout, such as tiling or compression.
 	pub drm_format_modifier: u64,
 }
 
-/// Safe wrapper for the `layers` member of `VADRMPRIMESurfaceDescriptor`.
+/// One DRM image and the location of each of its planes.
 pub struct DrmPrimeSurfaceDescriptorLayer {
+	/// DRM fourcc for this layer.
 	pub drm_format: u32,
+	/// Number of valid entries at the start of each plane array.
 	pub num_planes: u32,
+	/// Index of each plane's DMA-BUF in [`DrmPrimeSurfaceDescriptor::objects`].
 	pub object_index: [u8; 4],
+	/// Byte offset of each plane within its DMA-BUF.
 	pub offset: [u32; 4],
+	/// Row stride in bytes for each plane.
 	pub pitch: [u32; 4],
 }
 
-/// Safe wrapper around `VADRMPRIMESurfaceDescriptor`.
+/// A surface exported by [`Surface::export_prime`].
 pub struct DrmPrimeSurfaceDescriptor {
+	/// VA fourcc for the whole surface.
 	pub fourcc: u32,
+	/// Surface width in pixels.
 	pub width: u32,
+	/// Surface height in pixels.
 	pub height: u32,
+	/// DMA-BUFs that own the storage for the planes.
 	pub objects: Vec<DrmPrimeSurfaceDescriptorObject>,
+	/// Images describing how to read the planes from [`Self::objects`].
 	pub layers: Vec<DrmPrimeSurfaceDescriptorLayer>,
 }
 

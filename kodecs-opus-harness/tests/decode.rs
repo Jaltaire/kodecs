@@ -1,6 +1,6 @@
-//! Every checked implementation decodes moq-audio's streams, clean, lost (from the first packet
-//! on), and reset, at every output rate and gain, as C libopus 1.6.1 does by its oracle, with
-//! the encoder's final range after every packet.
+//! Compare every checked decoder with C libopus 1.6.1 under its oracle, including surround,
+//! packet loss, resets, and output gain. Check each packet's final range against the
+//! encoder's on the clean stream.
 
 use kodecs_opus_harness::stream::{Mode, SPECS, Stream};
 use kodecs_opus_harness::{DecoderConfig, Diff, Implementation, MAX_FRAME, Mapping, Pattern, Version, decode};

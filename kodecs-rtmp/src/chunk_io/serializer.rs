@@ -14,11 +14,7 @@ const MAX_HEADER_LENGTH: usize = 16;
 /// A type 3 continuation's basic header and extended timestamp.
 const MAX_CONTINUATION_HEADER_LENGTH: usize = 5;
 
-/// An outbound data packet containing the at least one RTMP chunk with a single RTMP message.
-/// The packet can be flagged as droppable because video and audio packets may be allowed to be
-/// dropped if there is not enough bandwidth for the current bitrate.  This allows live video
-/// to be kept in real time and to prevent getting backed up when redistributing live video when
-/// the network conditions don't allow the current bitrate.
+/// All chunks of one outbound RTMP message, in wire order.
 #[derive(Debug, PartialEq)]
 pub struct Packet {
 	/// The serialized chunks, ready to write to the peer in order.
@@ -82,27 +78,16 @@ impl ChunkSerializer {
 		Ok(packet)
 	}
 
-	/// Turns an RTMP message payload into binary data (representing RTMP chunks) that can be
-	/// sent over the network.
+	/// Serializes a message into one or more RTMP chunks.
 	///
-	/// The RTMP chunk format has a basic form of header compression it utilizes.  If a chunk
-	/// is sent with some header information, and the next chunk to be generated has a lot of
-	/// similar header information, than the subsequent chunk can ommit some information and flag
-	/// itself as requiring information from the previous chunk.
+	/// The first chunk can reuse header fields from the preceding message on its chunk
+	/// stream. Set `force_uncompressed` for peers that require a full type 0 header.
+	/// Continuation chunks always use type 3.
 	///
-	/// This compression can be bypassed for the message's first chunk by setting
-	/// `force_uncompressed` to `true`; continuation chunks are always type 3.  This is
-	/// required in certain circumstances, as some encoders or video players require the initial
-	/// RTMP messages (after the handshake) to always be type 0 chunks (uncompressed).  The reason
-	/// for this is unclear, but in these circumstances the clients or servers will not work
-	/// properly without it.
-	///
-	/// If the message to be serialized is a video or audio data message, and it's not a a/v header,
-	/// then it can be safe to set `can_be_dropped` to `true`.  This will mark the packet so that
-	/// the network transport mechanisms can make a decision if the packet should be dropped (if
-	/// there's not enough bandwidth to keep the stream in real time) or if it should be enqueued
-	/// even if backlogged.   Setting this to `true` makes sure that if the packet is dropped that
-	/// the receiver will not have deserialization problems on any subsequent RTMP chunks.
+	/// Set `can_be_dropped` only for media the peer can afford to miss. Keep it
+	/// false for control messages and codec sequence headers such as AVC and AAC.
+	/// After a droppable packet, the next message on this chunk stream uses a
+	/// full header so the peer can parse it even if the caller skips this packet.
 	pub fn serialize(
 		&mut self,
 		message: &MessagePayload,

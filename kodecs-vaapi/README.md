@@ -11,17 +11,19 @@ derived from
 [discord/cros-libva @ discord-0.0.13](https://github.com/discord/cros-libva/tree/discord-0.0.13)
 and
 [discord/cros-codecs @ discord-0.0.5](https://github.com/discord/cros-codecs/tree/discord-0.0.5)
-(both BSD-3-Clause), themselves forks of Intel's
-[cros-libva](https://github.com/intel/cros-libva) (ChromiumOS).
+(both BSD-3-Clause), themselves forks of ChromiumOS's
+[cros-libva](https://github.com/chromeos/cros-libva) and
+[cros-codecs](https://github.com/chromeos/cros-codecs), respectively.
 
-It gives `moq-video` a thin VA-API codec instead of a multi-backend framework.
-It lived in [moq-dev/vaapi](https://github.com/moq-dev/vaapi) through 0.2.1.
+`moq-video` uses this crate for its VA-API backend. See the [migration guide](MIGRATE.md)
+when upgrading from [`moq-vaapi`](https://github.com/moq-dev/vaapi).
 
 ## What it does
 
 - **H.264 and H.265 encode** over VA-API: an Annex-B elementary stream out
-  (packed parameter sets, low-latency IPPP, CBR rate control whose bitrate can
-  change between frames, the color space labelled in the VUI). H.265 is Main
+  (packed parameter sets, low-latency IPPP, the color space labelled in the VUI).
+  The encoder uses VBR with equal target and peak rates on Intel iHD when
+  available, and CBR otherwise. The bitrate can change between frames. H.265 is Main
   profile with its VPS, SPS, PPS, and slice headers written here, its coding
   tools following what the driver reports, and its coded size following the
   driver's surface alignment, so the crop holds on radeonsi, which rewrites the
@@ -36,8 +38,8 @@ It lived in [moq-dev/vaapi](https://github.com/moq-dev/vaapi) through 0.2.1.
   to within a few code values. Run these tests for both codecs with
   `just vaapi`, which runs them on each Intel and AMD render node in turn. Both codecs pass them on Intel
   Arrow Lake (iHD 26.3.5) and AMD Radeon RX 9070 (radeonsi, Mesa 26.2.5),
-  where the stream also holds within a quarter of its bitrate from 2 Mbps down
-  to 250 kbps.
+  where the test checks that the settled rate stays at most 25% above target
+  before and after a change from 2 Mbps to 250 kbps.
 - **DMA-BUF import and video post-processing.** `dmabuf` wraps a DRM PRIME
   buffer as a surface without copying it; `vpp` blits one surface into another
   through `VAEntrypointVideoProc`, scaling, converting, and re-tiling on the

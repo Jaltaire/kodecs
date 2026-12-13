@@ -40,7 +40,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Breaking:** `Direction::input()`, `Direction::output()`, `PCM::state_raw()`, and the
   `config` module (`update`, `update_free_global`). See [MIGRATE.md](MIGRATE.md).
 
-## [0.1.1](https://github.com/moq-dev/kodecs/compare/kodecs-alsa-v0.1.0...kodecs-alsa-v0.1.1) - 2026-12-05
+## [0.1.1](https://github.com/moq-dev/kodecs/compare/162e67b9341e716b18ca24858a05274e3988b5f2...kodecs-alsa-v0.1.1) - 2026-12-05
 
 ### Other
 

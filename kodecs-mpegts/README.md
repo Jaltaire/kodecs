@@ -8,8 +8,11 @@ sections and PES, recovers PCR timing and schedules output on a T-STD grid.
 
 Feed [`Demux`] one chunk at a time with its monotonic arrival and optional
 sender wall time. Drain whole packets before discarding the consumed prefix.
-For inputs that may use 192- or 204-byte packets, call [`Framer::probe`] on
-the opening bytes first.
+If the packet size is unknown, collect the opening bytes in a scratch buffer
+and call [`Framer::probe`] as more arrive. It discards leading junk, returns
+`Ok(true)` for 188-byte framing and rejects 192- and 204-byte framing.
+If it still returns `Ok(false)` at end of input, call it once more with
+`eof = true` so two sync bytes can establish the packet size on short streams.
 
 ```rust
 use kodecs_mpegts::{Arrival, Demux, NULL_PACKET, pcr_packet};
