@@ -1,8 +1,8 @@
 //! Live interop over loopback UDP with libsrt's `srt-live-transmit` and FFmpeg: this crate's
 //! caller and listener, each sending and receiving, in the clear and under AES-128, 192, and
 //! 256 with keys rotated every few hundred packets, over IPv4 and IPv6, through a socket that
-//! drops one datagram of media from each libsrt and FFmpeg sender ([`DROPPED`]) and can
-//! drop a share of all datagrams each way ([`LOSS`], none yet), plus stream id access control
+//! drops one datagram of media from each libsrt and FFmpeg sender ([`DROPPED`]) and a
+//! share of all datagrams each way ([`LOSS`]), plus stream id access control
 //! and the reasons each side gives for a refusal.
 //!
 //! Ignored, as they need `srt-live-transmit` and `ffmpeg` on `PATH`; run them with
@@ -431,16 +431,15 @@ impl Peer {
 		}
 	}
 
-	/// Block until a line of its stderr contains `needle`, within [`TIMEOUT`].
-	fn wait_for(&mut self, needle: &str) {
-		let deadline = std::time::Instant::now() + TIMEOUT;
-		while !self.log.iter().any(|line| line.contains(needle)) {
-			let wait = deadline.saturating_duration_since(std::time::Instant::now());
-			match self.stderr.recv_timeout(wait) {
-				Ok(line) => self.log.push(line),
-				Err(error) => panic!("no {needle:?} on stderr ({error}): {:?}", self.log),
-			}
-		}
+	/// The lines of its stderr so far.
+	fn log(&mut self) -> &[String] {
+		self.log.extend(self.stderr.try_iter());
+		&self.log
+	}
+
+	/// Whether a line of its stderr so far contains `needle`.
+	fn logged(&mut self, needle: &str) -> bool {
+		self.log().iter().any(|line| line.contains(needle))
 	}
 
 	/// `srt-live-transmit` from `input` to `output`, exiting once its connection ends.
@@ -519,10 +518,8 @@ fn matrix() -> impl Iterator<Item = (Family, Cipher, u64)> {
 		.map(|((family, cipher), seed)| (family, cipher, seed))
 }
 
-/// The share of datagrams each socket drops each way. None yet: at 5%, libsrt 1.5.6's receiver
-/// takes some of our retransmissions as belated and drops them, and a lost tail from its
-/// sender is never recovered (/quest/m1/kodecs-srt-libsrt-loss-recovery.md).
-const LOSS: f64 = 0.0;
+/// The share of datagrams each socket drops each way.
+const LOSS: f64 = 0.05;
 
 /// Our caller sends to `srt-live-transmit` listening, which writes what it receives to stdout.
 #[test]
@@ -569,9 +566,8 @@ fn listener_receives_from_a_libsrt_caller() {
 		let connection = listen(&mut socket, cipher.options(MediaDirection::Receive))
 			.unwrap_or_else(|reason| panic!("{family:?} {cipher:?}: {reason:?}"));
 		// libsrt's caller discards what it reads before it connects.
-		peer.wait_for(CONNECTED);
-		peer.feed(padded(&expected));
-		let received = transfer_until(&mut socket, connection, expected.len(), &mut peer);
+		let input = Some(padded(&expected));
+		let received = transfer_until(&mut socket, connection, expected.len(), &mut peer, input);
 		let received = concat(&received);
 		let prefix = received.get(..expected.len()).unwrap_or(&received);
 		assert_same(prefix, &expected, &format!("{family:?} {cipher:?}"));
@@ -591,20 +587,32 @@ fn assert_same(received: &[u8], sent: &[u8], case: &str) {
 	);
 }
 
-/// Receive from a peer until `length` bytes arrive, then let it end the stream.
-fn transfer_until(socket: &mut Socket, connection: Connection, length: usize, peer: &mut Peer) -> Vec<Bytes> {
+/// Receive from a peer until `length` bytes arrive, then let it end the stream, feeding `input` to
+/// its stdin once it logs [`CONNECTED`]. Its log is watched here rather than before, so a
+/// conclusion request it retransmits, when our response is lost, is still answered.
+fn transfer_until(
+	socket: &mut Socket,
+	connection: Connection,
+	length: usize,
+	peer: &mut Peer,
+	mut input: Option<Vec<u8>>,
+) -> Vec<Bytes> {
 	// srt-live-transmit holds its connection open past the end of its input, so once everything
 	// arrived, end its input and close ours, which its exit then follows.
 	let mut connection = DuplexConnection::new(connection);
 	let mut received = Vec::new();
 	let mut total = 0;
-	let mut input = ConnectionInput::Timer;
+	let mut event = ConnectionInput::Timer;
 	loop {
 		assert!(
 			!socket.timed_out(),
-			"{total} of {length} bytes arrived, and the connection stayed open"
+			"{total} of {length} bytes arrived, and the connection stayed open: {:?}",
+			peer.log()
 		);
-		input = match connection.handle_input(socket.now(), input) {
+		if input.is_some() && peer.logged(CONNECTED) {
+			peer.feed(input.take().unwrap());
+		}
+		event = match connection.handle_input(socket.now(), event) {
 			ConnectionAction::SendPacket(packet) => {
 				socket.send(&packet);
 				ConnectionInput::PacketSent
@@ -656,9 +664,8 @@ fn caller_receives_from_a_libsrt_listener() {
 		let connection = call(&mut socket, remote, cipher.options(MediaDirection::Receive), None)
 			.unwrap_or_else(|reject| panic!("{family:?} {cipher:?}: {reject:?}"));
 		// libsrt's listener discards what it reads before a caller connects.
-		peer.wait_for(CONNECTED);
-		peer.feed(padded(&expected));
-		let received = transfer_until(&mut socket, connection, expected.len(), &mut peer);
+		let input = Some(padded(&expected));
+		let received = transfer_until(&mut socket, connection, expected.len(), &mut peer, input);
 		let received = concat(&received);
 		let prefix = received.get(..expected.len()).unwrap_or(&received);
 		assert_same(prefix, &expected, &format!("{family:?} {cipher:?}"));
@@ -807,7 +814,33 @@ fn ffmpeg_query(cipher: Cipher) -> String {
 	query
 }
 
-/// FFmpeg publishes MPEG-TS to our listener, and every packet it muxed arrives.
+/// FFmpeg sending `source` to `url` live, twice over: libsrt's live mode closes without waiting
+/// for an acknowledgement, abandoning a lost last packet, so the second pass is the trailer it
+/// may abandon, as [`padded`] is for srt-live-transmit.
+fn ffmpeg_sends(source: &Path, url: &str) -> Peer {
+	ffmpeg(&[
+		"-re",
+		"-stream_loop",
+		"1",
+		"-i",
+		source.to_str().unwrap(),
+		"-c",
+		"copy",
+		"-f",
+		"mpegts",
+		url,
+	])
+}
+
+/// Assert that the frames remuxed from `received` begin with every frame of `source`.
+fn assert_frames_begin(received: &Path, source: &Path, case: &str) {
+	let (received, source) = (frames(received), frames(source));
+	let length = source.lines().count();
+	let prefix: Vec<_> = received.lines().take(length).collect();
+	assert_eq!(prefix, source.lines().collect::<Vec<_>>(), "{case}");
+}
+
+/// FFmpeg publishes MPEG-TS to our listener, and every packet of its first pass arrives.
 #[test]
 #[ignore = "requires ffmpeg"]
 fn ffmpeg_publishes_to_the_listener() {
@@ -821,25 +854,16 @@ fn ffmpeg_publishes_to_the_listener() {
 			socket.port(),
 			ffmpeg_query(cipher)
 		);
-		let mut peer = ffmpeg(&[
-			"-re",
-			"-i",
-			source.to_str().unwrap(),
-			"-c",
-			"copy",
-			"-f",
-			"mpegts",
-			&url,
-		]);
+		let mut peer = ffmpeg_sends(&source, &url);
 		let connection = listen(&mut socket, cipher.options(MediaDirection::Receive))
 			.unwrap_or_else(|reason| panic!("{cipher:?}: {reason:?}"));
 		// FFmpeg remuxes, so the stream is not byte for byte the file; read until it ends.
-		let received = transfer_until(&mut socket, connection, usize::MAX, &mut peer);
+		let received = transfer_until(&mut socket, connection, usize::MAX, &mut peer, None);
 		let output = peer.wait();
 		assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stderr));
 		let file = dir.join("received.ts");
 		std::fs::write(&file, concat(&received)).unwrap();
-		assert_eq!(frames(&file), frames(&source), "{cipher:?}");
+		assert_frames_begin(&file, &source, &format!("{cipher:?}"));
 		assert!(concat(&received).len() >= expected.len() / 2);
 	}
 }
@@ -868,7 +892,8 @@ fn caller_publishes_to_ffmpeg() {
 	}
 }
 
-/// `ffmpeg -listen` serves an MPEG-TS file to our caller, and every packet it muxed arrives.
+/// `ffmpeg -listen` serves an MPEG-TS file to our caller, and every packet of its first pass
+/// arrives.
 #[test]
 #[ignore = "requires ffmpeg"]
 fn caller_plays_from_ffmpeg() {
@@ -877,26 +902,17 @@ fn caller_plays_from_ffmpeg() {
 	for (cipher, seed) in [(Cipher::Clear, 50), (Cipher::Aes(KeySize::AES192), 51)] {
 		let port = free_port(Family::V4);
 		let url = format!("srt://127.0.0.1:{port}?mode=listener&{}", ffmpeg_query(cipher));
-		let mut peer = ffmpeg(&[
-			"-re",
-			"-i",
-			source.to_str().unwrap(),
-			"-c",
-			"copy",
-			"-f",
-			"mpegts",
-			&url,
-		]);
+		let mut peer = ffmpeg_sends(&source, &url);
 		let mut socket = Socket::bind(Family::V4, LOSS, seed).drop_data(DROPPED);
 		let remote = SocketAddr::new(Family::V4.loopback(), port);
 		let connection = call(&mut socket, remote, cipher.options(MediaDirection::Receive), None)
 			.unwrap_or_else(|reject| panic!("{cipher:?}: {reject:?}"));
-		let received = transfer_until(&mut socket, connection, usize::MAX, &mut peer);
+		let received = transfer_until(&mut socket, connection, usize::MAX, &mut peer, None);
 		let output = peer.wait();
 		assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stderr));
 		let file = dir.join("received.ts");
 		std::fs::write(&file, concat(&received)).unwrap();
-		assert_eq!(frames(&file), frames(&source), "{cipher:?}");
+		assert_frames_begin(&file, &source, &format!("{cipher:?}"));
 	}
 }
 

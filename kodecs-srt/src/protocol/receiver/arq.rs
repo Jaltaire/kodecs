@@ -16,7 +16,7 @@ use crate::{
 			history::AckHistoryWindow,
 			time::ClockAdjustment,
 		},
-		time::Rtt,
+		time::{Rtt, RttEstimate},
 	},
 };
 
@@ -166,7 +166,7 @@ pub(crate) struct AutomaticRepeatRequestAlgorithm {
 	/// one if no more free space in the array.
 	ack_history_window: AckHistoryWindow,
 
-	rtt: Rtt,
+	rtt: RttEstimate,
 
 	/// The most loss list entries a NAK carries: as many as fit the negotiated payload.
 	nak_capacity: usize,
@@ -214,7 +214,7 @@ impl AutomaticRepeatRequestAlgorithm {
 				buffer_size_packets,
 			),
 			ack_history_window: AckHistoryWindow::new(tsbpd_latency, init_seq_num),
-			rtt,
+			rtt: RttEstimate::Guessed(rtt),
 			// A range takes two entries, so a NAK always fits one.
 			nak_capacity: nak_capacity.max(2),
 		}
@@ -266,7 +266,7 @@ impl AutomaticRepeatRequestAlgorithm {
 
 		let (fasn, dsn) =
 			self.ack_history_window
-				.next_full_ack(now, self.rtt.mean(), self.receive_buffer.next_ack_dsn())?;
+				.next_full_ack(now, self.rtt.rtt().mean(), self.receive_buffer.next_ack_dsn())?;
 
 		let arrival_speed = self.arrival_speed.calculate();
 		let estimated_link_capacity = arrival_speed.and(self.link_capacity_estimate.calculate());
@@ -274,7 +274,7 @@ impl AutomaticRepeatRequestAlgorithm {
 		// The wire carries each rate only after the ones before it, so the byte rate goes only
 		// with a link capacity, and that only with a packet rate.
 		let statistics = AckStatistics {
-			rtt: self.rtt,
+			rtt: *self.rtt.rtt(),
 			buffer_available: self.receive_buffer.buffer_available() as u32,
 			packet_receive_rate: arrival_speed.map(|(packets, _)| packets),
 			estimated_link_capacity,
@@ -286,7 +286,7 @@ impl AutomaticRepeatRequestAlgorithm {
 
 	pub(crate) fn on_nak_event(&mut self, now: Instant) -> Option<CompressedLossList> {
 		self.receive_buffer
-			.prepare_loss_list(now, self.rtt.mean(), self.nak_capacity)
+			.prepare_loss_list(now, self.rtt.rtt().mean(), self.nak_capacity)
 	}
 
 	pub(crate) fn handle_data_packet(
@@ -331,8 +331,10 @@ impl AutomaticRepeatRequestAlgorithm {
 			//    , and update the RTT value as: RTT = (RTT * 7 +
 			//    rtt) / 8
 			// 4) Update RTTVar by: RTTVar = (RTTVar * 3 + abs(RTT - rtt)) / 4.
+			//
+			// The first sample replaces the handshake's guess instead.
 			self.rtt.update(rtt);
-			Some(&self.rtt)
+			Some(self.rtt.rtt())
 		} else {
 			None
 		}

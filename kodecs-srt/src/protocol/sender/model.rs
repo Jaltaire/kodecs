@@ -21,8 +21,10 @@ const LATENCY: Duration = Duration::from_millis(60);
 /// The last instant the application sends by.
 const SENDING: Instant = Instant::from_elapsed(Duration::from_millis(40));
 /// How long after its last packet the model runs: the latency, then retransmissions' time to
-/// be released or dropped.
-const SETTLING: Duration = Duration::from_millis(200);
+/// be released or dropped. A lost last packet waits out a retransmission timeout, which the
+/// first RTT sample sets from a round trip of whole ticks: 40 ms at a tick's delay makes it
+/// 40 + 4 × 20 + 2 × 10 = 140 ms, before the retransmission's and its ACK's round trips.
+const SETTLING: Duration = Duration::from_millis(300);
 /// Messages each direction holds in flight.
 const IN_FLIGHT: usize = 3;
 

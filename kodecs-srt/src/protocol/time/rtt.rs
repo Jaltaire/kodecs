@@ -48,6 +48,15 @@ impl Rtt {
 		self.variance = TimeSpan::from_micros(variance as i32);
 	}
 
+	/// The estimate from a first sample alone, as libsrt starts from one: the sample as the
+	/// mean, and half of it as the variance.
+	fn sampled(rtt: TimeSpan) -> Self {
+		Self {
+			mean: rtt,
+			variance: rtt / 2,
+		}
+	}
+
 	pub(crate) fn mean(&self) -> TimeSpan {
 		self.mean
 	}
@@ -62,5 +71,31 @@ impl Rtt {
 
 	pub(crate) fn variance_as_duration(&self) -> Duration {
 		self.variance.as_duration()
+	}
+}
+
+/// A side's own RTT estimate: the handshake's guess until the first sample replaces it, as
+/// libsrt's does. Folded in at an eighth, a sample would leave libsrt's 100 ms guess pacing the
+/// NAKs for dozens of ACKs, past a live stream's latency.
+#[derive(Debug, Eq, PartialEq, Clone, Copy, Hash)]
+pub(crate) enum RttEstimate {
+	Guessed(Rtt),
+	Sampled(Rtt),
+}
+
+impl RttEstimate {
+	pub(crate) fn rtt(&self) -> &Rtt {
+		match self {
+			RttEstimate::Guessed(rtt) | RttEstimate::Sampled(rtt) => rtt,
+		}
+	}
+
+	/// Takes in a sample, ignoring a negative one.
+	pub(crate) fn update(&mut self, sample: TimeSpan) {
+		match self {
+			_ if sample < TimeSpan::ZERO => {}
+			RttEstimate::Guessed(_) => *self = RttEstimate::Sampled(Rtt::sampled(sample)),
+			RttEstimate::Sampled(rtt) => rtt.update(sample),
+		}
 	}
 }

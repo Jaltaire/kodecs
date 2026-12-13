@@ -47,9 +47,17 @@ pub(super) struct SendBuffer {
 	rtt: Rtt,
 	/// The longest retransmission timeout, whatever RTT the peer reports.
 	max_rto: Duration,
-	/// Each sent packet's retransmission deadline on the driver's clock, and its ordinal: the
-	/// [`SendBufferEntry::rto`]s, earliest first.
-	rto_queue: BTreeSet<(Instant, u64)>,
+	/// Each sent packet's transmit count, last transmission, and ordinal: the
+	/// [`SendBufferEntry::sent`]s. A packet's retransmission deadline follows from these and the
+	/// RTT at the time it is checked, unless the one it was armed with is earlier: a packet sent
+	/// on the handshake's initial estimate would otherwise wait out that estimate however fast
+	/// the link proves to be, past the peer's latency. Within one transmit count the deadline
+	/// orders by the last transmission, so the earliest is among each count's first.
+	rto_queue: BTreeSet<(u32, Instant, u64)>,
+	/// Each sent packet's deadline on the RTT when it was last sent, and its ordinal: a packet is
+	/// resent by the earlier of this and its deadline on the current RTT, so a higher RTT
+	/// reported after it was sent, such as a peer's unmeasured guess, never postpones it.
+	armed_queue: BTreeSet<(Instant, u64)>,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq, Hash)]
@@ -58,9 +66,16 @@ struct SendBufferEntry {
 	packet: DataPacket,
 	// this is transmit count, including the one that may be lost
 	// ie, the first time a packet is sent, this is one
-	transmit_count: i32,
-	/// Its retransmission deadline, once sent.
-	rto: Option<Instant>,
+	transmit_count: u32,
+	/// When it was last sent, once it has been.
+	sent: Option<Sent>,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Hash)]
+struct Sent {
+	at: Instant,
+	/// The retransmission deadline on the RTT at the time.
+	armed: Instant,
 }
 
 type DroppedPackets = (PacketCount, ByteCount);
@@ -89,6 +104,7 @@ impl SendBuffer {
 			rtt: Rtt::initial(settings.rtt),
 			max_rto: settings.peer_idle_timeout,
 			rto_queue: Default::default(),
+			armed_queue: Default::default(),
 		}
 	}
 
@@ -108,7 +124,7 @@ impl SendBuffer {
 			ordinal,
 			packet,
 			transmit_count: 0,
-			rto: None,
+			sent: None,
 		});
 
 		result
@@ -132,8 +148,39 @@ impl SendBuffer {
 
 	/// The earliest retransmission timeout or late packet drop, whatever the flow window.
 	pub(super) fn next_deadline(&self, now: Instant) -> Option<Instant> {
-		let rto = self.rto_queue.first().map(|(rto, _)| *rto);
+		let rto = self.next_rto().map(|(rto, _)| rto);
 		[rto, self.next_drop(now)].into_iter().flatten().min()
+	}
+
+	/// How long after its `count`th transmission a packet is resent: RTT + 4 * RTTVar + 2 * SYN,
+	/// and each retransmission backs off by another multiple. The peer reports the RTT, so
+	/// however long it claims, a lost packet is resent before the peer could have gone idle.
+	fn retransmission_timeout(&self, count: u32) -> Duration {
+		let base = self
+			.rtt
+			.mean_as_duration()
+			.saturating_add(self.rtt.variance_as_duration().saturating_mul(4))
+			.saturating_add(2 * Timers::SYN);
+		let rto = match count {
+			0 | 1 => base,
+			count => base.saturating_mul(count - 1).saturating_add(Timers::SYN),
+		};
+		rto.min(self.max_rto)
+	}
+
+	/// The earliest retransmission deadline, and the ordinal of the packet it is for.
+	fn next_rto(&self) -> Option<(Instant, u64)> {
+		let mut next = self.armed_queue.first().copied();
+		let mut first = self.rto_queue.first();
+		while let Some(&(count, sent, ordinal)) = first {
+			let due = (sent.saturating_add(self.retransmission_timeout(count)), ordinal);
+			next = Some(next.map_or(due, |next| next.min(due)));
+			// The next transmit count's first packet.
+			first = count
+				.checked_add(1)
+				.and_then(|count| self.rto_queue.range((count, Instant::ZERO, 0)..).next());
+		}
+		next
 	}
 
 	/// When the oldest packet becomes too late to deliver: a microsecond past its latency
@@ -311,7 +358,7 @@ impl SendBuffer {
 	}
 
 	fn send_next_rto_packet(&mut self, now: Instant) -> Option<DataPacket> {
-		let &(_, ordinal) = self.rto_queue.first().filter(|(rto, _)| *rto <= now)?;
+		let (_, ordinal) = self.next_rto().filter(|(rto, _)| *rto <= now)?;
 		let index = self
 			.index_of(ordinal)
 			.expect("retransmission timers are for buffered packets");
@@ -325,33 +372,24 @@ impl SendBuffer {
 	}
 
 	// All packets that are sent go through this function
-	// It records transmit count and sets the per entry RTO timer
+	// It records transmit count and arms the per entry RTO timer
 	fn send_packet(&mut self, now: Instant, index: usize) -> Option<DataPacket> {
+		let count = self.buffer.get(index)?.transmit_count.saturating_add(1);
+		let armed = now.saturating_add(self.retransmission_timeout(count));
 		let entry = self.buffer.get_mut(index)?;
-
-		// RTT + 4 * RTTVar + 2 * SYN, then each retransmission backs off by another multiple.
-		let base = self
-			.rtt
-			.mean_as_duration()
-			.saturating_add(self.rtt.variance_as_duration().saturating_mul(4))
-			.saturating_add(2 * Timers::SYN);
-		let rto = match u32::try_from(entry.transmit_count) {
-			Ok(0) | Err(_) => base,
-			Ok(count) => base.saturating_mul(count).saturating_add(Timers::SYN),
-		};
-		// The peer reports the RTT, so however long it claims, a lost packet is resent before
-		// the peer could have gone idle.
-		let rto = now.saturating_add(rto.min(self.max_rto));
-		if let Some(previous) = entry.rto.replace(rto) {
-			self.rto_queue.remove(&(previous, entry.ordinal));
+		if let Some(previous) = entry.sent.replace(Sent { at: now, armed }) {
+			self.rto_queue
+				.remove(&(entry.transmit_count, previous.at, entry.ordinal));
+			self.armed_queue.remove(&(previous.armed, entry.ordinal));
 		}
-		self.rto_queue.insert((rto, entry.ordinal));
+		entry.transmit_count = count;
+		self.rto_queue.insert((count, now, entry.ordinal));
+		self.armed_queue.insert((armed, entry.ordinal));
 
 		// clone packet first, then update retransmitted flag
 		// this way, only the first will have it as false
 		let packet = entry.packet.clone();
 		entry.packet.retransmitted = true;
-		entry.transmit_count = entry.transmit_count.saturating_add(1);
 
 		Some(packet)
 	}
@@ -395,7 +433,9 @@ impl SendBuffer {
 	/// or dropped.
 	fn tail_retry(&self, deadline: Instant) -> Option<usize> {
 		let tail = self.buffer.back().filter(|entry| entry.transmit_count == 1)?;
-		(tail.rto? > deadline).then_some(self.buffer.len() - 1)
+		let sent = tail.sent?;
+		let rto = sent.armed.min(sent.at.saturating_add(self.retransmission_timeout(1)));
+		(rto > deadline).then_some(self.buffer.len() - 1)
 	}
 
 	fn retry_tail(&mut self, now: Instant, deadline: Instant) -> Option<DataPacket> {
@@ -421,8 +461,9 @@ impl SendBuffer {
 	fn pop_front(&mut self) -> Option<SendBufferEntry> {
 		let entry = self.buffer.pop_front()?;
 		let seq = entry.packet.seq_number;
-		if let Some(rto) = entry.rto {
-			self.rto_queue.remove(&(rto, entry.ordinal));
+		if let Some(sent) = entry.sent {
+			self.rto_queue.remove(&(entry.transmit_count, sent.at, entry.ordinal));
+			self.armed_queue.remove(&(sent.armed, entry.ordinal));
 		}
 		self.lost_list.remove(&entry.ordinal);
 		self.buffer_len_bytes -= entry.packet.wire_size();
@@ -469,17 +510,26 @@ impl SendBuffer {
 		let timed: BTreeSet<_> = self
 			.buffer
 			.iter()
-			.filter_map(|entry| Some((entry.rto?, entry.ordinal)))
+			.filter_map(|entry| Some((entry.transmit_count, entry.sent?.at, entry.ordinal)))
 			.collect();
 		assert_eq!(
 			timed, self.rto_queue,
 			"the retransmission timers disagree with the packets' deadlines"
 		);
+		let armed: BTreeSet<_> = self
+			.buffer
+			.iter()
+			.filter_map(|entry| Some((entry.sent?.armed, entry.ordinal)))
+			.collect();
+		assert_eq!(
+			armed, self.armed_queue,
+			"the armed retransmission timers disagree with the packets' deadlines"
+		);
 		for ordinal in self
 			.lost_list
 			.iter()
 			.copied()
-			.chain(self.rto_queue.iter().map(|(_, ordinal)| *ordinal))
+			.chain(self.rto_queue.iter().map(|(_, _, ordinal)| *ordinal))
 		{
 			assert!(
 				self.index_of(ordinal)

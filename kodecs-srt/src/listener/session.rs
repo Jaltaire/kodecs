@@ -86,12 +86,13 @@ impl SessionState {
 
 	pub(super) fn handle_access_control_response(
 		&mut self,
+		now: Instant,
 		session_id: SessionId,
 		response: AccessControlResponse,
 	) -> Action<'static> {
 		use SessionState::*;
 		match mem::replace(self, Dropping) {
-			AccessControlWait(listen) => match listen.handle_access_control_response(response) {
+			AccessControlWait(listen) => match listen.handle_access_control_response(now, response) {
 				AccessControlOutcome::Connected(p, c) => {
 					*self = Opening;
 					Action::OpenConnection(session_id, Box::new((Some(p), c)))

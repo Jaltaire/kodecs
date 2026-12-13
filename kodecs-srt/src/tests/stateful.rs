@@ -42,6 +42,8 @@ struct Scenario {
 	lengths: RangeInclusive<usize>,
 	link: Link,
 	latency: Duration,
+	/// The RTT both sides estimate from the handshake, before any sample.
+	rtt: Duration,
 	recv_buffer: PacketCount,
 	/// The key refresh period and its pre-announcement, in packets, for an encrypted stream.
 	refresh: Option<(usize, usize)>,
@@ -66,6 +68,7 @@ impl Scenario {
 			lengths: 1..=PAYLOAD,
 			link: Link::clean(Duration::from_millis(10)),
 			latency: Duration::from_millis(500),
+			rtt: Duration::ZERO,
 			recv_buffer: PacketCount(8192),
 			refresh: None,
 			replay_old_keys: false,
@@ -153,7 +156,7 @@ fn settings(
 		peer_last_seen: start,
 		peer_too_late_packet_drop: true,
 		socket_start_time: start,
-		rtt: Duration::default(),
+		rtt: scenario.rtt,
 		init_seq_num: scenario.init_seq,
 		max_payload_size: PacketSize(PAYLOAD as u64),
 		max_recv_payload_size: PacketSize(1456),
@@ -483,4 +486,29 @@ fn a_full_receive_buffer_recovers() {
 	);
 	assert_eq!(outcome.lost, 0, "{outcome:?}");
 	assert_eq!(outcome.released, 3_000);
+}
+
+/// A loopback-fast link losing 5% each way, both sides starting from the 100 ms RTT a listener
+/// guesses, as the live interop with libsrt runs: the first RTT sample replaces the guess, and
+/// each retransmission's deadline follows the RTT learned since it was sent, so a loss whose NAK
+/// or retransmission is lost too still recovers within the 200 ms latency.
+#[test]
+fn a_fast_link_recovers_despite_a_slow_rtt_guess() {
+	for seed in [11, 12, 13] {
+		let mut scenario = Scenario::new(seed);
+		scenario.link = Link {
+			delay: Normal::new(0.000_05, 0.000_01).unwrap(),
+			loss: (0.05, 0.05),
+			burst: (0.0, 1.0),
+			duplicate: 0.0,
+			bad: false,
+		};
+		scenario.messages = 3_000;
+		scenario.pace = Duration::from_millis(1);
+		scenario.latency = Duration::from_millis(200);
+		scenario.rtt = Duration::from_millis(100);
+		let outcome = run(scenario);
+		assert_eq!(outcome.lost, 0, "{outcome:?}");
+		assert!(outcome.receiver.rx_retransmit_data > 0, "nothing was retransmitted");
+	}
 }

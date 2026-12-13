@@ -163,7 +163,7 @@ fn ack2_packet() {
 			..basic_pack()
 		},
 	);
-	assert_eq!(arq.rtt.mean(), Rtt::default().mean());
+	assert_eq!(arq.rtt.rtt().mean(), Rtt::default().mean());
 	assert!(!arq.is_drained());
 
 	let rtt = arq.handle_ack2_packet(
@@ -238,16 +238,16 @@ fn nak_event() {
 	);
 	assert_eq!(arq.on_nak_event(now), None);
 
-	let now = start + arq.rtt.mean();
+	let now = start + arq.rtt.rtt().mean();
 	assert_eq!(arq.on_nak_event(now), None);
 
-	let now = start + arq.rtt.mean() * 4;
+	let now = start + arq.rtt.rtt().mean() * 4;
 	assert_eq!(arq.on_nak_event(now), Some((init_seq_num + 1..init_seq_num + 4).into()));
 
-	let now = start + arq.rtt.mean() * 5;
+	let now = start + arq.rtt.rtt().mean() * 5;
 	assert_eq!(arq.on_nak_event(now), None);
 
-	let now = start + arq.rtt.mean() * 8;
+	let now = start + arq.rtt.rtt().mean() * 8;
 	assert_eq!(arq.on_nak_event(now), Some((init_seq_num + 1..init_seq_num + 4).into()));
 
 	let now = start

@@ -42,6 +42,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- The caller's conclusion and the listener's response carry this side's own timestamp
+  instead of echoing the peer's, so libsrt anchors its playout at the right time rather than
+  treating every packet as already late and dropping each loss before its retransmission.
+  The listener stamps its response when access control answers, so a slow verdict doesn't
+  delay libsrt's playout.
+- A retransmission timeout follows the RTT measured since the packet was sent, not the
+  handshake's 100 ms guess, so a packet whose NAK was lost is resent within the latency. A
+  higher RTT reported after sending, such as libsrt's unmeasured guess, never postpones it.
+- The receiver's first RTT sample replaces the handshake's guess, as libsrt's does, so a
+  lost retransmission is NAKed again within the latency.
 - A connection closes once the application took the media, without waiting for an ACK2
   the peer stops sending after a SHUTDOWN.
 - A late packet drops on time behind a full flow window.

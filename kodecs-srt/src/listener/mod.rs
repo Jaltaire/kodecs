@@ -397,7 +397,7 @@ impl MultiplexListener {
 	) -> Action<'_> {
 		match self.session(session_id, now) {
 			Some(session) => {
-				let mut action = session.state.handle_access_control_response(session_id, response);
+				let mut action = session.state.handle_access_control_response(now, session_id, response);
 				if let Action::OpenConnection(_, opened) = &mut action {
 					opened.1.settings.peer_last_seen = session.last_seen;
 				}

@@ -191,9 +191,11 @@ impl Connect<InductionWait> {
 						let syn_cookie = info.syn_cookie;
 						let init_seq_num = self.starting_send_seqnum;
 
-						// send back a packet with the same syn cookie
+						// Send back a packet with the same syn cookie, stamped on this side's clock,
+						// which starts now: libsrt anchors every later timestamp at this one's
+						// arrival, so echoing the listener's clock would skew its playout.
 						let packet = Packet::Control(ControlPacket {
-							timestamp: control.timestamp,
+							timestamp: TimeStamp::MIN,
 							dest_sockid: SocketId(0),
 							control_type: ControlTypes::Handshake(HandshakeControlInfo {
 								shake_type: ShakeType::Conclusion,
@@ -443,6 +445,72 @@ mod test {
 			ConclusionStep::Rejected(ConnectionReject::Rejected(RejectReason::Server(
 				ServerRejectReason::BadMode
 			)))
+		);
+	}
+
+	/// The conclusion carries the caller's own clock rather than echoing the listener's: libsrt
+	/// anchors the caller's timestamps at the conclusion's arrival minus its timestamp, so a
+	/// packet sent a second after the conclusion is stamped a second after it.
+	#[test]
+	fn conclusion_carries_the_callers_clock() {
+		use crate::protocol::pending_connection::{
+			AccessControlResponse,
+			listen::{AccessControlOutcome, Listen, ListenPacketOutcome, test::first_data_timestamp},
+		};
+
+		let caller: SocketAddr = ([127, 0, 0, 1], 7777).into();
+		let (c, _) = test_connect(None).start();
+		// The listener's clock is far from the caller's.
+		let induction = Packet::Control(ControlPacket {
+			timestamp: TimeStamp::from_micros(5_000_000),
+			dest_sockid: TEST_SOCKID,
+			control_type: ControlTypes::Handshake(HandshakeControlInfo {
+				syn_cookie: 5554,
+				socket_id: SocketId(5678),
+				info: HandshakeVsInfo::V5(HsV5Info::default()),
+				init_seq_num: random(),
+				max_segment_size: PacketSize(1500),
+				max_flow_size: PacketCount(8192),
+				shake_type: ShakeType::Induction,
+				peer_addr: [127, 0, 0, 1].into(),
+			}),
+		});
+		let sent = Instant::from_elapsed(Duration::from_secs(2));
+		let InductionStep::Concluding(c, (conclusion, _)) =
+			c.handle_packet(Ok((induction.clone(), test_remote())), sent)
+		else {
+			panic!("expected conclusion transition");
+		};
+
+		let listener = Listen::concluding(
+			ConnInitSettings::default(),
+			SocketId(5678),
+			test_rng(),
+			caller,
+			5554,
+			induction,
+		);
+		let ListenPacketOutcome::RequestAccess(listener, _) =
+			listener.handle_packet(sent, (conclusion.clone(), caller))
+		else {
+			panic!("expected RequestAccess");
+		};
+		let AccessControlOutcome::Connected((response, _), _) =
+			listener.handle_access_control_response(sent, AccessControlResponse::Accepted(None))
+		else {
+			panic!("expected the listener to accept");
+		};
+		let ConclusionStep::Connected(connection) = c.handle_packet(Ok((response, test_remote())), sent) else {
+			panic!("expected a connection");
+		};
+
+		let Packet::Control(conclusion) = conclusion else {
+			panic!("a conclusion is a control packet");
+		};
+		let later = sent.saturating_add(Duration::from_secs(1));
+		assert_eq!(
+			first_data_timestamp(connection, later),
+			conclusion.timestamp + Duration::from_secs(1)
 		);
 	}
 
