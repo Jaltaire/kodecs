@@ -4,7 +4,14 @@ use std::{ffi::CStr, fmt};
 /// A runtime loading, argument, or ALSA operation error.
 #[derive(Debug)]
 pub enum Error {
+	/// libasound could not be loaded; see [`crate::load`].
 	Load(crate::LoadError),
+	/// An operation failed with a positive errno, named by the failing function.
+	///
+	/// ALSA reports `EPIPE` for an xrun and `ESTRPIPE` for a suspend, which
+	/// [`PCM::try_recover`](crate::PCM::try_recover) handles. The crate reports `EINVAL` for
+	/// arguments it rejects and `ENOTSUP` for a value libasound returns that it does not know, among
+	/// others.
 	Alsa(&'static str, c_int),
 }
 
