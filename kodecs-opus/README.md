@@ -2,8 +2,10 @@
 
 Opus in safe Rust, ported from scalar [libopus](https://github.com/xiph/opus) 1.6.1.
 `Decoder` handles mono, stereo, and multistream audio through `Mapping`, and `Encoder`
-encodes mono and stereo. The `packet` helpers read frame sizes and duration without
-decoding. It builds without a C toolchain, as when cross-compiling
+encodes mono and stereo. Both take float PCM (`decode_float`, `encode_float`) and 16-bit PCM
+(`decode`, `encode`), as libopus's float and integer APIs do: a 16-bit decode soft clips
+before it converts, and a 16-bit encode codes at 16 bits of input resolution. The `packet`
+helpers read frame sizes and duration without decoding. It builds without a C toolchain, as when cross-compiling
 [moq-audio](https://crates.io/crates/moq-audio)'s language bindings.
 
 Every codec module forbids `unsafe`. The hottest loops (SILK's delayed-decision quantizer and

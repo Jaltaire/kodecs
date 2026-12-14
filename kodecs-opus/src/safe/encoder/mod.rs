@@ -48,8 +48,10 @@ pub enum Signal {
 
 /// libopus's default complexity, which no setting here changes.
 const COMPLEXITY: i32 = 9;
-/// The input's resolution: the float API's `MAX_ENCODING_DEPTH`.
+/// The float input's resolution: the float API's `MAX_ENCODING_DEPTH`.
 const LSB_DEPTH: u32 = 24;
+/// The 16-bit input's resolution, which `opus_encode` passes in place of [`LSB_DEPTH`].
+const I16_LSB_DEPTH: u32 = 16;
 /// The most bytes one frame's packet takes.
 const MAX_PACKET: usize = 1276;
 /// The most samples per channel of delay the encoder buffers, 10 ms at 48 kHz.
@@ -184,6 +186,8 @@ pub struct Encoder {
 	silk: silk::Encoder,
 	celt: celt::Encoder,
 	state: State,
+	/// 16-bit input converted to float, kept so encoding does not allocate once warm.
+	input: Vec<f32>,
 }
 
 impl Encoder {
@@ -223,6 +227,7 @@ impl Encoder {
 			silk: silk::Encoder::new(channels),
 			celt,
 			state: State::new(channels),
+			input: Vec::new(),
 		})
 	}
 
@@ -293,10 +298,34 @@ impl Encoder {
 	/// The frame is `pcm.len()` divided by the channel count, and must be 2.5, 5,
 	/// 10, 20, 40, 60, 80, 100, or 120 ms long. A packet never exceeds 1275 bytes per frame.
 	pub fn encode_float(&mut self, pcm: &[f32], packet: &mut [u8]) -> Result<usize, Error> {
-		if !pcm.len().is_multiple_of(self.channels) {
+		let frame_size = self.frame_size(pcm.len())?;
+		self.encode_native(pcm, frame_size, packet, LSB_DEPTH)
+	}
+
+	/// Encode one frame of interleaved 16-bit `pcm` into `packet`, returning the packet's
+	/// length, as `opus_encode` does.
+	///
+	/// The samples code as [`Self::encode_float`] codes each one divided by 32768, except that
+	/// the encoder takes them to hold 16 bits of resolution rather than 24, which lowers the
+	/// noise floor its analysis assumes and the level it treats as digital silence. The frame
+	/// sizes are those [`Self::encode_float`] takes.
+	pub fn encode(&mut self, pcm: &[i16], packet: &mut [u8]) -> Result<usize, Error> {
+		let frame_size = self.frame_size(pcm.len())?;
+		let mut input = std::mem::take(&mut self.input);
+		input.clear();
+		input.extend(pcm.iter().map(|&sample| f32::from(sample) * (1.0 / 32768.0)));
+		let result = self.encode_native(&input, frame_size, packet, I16_LSB_DEPTH);
+		self.input = input;
+		result
+	}
+
+	/// The samples per channel in a frame of `len` interleaved samples, or [`Error::BadArg`]
+	/// when that is not a duration Opus codes: 2.5, 5, 10, 20, 40, 60, 80, 100, or 120 ms.
+	fn frame_size(&self, len: usize) -> Result<usize, Error> {
+		if !len.is_multiple_of(self.channels) {
 			return Err(Error::BadArg);
 		}
-		let frame_size = pcm.len() / self.channels;
+		let frame_size = len / self.channels;
 		// Every rate divides by 400, so these are exact, and nothing multiplies the caller's length.
 		let fs = self.fs as usize;
 		let valid = [1, 2, 4, 8, 16, 24, 32, 40, 48]
@@ -305,7 +334,7 @@ impl Encoder {
 		if !valid {
 			return Err(Error::BadArg);
 		}
-		self.encode_native(pcm, frame_size, packet)
+		Ok(frame_size)
 	}
 
 	/// `delay_compensation`: 4 ms, 2.5 for SILK's look-ahead and 1.5 for its resamplers
@@ -333,7 +362,13 @@ impl Encoder {
 	}
 
 	/// `opus_encode_native`.
-	fn encode_native(&mut self, pcm: &[f32], frame_size: usize, data: &mut [u8]) -> Result<usize, Error> {
+	fn encode_native(
+		&mut self,
+		pcm: &[f32],
+		frame_size: usize,
+		data: &mut [u8],
+		lsb_depth: u32,
+	) -> Result<usize, Error> {
 		let out_data_bytes = data.len();
 		let max_data_bytes = out_data_bytes.min(MAX_PACKET * 6);
 		let fs = self.fs;
@@ -347,14 +382,14 @@ impl Encoder {
 			return Err(Error::BufferTooSmall);
 		}
 
-		let mut is_silence = is_digital_silence(pcm, LSB_DEPTH);
+		let mut is_silence = is_digital_silence(pcm, lsb_depth);
 		let mut analysis_info = Info::default();
 		let mut analysis_read_bak = None;
 		if COMPLEXITY >= 7 && (16000..=48000).contains(&fs) {
 			analysis_read_bak = Some(self.analysis.read_position());
 			analysis_info = self
 				.analysis
-				.run(pcm, frame_size, frame_size, 0, -2, channels, fs, LSB_DEPTH as i32);
+				.run(pcm, frame_size, frame_size, 0, -2, channels, fs, lsb_depth as i32);
 		} else if self.analysis.initialized() {
 			self.analysis.reset();
 		}
@@ -635,7 +670,7 @@ impl Encoder {
 			self.state.bandwidth = self.state.bandwidth.min(detected);
 		}
 		self.silk_mode.lbrr_coded = false;
-		self.celt.set_lsb_depth(LSB_DEPTH);
+		self.celt.set_lsb_depth(lsb_depth);
 
 		// CELT has no medium band.
 		if self.state.mode == Mode::Celt && self.state.bandwidth == Bandwidth::Medium {
@@ -702,7 +737,7 @@ impl Encoder {
 					analysis_info = self.analysis.get_info(enc_frame_size);
 				}
 				let frame_pcm = &pcm[i * channels * enc_frame_size..(i + 1) * channels * enc_frame_size];
-				is_silence = is_digital_silence(frame_pcm, LSB_DEPTH);
+				is_silence = is_digital_silence(frame_pcm, lsb_depth);
 
 				// libopus offers a frame more room than its 1276 bytes when the packet has it,
 				// which only lets a frame that busts its budget write further before it is

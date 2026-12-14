@@ -44,6 +44,11 @@ suites keep checking it, while `kodecs-opus-scalar` stays exact.
   concealment past 120 ms matches; every self-delimited framing of a multistream packet's
   first stream parses alike; and truncated, corrupted, duration-mismatched, and random 5.1 and
   7.1 packets decode alike, silent channels included, at 8, 16, and 48 kHz.
+- `tests/pcm16.rs` checks the 16-bit entry points on the exact tiers: decodes of every stream,
+  RFC 8251 vector, and a square wave the codec rings past full scale match
+  `opus_multistream_decode` sample for sample, soft clip included, through losses and resets
+  and when float and 16-bit decodes alternate; encodes match `opus_encode` packet for packet,
+  including quiet input, where its 16 bits of resolution change the packets.
 - `tests/encode.rs` checks moq-audio's mono and stereo settings. The exact implementations
   must produce the same packets and final ranges as scalar C libopus 1.6.1. The others
   must meet the `Close` bounds above.

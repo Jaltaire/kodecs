@@ -1,5 +1,5 @@
 //! Decoding allocates nothing after the decoder is built: not on the first packet, not on a
-//! longer packet after a shorter one, and not when concealing a loss.
+//! longer packet after a shorter one, not when concealing a loss, and not to 16 bits.
 
 use std::alloc::{GlobalAlloc, Layout, System};
 use std::cell::Cell;
@@ -145,6 +145,14 @@ fn decoding_allocates_nothing() {
 	let (samples, count) = allocations(|| decoder.decode_float(&[], &mut pcm));
 	assert_eq!(samples.unwrap(), 5760);
 	assert_eq!(count, 0, "concealment allocated");
+
+	// 16-bit output, soft clipped, converts through the same buffers.
+	let mut fixed = vec![0; 5760 * 3];
+	for packet in &packets {
+		let (samples, count) = allocations(|| decoder.decode(packet, &mut fixed));
+		samples.unwrap();
+		assert_eq!(count, 0, "a {}-byte packet allocated decoding to 16 bits", packet.len());
+	}
 
 	// A mono or stereo decoder, built with the longest packet still to come.
 	let mut decoder = Decoder::new(RATE, &Mapping::family0(2).unwrap()).unwrap();

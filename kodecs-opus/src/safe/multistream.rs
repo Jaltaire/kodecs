@@ -5,6 +5,7 @@ use super::Error;
 use super::celt;
 use super::decoder::Stream;
 use super::packet::{Packet, SampleRate};
+use super::soft_clip;
 
 /// How a multistream packet's Opus streams map to output channels (RFC 7845 §5.1.1).
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -103,6 +104,22 @@ impl Decoder {
 	/// gap takes several calls, each advancing by the count returned. Otherwise
 	/// `pcm` must hold the whole packet, up to 120 ms.
 	pub fn decode_float(&mut self, packet: &[u8], pcm: &mut [f32]) -> Result<usize, Error> {
+		self.decode_into(packet, pcm, false)
+	}
+
+	/// Decode `packet` into interleaved 16-bit `pcm`, as `opus_multistream_decode` does, returning
+	/// the samples per channel written. A single stream decodes as `opus_decode` does.
+	///
+	/// Each received packet is soft clipped into full scale before it converts, continuing the
+	/// curve the last one ended on, so a peak the codec rings past full scale bends rather than
+	/// saturates. A decode through [`Self::decode_float`] forgets that curve, and a lost packet
+	/// neither clips nor forgets it. Losses and buffer sizes are as for [`Self::decode_float`].
+	pub fn decode(&mut self, packet: &[u8], pcm: &mut [i16]) -> Result<usize, Error> {
+		self.decode_into(packet, pcm, true)
+	}
+
+	/// Decode into `pcm` of any [`Sample`] type, soft clipping each stream when `soft_clip`.
+	fn decode_into<T: Sample>(&mut self, packet: &[u8], pcm: &mut [T], soft_clip: bool) -> Result<usize, Error> {
 		let channels = self.table.len();
 		let capacity = pcm.len() / channels;
 		i32::try_from(packet.len()).map_err(|_| Error::BadArg)?;
@@ -117,7 +134,7 @@ impl Decoder {
 			if !capacity.is_multiple_of(rate / 400) {
 				return Err(Error::BadArg);
 			}
-			return self.decode_streams((0..self.streams.len()).map(|_| Ok(None)), capacity, pcm);
+			return self.decode_streams((0..self.streams.len()).map(|_| Ok(None)), capacity, pcm, soft_clip);
 		}
 		if self.streams.len() == 1 {
 			let parsed = Packet::parse(packet)?;
@@ -125,7 +142,7 @@ impl Decoder {
 			if samples > capacity {
 				return Err(Error::BufferTooSmall);
 			}
-			return self.decode_streams(std::iter::once(Ok(Some(parsed))), samples, pcm);
+			return self.decode_streams(std::iter::once(Ok(Some(parsed))), samples, pcm, soft_clip);
 		}
 
 		// Validate every elementary packet and their common duration before decoding any, then
@@ -145,15 +162,17 @@ impl Decoder {
 			elementary(packet, self.streams.len()).map(|parsed| parsed.map(Some)),
 			samples,
 			pcm,
+			soft_clip,
 		)
 	}
 
 	/// Decode each stream's packet, or conceal it when `None`, into its channels of `pcm`.
-	fn decode_streams<'a>(
+	fn decode_streams<'a, T: Sample>(
 		&mut self,
 		packets: impl Iterator<Item = Result<Option<Packet<'a>>, Error>>,
 		samples: usize,
-		pcm: &mut [f32],
+		pcm: &mut [T],
+		soft_clip: bool,
 	) -> Result<usize, Error> {
 		let channels = self.table.len();
 		let pcm = &mut pcm[..samples * channels];
@@ -161,7 +180,7 @@ impl Decoder {
 		for (stream, packet) in self.streams.iter_mut().zip(packets) {
 			let end = first + stream.channels;
 			let scratch = &mut self.scratch[..samples * stream.channels];
-			stream.decode(packet?.as_ref(), scratch)?;
+			stream.decode(packet?.as_ref(), scratch, soft_clip)?;
 			for (channel, &source) in self.table.iter().enumerate() {
 				let source = usize::from(source);
 				if (first..end).contains(&source) {
@@ -170,7 +189,7 @@ impl Decoder {
 						.chunks_exact_mut(channels)
 						.zip(scratch.chunks_exact(stream.channels))
 					{
-						out[channel] = input[source];
+						out[channel] = T::from_float(input[source]);
 					}
 				}
 			}
@@ -179,7 +198,7 @@ impl Decoder {
 		for (channel, &source) in self.table.iter().enumerate() {
 			if source == 255 {
 				for out in pcm.chunks_exact_mut(channels) {
-					out[channel] = 0.0;
+					out[channel] = T::SILENCE;
 				}
 			}
 		}
@@ -201,6 +220,31 @@ impl Decoder {
 			stream.reset();
 		}
 		Ok(())
+	}
+}
+
+/// An output sample format.
+trait Sample: Copy {
+	/// A silent channel's samples.
+	const SILENCE: Self;
+
+	/// The sample a decoded float converts to.
+	fn from_float(sample: f32) -> Self;
+}
+
+impl Sample for f32 {
+	const SILENCE: Self = 0.0;
+
+	fn from_float(sample: f32) -> Self {
+		sample
+	}
+}
+
+impl Sample for i16 {
+	const SILENCE: Self = 0;
+
+	fn from_float(sample: f32) -> Self {
+		soft_clip::float2int16(sample)
 	}
 }
 

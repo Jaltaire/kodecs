@@ -3,7 +3,7 @@
 
 use super::celt::{self, Frame, WINDOW};
 use super::packet::{Bandwidth, Mode, Packet, SampleRate, Toc};
-use super::{Error, range, silk};
+use super::{Error, range, silk, soft_clip};
 
 const MAX_5_MS_STEREO: usize = 2 * 48_000 / 200;
 const MAX_10_MS_STEREO: usize = 2 * 48_000 / 100;
@@ -24,6 +24,8 @@ pub(super) struct Stream {
 	previous_redundancy: bool,
 	/// The last frame's final range, or 0 when it was concealed.
 	final_range: u32,
+	/// Each channel's soft clipping curve, carried into the next packet (`softclip_mem`).
+	soft_clip: [f32; 2],
 }
 
 impl Stream {
@@ -48,6 +50,7 @@ impl Stream {
 			previous_mode: None,
 			previous_redundancy: false,
 			final_range: 0,
+			soft_clip: [0.0; 2],
 		})
 	}
 
@@ -59,6 +62,7 @@ impl Stream {
 		self.previous_mode = None;
 		self.previous_redundancy = false;
 		self.final_range = 0;
+		self.soft_clip = [0.0; 2];
 	}
 
 	/// The range coder's state after the last frame, as `OPUS_GET_FINAL_RANGE` reports it.
@@ -67,7 +71,16 @@ impl Stream {
 	}
 
 	/// Decode a validated packet, or fill `pcm` with concealment when the packet was lost.
-	pub(super) fn decode(&mut self, packet: Option<&Packet<'_>>, pcm: &mut [f32]) -> Result<(), Error> {
+	///
+	/// With `soft_clip`, a received packet's output is soft clipped into [-1, 1], continuing the
+	/// curve the last soft clipped packet ended on; without it, that curve is forgotten. A lost
+	/// packet is neither clipped nor forgets the curve, as in libopus.
+	pub(super) fn decode(
+		&mut self,
+		packet: Option<&Packet<'_>>,
+		pcm: &mut [f32],
+		soft_clip: bool,
+	) -> Result<(), Error> {
 		let Some(packet) = packet else {
 			return self.conceal(pcm);
 		};
@@ -85,6 +98,11 @@ impl Stream {
 			} else {
 				self.decode_frame(Some((toc, frame)), out)?;
 			}
+		}
+		if soft_clip {
+			soft_clip::apply(pcm, self.channels, &mut self.soft_clip);
+		} else {
+			self.soft_clip = [0.0; 2];
 		}
 		Ok(())
 	}

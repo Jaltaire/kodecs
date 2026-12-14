@@ -30,6 +30,10 @@ pub trait Decode {
 	/// An empty `packet` was lost, and conceals as many samples as `pcm` holds.
 	fn decode(&mut self, packet: &[u8], pcm: &mut [f32]) -> Result<usize, Error>;
 
+	/// Decode `packet` into interleaved 16-bit `pcm` as `opus_multistream_decode` does, soft
+	/// clipping before converting, returning the samples per channel written.
+	fn decode_i16(&mut self, packet: &[u8], pcm: &mut [i16]) -> Result<usize, Error>;
+
 	/// Forget all history, keeping the gain.
 	fn reset(&mut self) -> Result<(), Error>;
 
@@ -45,6 +49,10 @@ pub trait Decode {
 pub trait Encode {
 	/// Encode one frame of interleaved `pcm` into `packet`, returning its length.
 	fn encode(&mut self, pcm: &[f32], packet: &mut [u8]) -> Result<usize, Error>;
+
+	/// Encode one frame of interleaved 16-bit `pcm` into `packet` as `opus_encode` does,
+	/// returning its length.
+	fn encode_i16(&mut self, pcm: &[i16], packet: &mut [u8]) -> Result<usize, Error>;
 
 	/// Forget all history, keeping every setting.
 	fn reset(&mut self) -> Result<(), Error>;
@@ -234,6 +242,10 @@ impl Decode for KodecsDecoder {
 		tier(self.scalar, || self.inner.decode_float(packet, pcm))
 	}
 
+	fn decode_i16(&mut self, packet: &[u8], pcm: &mut [i16]) -> Result<usize, Error> {
+		tier(self.scalar, || self.inner.decode(packet, pcm))
+	}
+
 	fn reset(&mut self) -> Result<(), Error> {
 		tier(self.scalar, || self.inner.reset())
 	}
@@ -255,6 +267,10 @@ struct KodecsEncoder {
 impl Encode for KodecsEncoder {
 	fn encode(&mut self, pcm: &[f32], packet: &mut [u8]) -> Result<usize, Error> {
 		tier(self.scalar, || self.inner.encode_float(pcm, packet))
+	}
+
+	fn encode_i16(&mut self, pcm: &[i16], packet: &mut [u8]) -> Result<usize, Error> {
+		tier(self.scalar, || self.inner.encode(pcm, packet))
 	}
 
 	fn reset(&mut self) -> Result<(), Error> {
@@ -415,6 +431,38 @@ pub fn decode(
 			decoder.decode(&[], &mut pcm[..span * channels])?
 		} else {
 			let samples = decoder.decode(packet, &mut pcm)?;
+			last = Some(samples);
+			samples
+		};
+		out.extend_from_slice(&pcm[..samples * channels]);
+	}
+	Ok(out)
+}
+
+/// [`decode`] through [`Decode::decode_i16`], returning the interleaved 16-bit output.
+pub fn decode_i16(
+	decoder: &mut dyn Decode,
+	config: &DecoderConfig,
+	packets: &[Vec<u8>],
+	pattern: Pattern,
+) -> Result<Vec<i16>, Error> {
+	let channels = config.mapping.table.len();
+	let mut out = Vec::new();
+	let mut pcm = vec![0; MAX_FRAME * channels];
+	let mut last = None;
+	for (index, packet) in packets.iter().enumerate() {
+		if pattern == Pattern::Reset && index == packets.len() / 2 {
+			decoder.reset()?;
+			last = None;
+		}
+		let samples = if pattern.lost(index) {
+			let span = match last {
+				Some(last) => last,
+				None => duration(packet, config.sample_rate).ok_or(Error::InvalidPacket)?,
+			};
+			decoder.decode_i16(&[], &mut pcm[..span * channels])?
+		} else {
+			let samples = decoder.decode_i16(packet, &mut pcm)?;
 			last = Some(samples);
 			samples
 		};

@@ -30,6 +30,7 @@ type Create = unsafe extern "C" fn(i32, c_int, c_int, *mut c_int) -> *mut c_void
 type Ctl = unsafe extern "C" fn(*mut c_void, c_int, ...) -> c_int;
 type Destroy = unsafe extern "C" fn(*mut c_void);
 type EncodeFloat = unsafe extern "C" fn(*mut c_void, *const f32, c_int, *mut u8, i32) -> i32;
+type EncodeI16 = unsafe extern "C" fn(*mut c_void, *const i16, c_int, *mut u8, i32) -> i32;
 
 /// How the build script compiled a release.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -47,15 +48,18 @@ pub struct Library {
 	_library: libloading::Library,
 	decoder_create: unsafe extern "C" fn(i32, c_int, c_int, c_int, *const u8, *mut c_int) -> *mut c_void,
 	decode_float: unsafe extern "C" fn(*mut c_void, *const u8, i32, *mut f32, c_int, c_int) -> c_int,
+	decode_i16: unsafe extern "C" fn(*mut c_void, *const u8, i32, *mut i16, c_int, c_int) -> c_int,
 	decoder_ctl: Ctl,
 	decoder_destroy: Destroy,
 	encoder_create: Create,
 	encode_float: EncodeFloat,
+	encode_i16: EncodeI16,
 	encoder_ctl: Ctl,
 	encoder_destroy: Destroy,
 	surround_create:
 		unsafe extern "C" fn(i32, c_int, c_int, *mut c_int, *mut c_int, *mut u8, c_int, *mut c_int) -> *mut c_void,
 	surround_encode_float: EncodeFloat,
+	surround_encode_i16: EncodeI16,
 	surround_ctl: Ctl,
 	surround_destroy: Destroy,
 }
@@ -97,14 +101,17 @@ impl Library {
 			Self {
 				decoder_create: symbol(&library, "opus_multistream_decoder_create"),
 				decode_float: symbol(&library, "opus_multistream_decode_float"),
+				decode_i16: symbol(&library, "opus_multistream_decode"),
 				decoder_ctl: symbol(&library, "opus_multistream_decoder_ctl"),
 				decoder_destroy: symbol(&library, "opus_multistream_decoder_destroy"),
 				encoder_create: symbol(&library, "opus_encoder_create"),
 				encode_float: symbol(&library, "opus_encode_float"),
+				encode_i16: symbol(&library, "opus_encode"),
 				encoder_ctl: symbol(&library, "opus_encoder_ctl"),
 				encoder_destroy: symbol(&library, "opus_encoder_destroy"),
 				surround_create: symbol(&library, "opus_multistream_surround_encoder_create"),
 				surround_encode_float: symbol(&library, "opus_multistream_encode_float"),
+				surround_encode_i16: symbol(&library, "opus_multistream_encode"),
 				surround_ctl: symbol(&library, "opus_multistream_encoder_ctl"),
 				surround_destroy: symbol(&library, "opus_multistream_encoder_destroy"),
 				_library: library,
@@ -239,6 +246,15 @@ impl Decode for Decoder {
 		Ok(check(samples)? as usize)
 	}
 
+	fn decode_i16(&mut self, packet: &[u8], pcm: &mut [i16]) -> Result<usize, Error> {
+		let len = i32::try_from(packet.len()).map_err(|_| Error::BadArg)?;
+		let frame_size = c_int::try_from(pcm.len() / self.channels).map_err(|_| Error::BadArg)?;
+		// SAFETY: as for `decode`, with 16-bit samples.
+		let samples =
+			unsafe { (self.library.decode_i16)(self.inner, packet.as_ptr(), len, pcm.as_mut_ptr(), frame_size, 0) };
+		Ok(check(samples)? as usize)
+	}
+
 	fn reset(&mut self) -> Result<(), Error> {
 		// SAFETY: `inner` is live and OPUS_RESET_STATE takes no arguments.
 		check(unsafe { (self.library.decoder_ctl)(self.inner, OPUS_RESET_STATE) })?;
@@ -322,6 +338,21 @@ impl Encode for Encoder {
 		};
 		// SAFETY: `inner` is live, libopus reads `frame_size * channels` samples (all of
 		// `pcm`) and writes at most `max` bytes of `packet`.
+		let len = unsafe { encode(self.inner, pcm.as_ptr(), frame_size, packet.as_mut_ptr(), max) };
+		Ok(check(len)? as usize)
+	}
+
+	fn encode_i16(&mut self, pcm: &[i16], packet: &mut [u8]) -> Result<usize, Error> {
+		if !pcm.len().is_multiple_of(self.channels) {
+			return Err(Error::BadArg);
+		}
+		let frame_size = c_int::try_from(pcm.len() / self.channels).map_err(|_| Error::BadArg)?;
+		let max = i32::try_from(packet.len()).unwrap_or(i32::MAX);
+		let encode = match self.surround {
+			None => self.library.encode_i16,
+			Some(_) => self.library.surround_encode_i16,
+		};
+		// SAFETY: as for `encode`, with 16-bit samples.
 		let len = unsafe { encode(self.inner, pcm.as_ptr(), frame_size, packet.as_mut_ptr(), max) };
 		Ok(check(len)? as usize)
 	}
